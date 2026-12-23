@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>読む · Add article</title>
+<style>
+:root{--bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--line:#2d2f34;--accent:#e0905f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif;padding:16px}
+h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 4px}
+.src{color:var(--muted);font-size:12px;word-break:break-all;margin-bottom:10px}
+.prev{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-height:380px;overflow:auto;
+  font:16px/1.9 "Hiragino Mincho ProN",serif;white-space:pre-wrap}
+.meta{color:var(--muted);font-size:12px;margin:8px 0}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
+</style>
+</head>
+<body>
+<div id="box"><p class="meta">Waiting for the article from the page…</p>
+  <p class="meta">Opened this window yourself? Use the 📥 読む bookmark on an article page instead.</p></div>
+<script>
+// The bookmarklet opens this page and sends {title, body, source, readings} with postMessage.
+// Nothing is saved until you press Add.
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let data = null;
+addEventListener("message", e => {
+  const d = e.data && e.data.yomu;
+  if (!d || data || typeof d.body !== "string") return;
+  data = {title: String(d.title || "").slice(0, 200), body: d.body.slice(0, 400000), source: String(d.source || ""),
+          readings: (d.readings && typeof d.readings === "object") ? d.readings : {}};
+  const chars = data.body.replace(/\s/g, "").length;
+  document.getElementById("box").innerHTML = `
+    <input id="t" value="${esc(data.title)}" aria-label="Title" style="font:600 17px 'Hiragino Mincho ProN',serif;margin-bottom:4px">
+    <div class="src">${esc(data.source)}</div>
+    <div class="prev">${esc(data.body)}</div>
+    <div class="meta">${chars.toLocaleString()}字 · ${Object.keys(data.readings).length} furigana readings kept</div>
+    <div class="row"><button id="no">Cancel</button><button class="primary" id="ok">Add and read</button></div>`;
+  document.getElementById("no").onclick = () => close();
+  document.getElementById("ok").onclick = async () => {
+    data.title = document.getElementById("t").value;
+    const r = await fetch("/api/texts", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+    const j = await r.json();
+    if (!r.ok) { alert(j.error || "Couldn't add"); return; }
+    location.replace("/#t" + j.id);
+  };
+});
+if (window.opener) window.opener.postMessage("yomu-ready", "*");
+</script>
+</body>
+</html>

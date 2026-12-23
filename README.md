@@ -1,0 +1,85 @@
+# yomu-reader 読む
+
+A local Japanese reading app for learners. It runs on your own computer and opens in your browser,
+so pop-up dictionaries like [Yomitan](https://github.com/yomidevs/yomitan) keep working on every word.
+It knows which words you know, puts furigana only where you need it, finds grammar points
+in each sentence, reads sentences aloud, and keeps track of everything you read.
+
+![Reading view](docs/reader.png)
+
+## What it does
+
+**Reading**
+- Paste any text, import EPUB, TXT, PDF and MOBI/AZW3 files, pick articles from the built-in NHK News list,
+  or send any web article with the 📥 bookmarklet.
+- Furigana only on words you don't know yet. Known words are drawn plainly, colored or underlined, your choice.
+- Kanji you haven't studied get a soft tint. Unknown JLPT words up to the level you pick get a dotted underline.
+- Click a word for its meaning and readings; mark it known, and its furigana goes away.
+- Words whose kanji you've all studied are highlighted; confirm you know one 3 times, a week apart, and it counts as learned.
+- Manga: drop a ZIP/RAR/CBZ of pages and it is OCR'd with [mokuro](https://github.com/kha-white/mokuro),
+  so every speech bubble can be looked up with Yomitan.
+
+**Understanding**
+- ◦ menu on each sentence: play it aloud ([VOICEVOX](https://voicevox.hiroshiba.jp/), offline), show its grammar points, or translate it in a pop-up.
+- Grammar points come from your own Anki sentence cards (for example Bunpro-style notes), with meaning and explanation.
+  Points you already know can be hidden with 🙈.
+- 🗣 Shadowing mode: plays each sentence, pauses for you to repeat, then goes on.
+
+**Progress**
+- Mark a passage, chapter or manga page read, or pin 📍 "read up to here". Nothing is ever counted twice.
+- Your exact place is saved in every book and chapter.
+- Stats: a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
+- Finished articles leave the list after 10 days (📌 Keep stops that); your stats stay even when texts or files are deleted.
+
+**Files**
+- A drop folder (`userdata/drop` by default, or any folder you choose in ⚙ Settings): put a PDF, EPUB, MOBI, TXT, ZIP or RAR in it and it is added on its own (books to the library, image files to 📚 Manga).
+
+**Settings**
+- ⚙ Settings page for how known words look, furigana, highlights, font, spacing, size and theme,
+  plus Anki, audio and folder options.
+
+![Settings](docs/settings.png)
+
+## Everything is optional except Python
+
+| Part | Needed for | Without it |
+|---|---|---|
+| Python 3.10+ | everything | — |
+| [Anki](https://apps.ankiweb.net/) + [AnkiConnect](https://ankiweb.net/shared/info/2055492159) | known kanji, grammar points | nothing counts as known until you mark words yourself; no grammar view |
+| [VOICEVOX engine](https://github.com/VOICEVOX/voicevox_engine) | audio | ▶ is silent |
+| [mokuro](https://github.com/kha-white/mokuro) | manga OCR | manga import is off |
+| 7-Zip (`7zz`) | RAR / 7z in the drop folder | ZIP still works |
+| A Yomitan-style SQLite index with Jitendex | meanings in the word pop-up | Yomitan itself still works |
+
+Anki is read-only, except for two buttons you click yourself: “＋ Add to kanji deck” and “＋ Add to today's kanji reviews”.
+
+## Start
+
+```sh
+git clone https://github.com/elminino21/yomu-reader.git
+cd yomu-reader
+./run.sh
+```
+
+Then open <http://127.0.0.1:8790>. The first run creates `.venv` and installs the Python packages
+(`SudachiPy` for splitting words; `pymupdf` and `mobi` for PDF and MOBI files).
+
+Open ⚙ Settings to point it at your Anki note types and decks. Settings are stored in `config.json`
+(see `config.example.json`). Your texts, progress and stats are in `userdata/` and never leave your computer.
+
+## How "known" works
+
+Nothing is assumed. A word counts as known only if:
+- it is a single kanji you've studied in your Anki kanji deck (a card that isn't new or suspended), or
+- you marked it known in the reader, or
+- all its kanji are studied and you confirmed it enough times (⚙ Settings → Known words).
+
+## Notes
+
+- Translation uses Google Translate from your browser and needs the internet. Everything else works offline.
+- Only import texts you have the right to read. Nothing is uploaded anywhere.
+- The JLPT word lists in `data/jlpt_words` are from [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT), based on Jonathan Waller's lists (CC BY).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

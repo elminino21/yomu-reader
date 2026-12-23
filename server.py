@@ -1,0 +1,2440 @@
+"""Japanese reader helper. Local only (127.0.0.1).
+
+Serves the reader page and a small JSON API:
+  - splits text into sentences and words (Sudachi), adds furigana
+  - reads Anki through AnkiConnect, READ-ONLY (see ANKI_ALLOWED)
+  - plays sentences through the local VOICEVOX engine (cached)
+  - keeps texts, progress and your "known" marks in reader.db (SQLite)
+
+Run:  ./run.sh   (then open http://127.0.0.1:8790)
+
+Your own data (database, audio cache, imported manga/books) lives in ./userdata unless
+YOMU_DATA or "data_dir" in config.json points somewhere else.
+"""
+import hashlib
+import os
+import html
+import json
+import re
+import shutil
+import sqlite3
+import threading
+import time
+import urllib.parse
+import urllib.request
+from collections import Counter, defaultdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from sudachipy import Dictionary, SplitMode
+
+HERE = Path(__file__).resolve().parent
+# READER_DB / READER_PORT let tests run on a copy without touching your data
+CONFIG_FILE = HERE / "config.json"
+_user_cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) if CONFIG_FILE.exists() else {}
+DATA = Path(os.path.expanduser(os.environ.get("YOMU_DATA") or _user_cfg.get("data_dir") or str(HERE / "userdata")))
+DATA.mkdir(parents=True, exist_ok=True)
+DB_PATH = Path(os.environ.get("READER_DB") or DATA / "reader.db")
+CACHE = DATA / "cache"
+AUDIO_CACHE = CACHE / "audio"
+INDEX_FILE = CACHE / "anki_index.json"
+# Optional offline dictionary: a Yomitan-style SQLite index with a Jitendex source
+# (YomiLens' copy is found automatically). Set "dictionary_db" in config.json to use another.
+_YOMILENS = Path.home() / "Library/Application Support/Anki2/User 1/YomiLens/yomi_index.db"
+DICT_DB = Path(os.path.expanduser(_user_cfg.get("dictionary_db") or str(_YOMILENS)))
+
+DEFAULT_CONFIG = {
+    "port": 8790,
+    "anki_url": "http://127.0.0.1:8765",
+    "voicevox_url": "http://127.0.0.1:50021",
+    "speaker": 14,               # 冥鳴ひまり
+    "dialogue_speaker": 14,      # set to 11 (玄野武宏) to voice 「…」 lines differently
+    "kanji_note_type": "Japanese Kanji",
+    "kanji_deck": "",            # deck where new kanji cards go (＋ Add to kanji deck); empty = off
+    "kanji_field": "Kanji",
+    # Anki search for your sentence cards (grammar notes are read from here), e.g. "deck:Japanese"
+    "sentence_scope": "",
+    # known = a single kanji studied in the kanji deck, or a word you marked known in the reader.
+    # The Vocab field is used only to correct readings, never to assume a word is known.
+    "kanji_vocab_field": "Vocab",
+    # grammar levels matched in the reader (N5/N4 particles match almost everything)
+    "grammar_levels": ["N1", "N2", "N3", "N4"],
+    # a matched form shared by this many points or more is too generic to show (ない, の, から)
+    "grammar_max_shared": 4,
+    # a word whose kanji you've all studied becomes known after this many "I know it" clicks,
+    # each at least confirm_gap_days after the previous one that counted
+    "confirm_needed": 3,
+    "confirm_gap_days": 6,
+    # links (NHK, web) you've finished reading leave the library this many days later; stats stay
+    "link_keep_days": 10,
+    # tags on sentence notes that are not grammar point names
+    "not_grammar_tags": ["bunpro", "audio", "grammar", "Transitive", "Intransitive", "Verbs",
+                         "duplicate", "leech", "marked"],
+    # where the drop folder lives (files dropped there are imported on their own); empty = <data>/drop
+    "drop_folder": "",
+    # mokuro command for manga OCR; empty = look it up on PATH
+    "mokuro": "",
+    "dictionary_db": "",         # empty = YomiLens' copy if it exists
+    "data_dir": "",              # empty = ./userdata
+}
+
+# AnkiConnect actions this helper may call. Reading only, except the three used by the
+# "＋ Add to kanji deck / today's reviews" buttons (you confirm each click).
+ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "guiBrowse",
+                "setDueDate", "unsuspend", "addNote"}
+
+# Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
+READING_FIXES = {"私": "わたし", "一杯": "いっぱい", "一人": "ひとり", "二人": "ふたり",
+                 "店": "みせ", "一緒": "いっしょ", "大人": "おとな", "今朝": "けさ", "昨日": "きのう",
+                 "明日": "あした", "今年": "ことし", "上手": "じょうず", "下手": "へた", "部屋": "へや"}
+# numbers never get furigana (四十, 二〇二六, 三千五百)
+NUMERALS = set("〇零一二三四五六七八九十百千万億兆0123456789０１２３４５６７８９")
+# number + counter (二人, 一度, 三日, 二十歳) is a count, not a vocabulary word.
+# Real words that only look like one stay words:
+NOT_COUNTERS = {"一番", "一部", "一体", "一方", "一生", "一面", "一時", "一応", "一流", "一般", "一緒", "一同",
+                "一人前", "一言", "一気", "一斉", "一致", "一種", "一層", "一旦", "一切", "一向", "一段", "一見",
+                "十分", "二重", "一瞬", "万一", "一律", "一味", "一行", "一家", "一目", "一心", "一年生"}
+COUNTERS = set("人つ個本枚冊台匹頭羽杯回度階歳才日月年時分秒週円倍番件軒着足通名組点位等歩")
+# 何 before these is なに, otherwise the tokenizer's choice stands
+NANI_NEXT = set("がをもかにへやと") | {"より", "から", "まで"}
+
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    if CONFIG_FILE.exists():
+        cfg.update(json.loads(CONFIG_FILE.read_text(encoding="utf-8")))
+    else:
+        CONFIG_FILE.write_text(json.dumps(DEFAULT_CONFIG, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cfg
+
+
+CFG = load_config()
+
+# Settings shown on the ⚙ Settings page: (key, group, label, type, hint, needs restart)
+SETTINGS = [
+    ("anki_url", "Anki", "AnkiConnect address", "text", "Anki must be open with the AnkiConnect add-on", False),
+    ("kanji_note_type", "Anki", "Kanji note type", "text", "Note type of your kanji cards", False),
+    ("kanji_field", "Anki", "Kanji field", "text", "Field that holds the single kanji", False),
+    ("kanji_vocab_field", "Anki", "Vocab field (optional)", "text", "Used only to correct readings", False),
+    ("kanji_deck", "Anki", "Deck for new kanji cards", "text", "Empty turns off ＋ Add to kanji deck", False),
+    ("sentence_scope", "Anki", "Sentence cards search", "text", 'Anki search, e.g. "deck:Japanese::Sentences". Grammar points come from here', False),
+    ("grammar_levels", "Anki", "Grammar levels to match", "list", "Comma-separated, e.g. N1, N2, N3", False),
+    ("confirm_needed", "Known words", "Checks before a word counts as learned", "int", "For words whose kanji you've all studied", False),
+    ("confirm_gap_days", "Known words", "Days between checks", "int", "", False),
+    ("link_keep_days", "Library", "Remove read articles after (days)", "int", "Stats stay. 📌 Keep stops removal", False),
+    ("voicevox_url", "Audio", "VOICEVOX address", "text", "Optional local text-to-speech engine", False),
+    ("speaker", "Audio", "Voice id", "int", "VOICEVOX speaker id (14 = 冥鳴ひまり)", False),
+    ("dialogue_speaker", "Audio", "Voice id for 「…」 lines", "int", "Same as above for one voice", False),
+    ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
+    ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
+    ("mokuro", "Files", "mokuro command (manga OCR)", "text", "Empty = find it on PATH", True),
+    ("data_dir", "Files", "Data folder", "text", "Database, audio cache, manga and books. Empty = ./userdata", True),
+    ("port", "Files", "Port", "int", "", True),
+]
+
+
+def settings_payload():
+    vals = {k: CFG.get(k, DEFAULT_CONFIG.get(k, "")) for k, *_ in SETTINGS}
+    return {"fields": [{"key": k, "group": g, "label": l, "type": t, "hint": h, "restart": r,
+                        "value": vals[k], "default": DEFAULT_CONFIG.get(k, "")} for k, g, l, t, h, r in SETTINGS],
+            "config_file": str(CONFIG_FILE)}
+
+
+def save_settings(new):
+    types = {k: t for k, _, _, t, _, _ in SETTINGS}
+    cur = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) if CONFIG_FILE.exists() else {}
+    for k, v in new.items():
+        if k not in types:
+            continue
+        t = types[k]
+        if t == "int":
+            v = int(v)
+            if v < 0:
+                raise ValueError(f"{k} can't be negative")
+        elif t == "list":
+            v = [x.strip() for x in (v.split(",") if isinstance(v, str) else v) if str(x).strip()]
+        else:
+            v = str(v).strip()
+        cur[k] = v
+        CFG[k] = v
+    CONFIG_FILE.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+    return settings_payload()
+
+# JLPT word lists (open-anki-jlpt-decks, based on Jonathan Waller's tanos.co.uk lists, CC BY)
+JLPT_DIR = HERE / "data" / "jlpt_words"   # MIT / CC BY, see data/jlpt_words/SOURCE.md
+LV_ORDER = {"N5": 5, "N4": 4, "N3": 3, "N2": 2, "N1": 1}
+
+
+def load_jlpt():
+    import csv
+    words, kana = {}, {}
+    for n in (5, 4, 3, 2, 1):            # easiest level wins when a word is listed twice
+        f = JLPT_DIR / f"n{n}.csv"
+        if not f.exists():
+            continue
+        for row in csv.DictReader(open(f, encoding="utf-8")):
+            for e in re.split(r"[、;/・，,（）()]", row["expression"]):
+                e = e.strip().replace("〜", "").replace("～", "")
+                if e:
+                    words.setdefault(e, f"N{n}")
+            r = row["reading"].strip()
+            if r and not re.search(r"[\u4e00-\u9fff]", row["expression"]):
+                kana.setdefault(r, f"N{n}")
+    return words, kana
+
+
+JLPT_WORDS, JLPT_KANA = load_jlpt()
+TOK = Dictionary(dict="core").create()
+TOK_LOCK = threading.Lock()
+
+
+# ---------------------------------------------------------------- text helpers
+
+def is_kanji(c):
+    return "一" <= c <= "鿿" or c in "々〆ヶ"
+
+
+def has_kanji(s):
+    return any(is_kanji(c) for c in s)
+
+
+def hira(s):
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def tokenize(text, mode=SplitMode.B):
+    with TOK_LOCK:
+        return [(m.surface(), m.reading_form(), m.normalized_form(), m.dictionary_form(),
+                 m.part_of_speech()[0], m.begin(), m.end()) for m in TOK.tokenize(text, mode)]
+
+
+_OPEN, _CLOSE = "「『（(【", "」』）)】"
+_END = "。！？!?"
+
+
+def split_sentences(text):
+    """-> list of (paragraph_no, sentence). A quote 「…」 stays with the words around it,
+    so 「行こう。」と言った。 is one sentence; a quote on its own line is its own sentence."""
+    out = []
+    paras = [p.strip() for p in re.split(r"\n+", text.replace("\r", "")) if p.strip()]
+    for pno, p in enumerate(paras):
+        depth, buf, i = 0, "", 0
+        while i < len(p):
+            c = p[i]
+            buf += c
+            if c in _OPEN:
+                depth += 1
+            elif c in _CLOSE and depth:
+                depth -= 1
+                nxt = p[i + 1] if i + 1 < len(p) else ""
+                if depth == 0 and (nxt == "" or nxt in _OPEN):
+                    out.append((pno, buf.strip())); buf = ""
+            elif c in _END and depth == 0:
+                while i + 1 < len(p) and (p[i + 1] in _END or p[i + 1] in _CLOSE):
+                    i += 1; buf += p[i]
+                out.append((pno, buf.strip())); buf = ""
+            i += 1
+        if buf.strip():
+            out.append((pno, buf.strip()))
+    return out
+
+
+def ruby_parts(surface, reading):
+    """Align a reading with its surface: 閉め+しめ -> [('閉','し'),('め',None)]."""
+    reading = hira(reading)
+    runs = re.findall(r"[一-鿿々〆ヶ]+|[^一-鿿々〆ヶ]+", surface)
+    pat = "".join("(.+?)" if has_kanji(r) else "(" + re.escape(hira(r)) + ")" for r in runs)
+    m = re.fullmatch(pat, reading)
+    if not m:
+        return [(surface, reading)]
+    return [(r, g if has_kanji(r) else None) for r, g in zip(runs, m.groups())]
+
+
+def apply_reading_fixes(toks, manual):
+    """Merge tokens like 一+杯 when the pair has a fixed reading; fix 私/何/店 etc."""
+    out, i = [], 0
+    while i < len(toks):
+        t = list(toks[i])
+        for n in (3, 2):
+            if i + n - 1 < len(toks):
+                joined = "".join(x[0] for x in toks[i:i + n])
+                if joined in READING_FIXES or joined in manual:
+                    last = toks[i + n - 1]
+                    t = [joined, "", joined, joined, "名詞", t[5], last[6]]
+                    i += n - 1
+                    break
+        s = t[0]
+        if s in manual:
+            t[1] = manual[s]
+        elif s in READING_FIXES:
+            t[1] = READING_FIXES[s]
+        elif s in IX.vocab:
+            t[1] = IX.vocab[s]["r"]
+        elif s == "何":
+            nxt = toks[i + 1][0] if i + 1 < len(toks) else ""
+            if nxt in NANI_NEXT or nxt[:1] in NANI_NEXT:
+                t[1] = "なに"
+        out.append(t)
+        i += 1
+    return out
+
+
+def plain(s):
+    s = re.sub(r"\[sound:[^\]]*\]", "", s or "")
+    s = re.sub(r"<br\s*/?>", " ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    return html.unescape(s).replace("\xa0", " ").strip()
+
+
+def safe_html(s):
+    s = re.sub(r"\[sound:[^\]]*\]", "", s or "")
+    s = re.sub(r"<(script|style|iframe)[^>]*>.*?</\1>", "", s, flags=re.S | re.I)
+    s = re.sub(r"\son\w+\s*=\s*(\"[^\"]*\"|'[^']*'|\S+)", "", s, flags=re.I)
+    return s.strip()
+
+
+# ---------------------------------------------------------------- Anki (read-only)
+
+def anki(action, **params):
+    if action not in ANKI_ALLOWED:
+        raise PermissionError(f"AnkiConnect action not allowed (read-only): {action}")
+    req = urllib.request.Request(CFG["anki_url"], json.dumps(
+        {"action": action, "version": 6, "params": params}).encode())
+    r = json.load(urllib.request.urlopen(req, timeout=60))
+    if r.get("error"):
+        raise RuntimeError(f"{action}: {r['error']}")
+    return r["result"]
+
+
+def notes_info(ids, chunk=500):
+    out = []
+    for i in range(0, len(ids), chunk):
+        out += anki("notesInfo", notes=ids[i:i + chunk])
+    return out
+
+
+_SUMMARY = re.compile(r"<summary>\s*📖\s*(.+?)\s+—\s*(.*?)</summary>", re.S)
+LEVELS = ("N1", "N2", "N3", "N4", "N5")
+
+
+def note_points(fields, tags, skip):
+    """Same rule as the grammar_pause add-on: Bunpro Grammar field, else tags, else 📖 summary."""
+    g = fields.get("Grammar")
+    if g is not None and plain(g):
+        return [plain(g)]
+    pts = [t.replace("_", " ") for t in tags if t not in LEVELS and t.lower() not in skip and "::" not in t]
+    if pts:
+        return list(dict.fromkeys(pts))
+    found = [plain(m[0]) for v in fields.values() for m in _SUMMARY.findall(v or "")]
+    return list(dict.fromkeys(x for x in found if x))
+
+
+def note_view(f):
+    """Sentence, translation, meaning and explanation from either sentence note type."""
+    if "Sentence" in f:
+        return {"jp": plain(f["Sentence"]), "jp_html": f["Sentence"], "en": safe_html(f.get("Translation", "")),
+                "meaning": plain(f.get("GramMeaning", "")), "explain": safe_html(f.get("GrammarExplanation", ""))}
+    full = f.get("English", "")
+    en = full.split('<div class="bunpro-info"')[0]
+    m = _SUMMARY.search(full)
+    body = re.search(r'<div class="body">(.*)</div>\s*</details>', full, re.S)
+    return {"jp": plain(f.get("Expression", "")), "jp_html": f.get("Expression", ""), "en": safe_html(en),
+            "meaning": plain(m.group(2)) if m else "", "explain": safe_html(body.group(1)) if body else ""}
+
+
+def highlighted(jp_html):
+    """The grammar the note marks inside its sentence: <span class="grammar-point">…</span> or <b>…</b>."""
+    s = re.sub(r"\[sound:[^\]]*\]", "", jp_html or "")
+    s = re.sub(r"<rt>.*?</rt>", "", s, flags=re.S)
+    spans = []
+    for m in re.finditer(r'<span class="grammar-point">(.*?)</span>|<b>(.*?)</b>', s, re.S):
+        before = plain(s[:m.start()])
+        inner = plain(m.group(1) or m.group(2) or "")
+        if inner:
+            spans.append((len(before), len(before) + len(inner)))
+    return plain(s), spans
+
+
+def grammar_key(tok):
+    """Token key for grammar matching: normalized form, so 得/得る and 訳/わけ line up."""
+    return f"{tok[2]}/{tok[4]}"
+
+
+class AnkiIndex:
+    """Everything the reader needs from Anki, built once and cached to cache/anki_index.json."""
+
+    def __init__(self):
+        self.kanji = {}          # kanji -> "studied" | "new" | "suspended"
+        self.vocab = {}          # example word -> {"r": reading, "src": [kanji whose card lists it]}
+        self.points = {}         # point -> {"level", "meaning", "notes": [nid], "sigs": [[keys]]}
+        self.built = None
+        self.error = None
+
+    def load(self):
+        if INDEX_FILE.exists():
+            d = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+            self.kanji, self.vocab, self.points, self.built = d["kanji"], d.get("vocab", {}), d["points"], d["built"]
+            return True
+        return False
+
+    def build(self):
+        t0 = time.time()
+        kf = CFG["kanji_field"]
+        kanji, vocab = {}, {}
+        all_k = anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}"')
+        studied = set(anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" -is:new -is:suspended'))
+        susp = set(anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" is:suspended -is:new'))
+        for n in notes_info(all_k):
+            k = plain(n["fields"][kf]["value"])
+            if not k:
+                continue
+            nid = n["noteId"]
+            kanji[k] = "studied" if nid in studied else ("suspended" if nid in susp else "new")
+            try:
+                for row in json.loads(n["fields"].get(CFG["kanji_vocab_field"], {}).get("value") or "[]"):
+                    w, r = plain(row[0]), plain(row[1])
+                    if w and r:
+                        e = vocab.setdefault(w, {"r": hira(r), "src": []})
+                        e["src"].append(k)
+            except (json.JSONDecodeError, IndexError, TypeError):
+                pass
+
+        scope = CFG["sentence_scope"]
+        sent_ids = anki("findNotes", query=scope) if scope else []   # no scope set = no grammar from Anki
+        reviewed = set(anki("findNotes", query=scope + " -is:new")) if scope else set()
+        skip = {t.lower() for t in CFG["not_grammar_tags"]}
+        points = {}
+        sigs = defaultdict(Counter)
+        for n in notes_info(sent_ids):
+            f = {k: v["value"] for k, v in n["fields"].items()}
+            if "Sentence" not in f and "Expression" not in f:
+                continue
+            v = note_view(f)
+            text, spans = highlighted(v["jp_html"])
+            if not text:
+                continue
+            pts = note_points(f, n["tags"], skip)
+            if not pts:
+                continue
+            level = next((t for t in n["tags"] if t in LEVELS), "")
+            toksA = tokenize(text, SplitMode.A)
+            for p in pts:
+                e = points.setdefault(p, {"level": level, "meaning": v["meaning"], "notes": [], "reviewed": 0})
+                e["notes"].append(n["noteId"])
+                e["reviewed"] += n["noteId"] in reviewed
+                if not e["meaning"]:
+                    e["meaning"] = v["meaning"]
+                if len(pts) == 1 and spans:
+                    # several marked spans (決して … ない) become one pattern with gaps between parts
+                    sig = tuple(tuple(grammar_key(t) for t in toksA if t[5] < b and t[6] > a) for a, b in spans)
+                    # せざるを得ない -> ざるを得ない: a verb/noun the note marked in front isn't the pattern
+                    first = list(sig[0]) if sig and sig[0] else []
+                    while len(first) > 2 and first[0].split("/")[1] == "動詞":
+                        first.pop(0)
+                    if sig and sig[0]:
+                        sig = (tuple(first),) + sig[1:]
+                    if all(sig):
+                        sigs[p][sig] += 1
+        owners = defaultdict(set)
+        for p, c in sigs.items():
+            for sg in c:
+                owners[sg].add(p)
+        for p, e in points.items():
+            c = sigs.get(p, Counter())
+            ok = []
+            for sg, k in c.most_common():
+                if len(owners[sg]) >= CFG["grammar_max_shared"]:
+                    continue  # too generic: ない, ように, の …
+                toks = [x for part in sg for x in part]
+                if len(toks) == 1 and toks[0].split("/")[1] in ("動詞", "名詞", "形容詞"):
+                    continue  # a plain content word (始める, 続ける) is vocabulary, not grammar
+                if len(toks) == 1 and len(toks[0].split("/")[0]) < 2:
+                    continue  # one tiny function word (は, が, て)
+                ok.append((sg, k))
+            # keep forms seen twice or more; a point with one example keeps its best one
+            keep = [sg for sg, k in ok if k >= 2] or [sg for sg, _ in ok[:2]]
+            e["sigs"] = [[list(part) for part in sg] for sg in keep[:12]]
+            e["shared"] = sorted({q for sg in keep for q in owners[sg] if q != p})
+        self.kanji, self.vocab, self.points = kanji, vocab, points
+        self.built = time.strftime("%Y-%m-%d %H:%M")
+        CACHE.mkdir(exist_ok=True)
+        INDEX_FILE.write_text(json.dumps({"kanji": kanji, "points": points,
+                                          "vocab": vocab, "built": self.built}, ensure_ascii=False), encoding="utf-8")
+        return {"seconds": round(time.time() - t0, 1), **self.summary()}
+
+    def vocab_known(self, word):
+        e = self.vocab.get(word)
+        if not e:
+            return None
+        ks = [c for c in word if is_kanji(c) and c not in "々〆ヶ"]
+        if ks and all(self.kanji.get(c) == "studied" for c in ks):
+            return e
+        return None
+
+    def summary(self):
+        return {"built": self.built, "error": self.error,
+                "kanji_studied": sum(v == "studied" for v in self.kanji.values()),
+                "known_words": len(manual_words_known()),
+                "learned": confirm_summary()[0], "growing": confirm_summary()[1],
+                "confirm_needed": CFG["confirm_needed"], "confirm_gap_days": CFG["confirm_gap_days"],
+                "points": len(self.points)}
+
+
+IX = AnkiIndex()
+
+
+# ---------------------------------------------------------------- storage
+
+def db():
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def init_db():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS texts(id INTEGER PRIMARY KEY, title TEXT, body TEXT, source TEXT,
+            created REAL, updated REAL, position INTEGER DEFAULT 0, status TEXT DEFAULT 'unread');
+        CREATE TABLE IF NOT EXISTS reads(text_id INTEGER, idx INTEGER, ts REAL);
+        CREATE INDEX IF NOT EXISTS reads_t ON reads(text_id, idx);
+        CREATE TABLE IF NOT EXISTS words(word TEXT PRIMARY KEY, state TEXT, ts REAL);  -- known | unknown
+        CREATE TABLE IF NOT EXISTS confirms(word TEXT, ts REAL);  -- "I know it" clicks
+        CREATE INDEX IF NOT EXISTS confirms_w ON confirms(word);
+        CREATE TABLE IF NOT EXISTS readings(surface TEXT PRIMARY KEY, reading TEXT, ts REAL);
+        CREATE TABLE IF NOT EXISTS chapters(text_id INTEGER, idx INTEGER, title TEXT, body TEXT, n_sent INTEGER,
+            chars INTEGER, PRIMARY KEY(text_id, idx));
+        CREATE TABLE IF NOT EXISTS book_readings(text_id INTEGER, surface TEXT, reading TEXT,
+            PRIMARY KEY(text_id, surface));
+        """)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(texts)")}
+        for col, ddl in (("kind", "TEXT DEFAULT 'text'"), ("chapter", "INTEGER DEFAULT 0"), ("author", "TEXT"), ("level", "TEXT"),
+                         ("removed", "REAL"), ("kept", "INTEGER DEFAULT 0")):
+            if col not in cols:
+                c.execute(f"ALTER TABLE texts ADD COLUMN {col} {ddl}")
+        rcols = {r[1] for r in c.execute("PRAGMA table_info(reads)")}
+        if "chapter" not in rcols:
+            c.execute("ALTER TABLE reads ADD COLUMN chapter INTEGER DEFAULT 0")
+        for col in ("chars", "words"):
+            if col not in rcols:
+                c.execute(f"ALTER TABLE reads ADD COLUMN {col} INTEGER")
+        if "level" not in rcols:
+            c.execute("ALTER TABLE reads ADD COLUMN level TEXT")
+        if "level" not in {r[1] for r in c.execute("PRAGMA table_info(chapters)")}:
+            c.execute("ALTER TABLE chapters ADD COLUMN level TEXT")
+        c.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+        c.execute("""CREATE TABLE IF NOT EXISTS saved(id INTEGER PRIMARY KEY, text_id INTEGER, chapter INTEGER, idx INTEGER,
+                     text TEXT, reason TEXT, note TEXT, points TEXT, ts REAL)""")
+        c.execute("CREATE TABLE IF NOT EXISTS grammar_seen(point TEXT, text_id INTEGER, chapter INTEGER, idx INTEGER, ts REAL)")
+        c.execute("CREATE INDEX IF NOT EXISTS grammar_seen_p ON grammar_seen(point)")
+        c.execute("CREATE TABLE IF NOT EXISTS weak_pending(point TEXT PRIMARY KEY, op TEXT, ts REAL)")
+        c.execute("CREATE TABLE IF NOT EXISTS hidden_grammar(point TEXT PRIMARY KEY, ts REAL)")
+        # your place in each chapter (books) or text; texts.chapter says which chapter you're on
+        c.execute("CREATE TABLE IF NOT EXISTS positions(text_id INTEGER, chapter INTEGER, idx INTEGER, off REAL DEFAULT 0, ts REAL, "
+                  "PRIMARY KEY(text_id, chapter))")
+        # 📍 "read up to here": the last sentence counted in a chapter/text you haven't finished
+        # idx = where the 📍 sits; hi = the furthest sentence already counted (moving the pin back never recounts)
+        c.execute("CREATE TABLE IF NOT EXISTS manga_pages(text_id INTEGER, vol INTEGER, page INTEGER, img TEXT, w INTEGER, h INTEGER, "
+                  "PRIMARY KEY(text_id, vol, page))")
+        c.execute("CREATE TABLE IF NOT EXISTS manga_blocks(text_id INTEGER, vol INTEGER, k INTEGER, page INTEGER, x1 REAL, y1 REAL, "
+                  "x2 REAL, y2 REAL, vertical INTEGER, fs REAL, lines TEXT, PRIMARY KEY(text_id, vol, k))")
+        c.execute("CREATE TABLE IF NOT EXISTS pins(text_id INTEGER, chapter INTEGER, idx INTEGER, hi INTEGER, ts REAL, PRIMARY KEY(text_id, chapter))")
+        # an article or a book chapter read to the end (for the calendar)
+        fresh = not c.execute("SELECT name FROM sqlite_master WHERE name='finished'").fetchone()
+        c.execute("CREATE TABLE IF NOT EXISTS finished(text_id INTEGER, chapter INTEGER, kind TEXT, ts REAL)")
+        if fresh:   # once: every text/chapter already fully read, dated by its last read
+            c.execute("""INSERT INTO finished(text_id, chapter, kind, ts)
+                         SELECT r.text_id, r.chapter, t.kind, MAX(r.ts) FROM reads r JOIN texts t ON t.id=r.text_id
+                         LEFT JOIN chapters ch ON ch.text_id=r.text_id AND ch.idx=r.chapter
+                         GROUP BY r.text_id, r.chapter
+                         HAVING COUNT(DISTINCT r.idx) >= COALESCE(MAX(ch.n_sent), 1e9) OR (t.kind != 'book' AND t.status='read')""")
+        c.execute("INSERT OR IGNORE INTO positions(text_id, chapter, idx, ts) "
+                  "SELECT id, COALESCE(chapter, 0), position, updated FROM texts WHERE position > 0")
+    backfill_read_sizes()
+    threading.Thread(target=ensure_levels, daemon=True).start()
+    threading.Thread(target=backfill_grammar_seen, daemon=True).start()
+    threading.Thread(target=drop_watcher, daemon=True).start()
+
+
+def sentence_size(text):
+    """(characters without spaces, words without punctuation) for reading totals."""
+    words = sum(1 for t in tokenize(text) if t[4] not in ("補助記号", "空白"))
+    return len(re.sub(r"\s", "", text)), words
+
+
+MULTI = ("book", "manga")      # texts made of chapters (manga: a chapter is a volume)
+MOKURO = os.path.expanduser(CFG.get("mokuro") or "") or shutil.which("mokuro") or str(HERE / "tools" / "mokuro-venv" / "bin" / "mokuro")
+MANGA_DIR = DATA / "manga"
+IMG_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def manga_pages(c, tid, vol):
+    """Pages of one volume with their text bubbles; bubble k is paragraph k of the volume's body."""
+    pages = {r["page"]: {"page": r["page"], "w": r["w"], "h": r["h"], "img": f"/manga/{tid}/{vol}/{r['page']}", "blocks": []}
+             for r in c.execute("SELECT page, w, h FROM manga_pages WHERE text_id=? AND vol=? ORDER BY page", (tid, vol))}
+    for r in c.execute("SELECT * FROM manga_blocks WHERE text_id=? AND vol=? ORDER BY k", (tid, vol)):
+        if r["page"] in pages:
+            pages[r["page"]]["blocks"].append({"k": r["k"], "box": [r["x1"], r["y1"], r["x2"], r["y2"]],
+                                               "v": bool(r["vertical"]), "fs": r["fs"], "lines": json.loads(r["lines"])})
+    return list(pages.values())
+
+
+def _clean_block(lines):
+    t = "".join(x.strip() for x in lines)
+    t = t.replace("．．．", "…").replace("...", "…").replace("．．", "‥")
+    return re.sub(r"\s+", "", t)
+
+
+def import_manga(folder, title=None):
+    """folder: a series folder with one subfolder per volume (or a single volume folder). Each volume needs
+    a .mokuro file next to it (made by run_mokuro). Images stay where they are; the reader serves them."""
+    folder = Path(folder)
+    vols = sorted([d for d in folder.iterdir() if d.is_dir() and (folder / (d.name + ".mokuro")).exists()],
+                  key=lambda d: d.name) or ([folder] if (folder.parent / (folder.name + ".mokuro")).exists() else [])
+    if not vols:
+        raise ValueError("no .mokuro files yet: run the text recognition first")
+    title = title or folder.name
+    now = time.time()
+    with db() as c:
+        old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (str(folder),)).fetchone()
+        if old:
+            return {"id": old["id"], "existing": True, "title": title}
+        tid = c.execute("INSERT INTO texts(title, body, source, created, updated, kind) VALUES(?,?,?,?,?,?)",
+                        (title, "", str(folder), now, now, "manga")).lastrowid
+        for vi, vd in enumerate(vols):
+            data = json.loads((vd.parent / (vd.name + ".mokuro")).read_text(encoding="utf-8"))
+            texts, k = [], 0
+            for pi, pg in enumerate(data["pages"]):
+                c.execute("INSERT INTO manga_pages(text_id, vol, page, img, w, h) VALUES(?,?,?,?,?,?)",
+                          (tid, vi, pi, str(vd / pg["img_path"]) if not Path(pg["img_path"]).is_absolute() else pg["img_path"],
+                           pg["img_width"], pg["img_height"]))
+                for bl in pg["blocks"]:
+                    t = _clean_block(bl["lines"])
+                    if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", t):
+                        continue          # sound effects in latin, page numbers…
+                    x1, y1, x2, y2 = bl["box"]
+                    c.execute("INSERT INTO manga_blocks(text_id, vol, k, page, x1, y1, x2, y2, vertical, fs, lines) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                              (tid, vi, k, pi, x1, y1, x2, y2, 1 if bl.get("vertical", True) else 0, bl.get("font_size", 20),
+                               json.dumps(bl["lines"], ensure_ascii=False)))
+                    texts.append(t); k += 1
+            body = "\n".join(texts)
+            m = re.search(r"v(?:ol)?\.?\s*0*(\d+)", vd.name, re.I)
+            vt = f"Vol. {m.group(1)}" if m else vd.name
+            n = len(split_sentences(body))
+            c.execute("INSERT INTO chapters(text_id, idx, title, body, n_sent, chars) VALUES(?,?,?,?,?,?)",
+                      (tid, vi, vt, body, n, len(body)))
+    threading.Thread(target=ensure_levels, daemon=True).start()
+    return {"id": tid, "title": title, "volumes": len(vols)}
+
+
+MOKURO_JOBS = {}     # folder -> {"state": running|done|error, "msg": …}
+
+
+def run_mokuro(folder, title=None):
+    """Text recognition (Mokuro, on this Mac) for every volume folder that has no .mokuro yet, then import."""
+    folder = Path(folder)
+    job = MOKURO_JOBS[str(folder)] = {"state": "running", "msg": "starting", "started": time.time()}
+    try:
+        vols = sorted([d for d in folder.iterdir() if d.is_dir() and any(f.suffix.lower() in IMG_EXT for f in d.iterdir())])
+        for i, vd in enumerate(vols):
+            if (folder / (vd.name + ".mokuro")).exists():
+                continue
+            job["msg"] = f"reading the text in {vd.name} ({i + 1}/{len(vols)})"
+            import subprocess
+            subprocess.run(["caffeinate", "-i", str(MOKURO), str(vd), "--disable_confirmation=true"], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        job.update(state="done", msg="imported", result=import_manga(folder, title))
+    except Exception as ex:  # noqa: BLE001
+        job.update(state="error", msg=str(ex))
+
+
+# ------------------------------------------------------------ drop folder (Desktop): files are handled on their own
+DROP_DIR = Path(os.path.expanduser(os.environ.get("READER_DROP") or CFG.get("drop_folder") or str(DATA / "drop")))
+BOOKS_DIR = DATA / "books"          # safe copies of imported book files
+ARCHIVE_EXT = {".zip", ".cbz", ".rar", ".cbr", ".7z"}
+EBOOK_EXT = {".epub", ".txt", ".mobi", ".azw", ".azw3"}
+DROP = {"current": None, "recent": []}     # shown in the sidebar
+SEVENZIP = shutil.which("7zz") or shutil.which("7z") or next((p for p in ("/opt/homebrew/bin/7zz", "/opt/homebrew/bin/7z", "/usr/local/bin/7zz") if Path(p).exists()), None)
+DROP_README = """Drop Japanese reading files here; the reader (http://127.0.0.1:8790) picks them up on its own.
+
+  Books:  .epub  .txt  .mobi  .azw3  .pdf with text      -> Library (a safe copy goes to <data>/books)
+  Manga:  .rar  .zip  .cbz  .cbr  .7z  .pdf with page images  or a folder of page images
+          -> the text in the pages is read on this Mac (a few minutes per volume), then 📚 Manga
+          -> the pages are kept in <data>/manga, so Downloads clean-ups can't touch them
+
+Finished files move to done/ (delete them whenever you like). Anything that couldn't be handled goes to
+failed/ with a note saying why.
+"""
+
+
+def _series_name(stem):
+    """'Manga-Zip.APP-Cue Bi Chotsunejiken Taisaku Ka vol 01-03' -> 'Cue Bi Chotsunejiken Taisaku Ka'"""
+    s = re.sub(r"^(\[[^\]]*\]\s*)+", "", stem)
+    s = re.sub(r"^[\w.-]*\.(app|li|com|net|org|to|me|info)-", "", s, flags=re.I)
+    s = re.sub(r"[\s_-]*(vol(ume)?\.?|v|第)\s*\d+([\s_-]*[-~～]\s*\d+)?\s*(巻)?\s*$", "", s, flags=re.I)
+    s = re.sub(r"[\s_-]*\(\d{4}\)$|[\s_]+$", "", s).replace("_", " ").strip()
+    return s or stem
+
+
+def _natural(p):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(p))]
+
+
+def _image_dirs(root):
+    """Folders that directly hold page images, in reading order."""
+    out = [d for d in [root, *root.rglob("*")] if d.is_dir() and not d.name.startswith((".", "_", "__MACOSX"))
+           and sum(1 for f in d.iterdir() if f.suffix.lower() in IMG_EXT) >= 5]
+    return sorted(out, key=_natural)
+
+
+def _manga_from_image_dirs(dirs, series):
+    """Copy each page folder in as v01, v02… under <data>/manga/<series>, then OCR + import."""
+    import shutil
+    target = MANGA_DIR / series
+    k = 2
+    while target.exists() and any(target.iterdir()):
+        target = MANGA_DIR / f"{series} ({k})"; k += 1
+    target.mkdir(parents=True, exist_ok=True)
+    for i, d in enumerate(dirs, 1):
+        dst = target / f"v{i:02d}"
+        dst.mkdir()
+        for f in sorted((f for f in d.iterdir() if f.suffix.lower() in IMG_EXT), key=_natural):
+            shutil.copy2(f, dst / f.name)
+    DROP["current"]["msg"] = f"reading the text in the pages ({len(dirs)} volume{'s' if len(dirs) > 1 else ''})"
+    run_mokuro(target, series)
+    job = MOKURO_JOBS.get(str(target), {})
+    if job.get("state") != "done":
+        raise RuntimeError(job.get("msg") or "text recognition failed")
+    return job["result"]
+
+
+def _import_book_file(path, title=None):
+    import shutil
+    BOOKS_DIR.mkdir(parents=True, exist_ok=True)
+    safe = BOOKS_DIR / path.name
+    if not safe.exists():
+        shutil.copy2(path, safe)
+    r = import_book(path.name if not title else title + path.suffix, safe.read_bytes(), "file:" + str(safe))
+    return r
+
+
+def _handle_pdf(path):
+    import pymupdf
+    doc = pymupdf.open(str(path))
+    sample = "".join(doc[i].get_text() for i in range(min(len(doc), 12)))
+    if len(re.findall(r"[぀-ヿ一-鿿]", sample)) >= 300:      # a text PDF: read it as a book
+        text = "\n\n".join(p.get_text() for p in doc)
+        BOOKS_DIR.mkdir(parents=True, exist_ok=True)
+        txt = BOOKS_DIR / (path.stem + ".txt")
+        txt.write_text(text, encoding="utf-8")
+        return import_book(txt.name, txt.read_bytes(), "file:" + str(txt)) | {"as": "book"}
+    # page images (manga): render each page, then OCR
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="reader-pdf-", dir=str(MANGA_DIR)))
+    vol = tmp / "v01"; vol.mkdir()
+    DROP["current"]["msg"] = f"taking out {len(doc)} page images"
+    for i, page in enumerate(doc):
+        zoom = 1600 / max(1, page.rect.height)
+        page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).save(str(vol / f"{i + 1:04d}.jpg"), jpg_quality=88)
+    try:
+        return _manga_from_image_dirs([vol], _series_name(path.stem)) | {"as": "manga"}
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _handle_archive(path):
+    import shutil, subprocess, tempfile
+    if not SEVENZIP:
+        raise RuntimeError("7-Zip isn't installed (brew install sevenzip)")
+    tmp = Path(tempfile.mkdtemp(prefix="reader-unpack-", dir=str(MANGA_DIR)))
+    try:
+        DROP["current"]["msg"] = "unpacking"
+        subprocess.run([SEVENZIP, "x", "-y", f"-o{tmp}", str(path)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        books = [f for f in tmp.rglob("*") if f.suffix.lower() in EBOOK_EXT | {".pdf"}]
+        dirs = _image_dirs(tmp)
+        if dirs:
+            return _manga_from_image_dirs(dirs, _series_name(path.stem)) | {"as": "manga"}
+        if books:
+            return _handle_file(books[0])
+        raise RuntimeError("no page images or books inside")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _handle_mobi(path):
+    import mobi, shutil
+    tmp, out = mobi.extract(str(path))
+    try:
+        out = Path(out)
+        if out.suffix.lower() == ".epub":
+            BOOKS_DIR.mkdir(parents=True, exist_ok=True)
+            safe = BOOKS_DIR / (path.stem + ".epub")
+            shutil.copy2(out, safe)
+            return import_book(safe.name, safe.read_bytes(), "file:" + str(safe))
+        found = {}
+        paras = html_paragraphs(out.read_text(encoding="utf-8", errors="replace"), found)
+        BOOKS_DIR.mkdir(parents=True, exist_ok=True)
+        txt = BOOKS_DIR / (path.stem + ".txt")
+        txt.write_text("\n".join(paras), encoding="utf-8")
+        return import_book(txt.name, txt.read_bytes(), "file:" + str(txt))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _handle_file(path):
+    ext = path.suffix.lower()
+    if path.is_dir():
+        dirs = _image_dirs(path)
+        if not dirs:
+            raise RuntimeError("no page images in this folder")
+        return _manga_from_image_dirs(dirs, _series_name(path.name)) | {"as": "manga"}
+    if ext in (".epub", ".txt"):
+        return _import_book_file(path) | {"as": "book"}
+    if ext in (".mobi", ".azw", ".azw3"):
+        return _handle_mobi(path) | {"as": "book"}
+    if ext == ".pdf":
+        return _handle_pdf(path)
+    if ext in ARCHIVE_EXT:
+        return _handle_archive(path)
+    raise RuntimeError(f"don't know what to do with {ext or 'this'} files")
+
+
+def _settled(p):
+    """Still being copied/downloaded? (size or time changed in the last 15 s)"""
+    try:
+        st = p.stat()
+        if p.is_dir():
+            st = max((f.stat() for f in p.rglob("*")), key=lambda s: s.st_mtime, default=st)
+        return time.time() - st.st_mtime > 15
+    except OSError:
+        return False
+
+
+def drop_watcher():
+    import shutil
+    try:
+        DROP_DIR.mkdir(parents=True, exist_ok=True)
+        for sub in ("done", "failed"):
+            (DROP_DIR / sub).mkdir(exist_ok=True)
+        readme = DROP_DIR / "READ ME.txt"
+        if not readme.exists():
+            readme.write_text(DROP_README, encoding="utf-8")
+    except OSError:
+        return
+    while True:
+        try:
+            items = sorted(p for p in DROP_DIR.iterdir() if not p.name.startswith(".") and p.name not in ("done", "failed", "READ ME.txt")
+                           and not p.name.endswith((".part", ".crdownload", ".download", ".torrent")))
+            for p in items:
+                if not _settled(p):
+                    continue
+                DROP["current"] = {"name": p.name, "msg": "starting", "started": time.time()}
+                try:
+                    r = _handle_file(p)
+                    entry = {"name": p.name, "ok": True, "id": r.get("id"), "title": r.get("title"), "as": r.get("as"),
+                             "existing": r.get("existing", False), "ts": time.time()}
+                    dest = DROP_DIR / "done"
+                except Exception as ex:  # noqa: BLE001
+                    entry = {"name": p.name, "ok": False, "error": str(ex), "ts": time.time()}
+                    dest = DROP_DIR / "failed"
+                    try:
+                        (dest / (p.name + " — why.txt")).write_text(f"Couldn't add {p.name}:\n{ex}\n", encoding="utf-8")
+                    except OSError:
+                        pass
+                target = dest / p.name
+                k = 2
+                while target.exists():
+                    target = dest / f"{p.stem} ({k}){p.suffix}"; k += 1
+                try:
+                    shutil.move(str(p), str(target))
+                except OSError:
+                    pass
+                DROP["recent"] = ([entry] + DROP["recent"])[:8]
+                DROP["current"] = None
+        except Exception:  # noqa: BLE001
+            DROP["current"] = None
+        time.sleep(20)
+
+
+def chapter_sentences(c, tid, ch):
+    t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
+    if not t:
+        return []
+    if t["kind"] in MULTI:
+        r = c.execute("SELECT body FROM chapters WHERE text_id=? AND idx=?", (tid, ch)).fetchone()
+        body = r["body"] if r else ""
+    else:
+        body = t["body"]
+    return [x for _, x in split_sentences(body)]
+
+
+_LEVEL_LOCK = threading.Lock()
+
+
+def ensure_levels():
+    """Work out ≈levels for texts/chapters that don't have one yet (runs in the background)."""
+    with _LEVEL_LOCK, db() as c:
+        for r in c.execute("SELECT id, body FROM texts WHERE kind NOT IN ('book','manga') AND level IS NULL").fetchall():
+            c.execute("UPDATE texts SET level=? WHERE id=?", (estimate_level([x for _, x in split_sentences(r["body"])]) or "-", r["id"]))
+        for r in c.execute("SELECT text_id, idx, body FROM chapters WHERE level IS NULL").fetchall():
+            c.execute("UPDATE chapters SET level=? WHERE text_id=? AND idx=?",
+                      (estimate_level([x for _, x in split_sentences(r["body"])]) or "-", r["text_id"], r["idx"]))
+        c.execute("UPDATE texts SET level=NULL WHERE kind='manga' AND level='-'")   # set too early by an older version
+        for r in c.execute("SELECT id FROM texts WHERE kind IN ('book','manga') AND level IS NULL").fetchall():
+            lv = [x[0] for x in c.execute("SELECT level FROM chapters WHERE text_id=?", (r["id"],)) if x[0] not in (None, "-")]
+            if lv:
+                rank = sorted(lv, key=lambda v: -LV_ORDER.get(v, 0))
+                c.execute("UPDATE texts SET level=? WHERE id=?", (rank[len(rank) // 2], r["id"]))
+        c.execute("""UPDATE reads SET level=(SELECT CASE WHEN t.kind IN ('book','manga') THEN
+                       (SELECT ch.level FROM chapters ch WHERE ch.text_id=reads.text_id AND ch.idx=reads.chapter)
+                     ELSE t.level END FROM texts t WHERE t.id=reads.text_id) WHERE level IS NULL""")
+
+
+def backfill_read_sizes():
+    with db() as c:
+        todo = c.execute("SELECT DISTINCT text_id, chapter FROM reads WHERE chars IS NULL").fetchall()
+        for tid, ch in todo:
+            sents = chapter_sentences(c, tid, ch or 0)
+            for i, x in enumerate(sents):
+                n, w = sentence_size(x)
+                c.execute("UPDATE reads SET chars=?, words=? WHERE text_id=? AND chapter=? AND idx=? AND chars IS NULL",
+                          (n, w, tid, ch or 0, i))
+
+
+# ----- weak grammar: requests go to the grammar_pause add-on through files -----
+EXCHANGE = Path(os.environ.get("READER_EXCHANGE") or DATA / "anki_exchange")   # tests use their own folder
+
+
+def weak_state():
+    """{point: "weak" | "adding" | "removing"}: Anki's list plus requests it hasn't picked up yet."""
+    out, exported = {}, 0
+    f = EXCHANGE / "weak_points.json"
+    if f.exists():
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            exported = d.get("ts", 0)
+            out = {p: "weak" for p in d.get("points", [])}
+        except (json.JSONDecodeError, OSError):
+            pass
+    # the add-on stores split points as 'で · With, By'; the reader shows base names
+    for p in list(out):
+        out.setdefault(p.split(" · ")[0], "weak")
+    with db() as c:
+        for r in c.execute("SELECT point, op, ts FROM weak_pending").fetchall():
+            if r["ts"] < exported:
+                c.execute("DELETE FROM weak_pending WHERE point=?", (r["point"],))
+            elif r["op"] == "weak":
+                out[r["point"]] = out.get(r["point"]) or "adding"
+            else:
+                out[r["point"]] = "removing"
+    return {"points": out, "anki_seen": exported}
+
+
+def request_weak(point, op):
+    EXCHANGE.mkdir(exist_ok=True)
+    f = EXCHANGE / "requests.json"
+    try:
+        reqs = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    except (json.JSONDecodeError, OSError):
+        reqs = []
+    reqs.append({"op": op, "point": point, "ts": time.time()})
+    tmp = EXCHANGE / "requests.json.tmp"
+    tmp.write_text(json.dumps(reqs, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, f)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO weak_pending(point, op, ts) VALUES(?,?,?)", (point, op, time.time()))
+
+
+# ----- grammar spotted in what you've read -----
+_SEEN_LOCK = threading.Lock()
+
+
+def record_grammar_seen(items):
+    """items: [(text_id, chapter, idx, sentence, ts)] -> grammar_seen rows (one per point per sentence read)."""
+    rows = []
+    for tid, ch, idx, text, ts in items:
+        for m in {x["point"] for x in match_grammar(text)}:
+            rows.append((m, tid, ch, idx, ts))
+    with _SEEN_LOCK, db() as c:
+        c.executemany("INSERT INTO grammar_seen(point, text_id, chapter, idx, ts) VALUES(?,?,?,?,?)", rows)
+
+
+def backfill_grammar_seen():
+    with db() as c:
+        if c.execute("SELECT value FROM settings WHERE key='grammar_seen_done'").fetchone():
+            return
+        reads = c.execute("SELECT text_id, chapter, idx, MIN(ts) ts FROM reads GROUP BY text_id, chapter, idx").fetchall()
+        cache, items = {}, []
+        for r in reads:
+            key = (r["text_id"], r["chapter"] or 0)
+            if key not in cache:
+                cache[key] = chapter_sentences(c, *key)
+            sents = cache[key]
+            if 0 <= r["idx"] < len(sents):
+                items.append((r["text_id"], r["chapter"] or 0, r["idx"], sents[r["idx"]], r["ts"]))
+    record_grammar_seen(items)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('grammar_seen_done', '1')")
+
+
+def seen_counts(since=0):
+    with db() as c:
+        return {r[0]: r[1] for r in c.execute("SELECT point, COUNT(*) FROM grammar_seen WHERE ts > ? GROUP BY point", (since,))}
+
+
+def known_words_stats():
+    """Words you know: marked known, or learned through the 3 weekly checks; plus ones in progress."""
+    need = CFG["confirm_needed"]
+    with db() as c:
+        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known'")}
+    learned, growing = {}, {}
+    for w, ts in confirms_map().items():
+        n = len(counted_confirms(ts))
+        (learned if n >= need else growing)[w] = max(ts)
+    # kanji you've studied in the 🈁 deck count too (as single-kanji words)
+    kanji = {k: 0 for k, st in IX.kanji.items() if st == "studied"}
+    known = {**kanji, **learned, **marked}
+    sizes = Counter(JLPT_WORDS.values())
+    by_level = {lv: {"known": 0, "list": sizes.get(lv, 0)} for lv in ("N5", "N4", "N3", "N2", "N1")}
+    off_list = 0
+    for w in known:
+        lv = JLPT_WORDS.get(w)
+        if lv:
+            by_level[lv]["known"] += 1
+        else:
+            off_list += 1
+    recent = sorted(((w, t) for w, t in known.items() if w in marked or w in learned), key=lambda x: -x[1])[:30]
+    return {"known": len(known), "marked": len(marked), "learned": len(learned), "in_progress": len(growing),
+            "from_kanji": len(kanji), "kanji_as_jlpt_words": sum(1 for k in kanji if k in JLPT_WORDS),
+            "by_level": by_level, "off_list": off_list,
+            "upto_n2": {"known": sum(by_level[l]["known"] for l in ("N5", "N4", "N3", "N2")),
+                        "list": sum(by_level[l]["list"] for l in ("N5", "N4", "N3", "N2"))},
+            "recent": [{"w": w, "lv": JLPT_WORDS.get(w), "how": "marked" if w in marked else "learned"} for w, _ in recent],
+            "kanji_studied": sum(v == "studied" for v in IX.kanji.values())}
+
+
+def summary():
+    """This week vs last week, a 14-day reading log, grammar seen and saved sentences."""
+    now = time.time()
+    t_today = time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(now - 4 * 3600)), "%Y-%m-%d")) + 4 * 3600
+    wk0, wk1 = t_today - 6 * 86400, t_today - 13 * 86400
+
+    def period(a, b):
+        with db() as c:
+            r = c.execute("SELECT COUNT(*), COALESCE(SUM(words),0), COALESCE(SUM(chars),0) FROM reads WHERE ts>=? AND ts<?", (a, b)).fetchone()
+            mix = {x[0]: x[1] for x in c.execute("SELECT COALESCE(level,'-'), COUNT(*) FROM reads WHERE ts>=? AND ts<? GROUP BY 1", (a, b))}
+            known = c.execute("SELECT COUNT(*) FROM words WHERE state='known' AND ts>=? AND ts<?", (a, b)).fetchone()[0]
+            conf = c.execute("SELECT COUNT(*) FROM confirms WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
+            pts = c.execute("SELECT COUNT(DISTINCT point) FROM grammar_seen WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
+            days = c.execute("SELECT COUNT(DISTINCT date(ts - 4*3600, 'unixepoch', 'localtime')) FROM reads WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
+        mix.pop("-", None)
+        return {"sentences": r[0], "words": r[1], "chars": r[2], "level_mix": mix, "marked_known": known,
+                "confirms": conf, "grammar_points": pts, "days": days}
+    with db() as c:
+        log = []
+        for r in c.execute("""SELECT date(r.ts - 4*3600, 'unixepoch', 'localtime') d, r.text_id, r.chapter, t.title, t.kind, t.removed,
+                                     COUNT(*) n, COALESCE(SUM(r.chars),0) ch, MAX(r.level) lv
+                              FROM reads r JOIN texts t ON t.id = r.text_id WHERE r.ts >= ?
+                              GROUP BY d, r.text_id, r.chapter ORDER BY d DESC, MAX(r.ts) DESC""", (t_today - 13 * 86400,)):
+            ct = None
+            if r["kind"] in MULTI:
+                x = c.execute("SELECT title FROM chapters WHERE text_id=? AND idx=?", (r["text_id"], r["chapter"])).fetchone()
+                ct = x[0] if x else None
+            log.append({"d": r["d"], "text_id": r["text_id"], "chapter": r["chapter"], "title": r["title"], "removed": bool(r["removed"]),
+                        "chapter_title": ct, "sentences": r["n"], "chars": r["ch"], "level": r["lv"]})
+        saved_n = c.execute("SELECT COUNT(*) FROM saved").fetchone()[0]
+    weak = weak_state()["points"]
+    seen30 = seen_counts(now - 30 * 86400)
+    top = sorted(seen30.items(), key=lambda x: -x[1])[:20]
+    return {"this_week": period(wk0, now + 1), "last_week": period(wk1, wk0), "log": log, "saved": saved_n,
+            "words": known_words_stats(),
+            "grammar_top": [{"point": p, "n": n, "level": IX.points.get(p, {}).get("level", ""), "weak": p in weak} for p, n in top],
+            "weak_seen": [{"point": p, "n": seen30.get(p, 0)} for p, st in weak.items() if st != "removing" and " · " not in p]}
+
+
+def get_goal():
+    with db() as c:
+        r = c.execute("SELECT value FROM settings WHERE key='goal'").fetchone()
+    return json.loads(r["value"]) if r else {"unit": "sentences", "target": 100}
+
+
+def reading_stats():
+    """Today / this week / all time, a 14-day history and the goal streak (days start at 4:00)."""
+    goal = get_goal()
+    unit = {"sentences": "COUNT(*)", "words": "COALESCE(SUM(words),0)", "chars": "COALESCE(SUM(chars),0)"}
+    day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
+    with db() as c:
+        rows = c.execute(f"SELECT {day} d, COUNT(*) s, COALESCE(SUM(words),0) w, COALESCE(SUM(chars),0) ch "
+                         f"FROM reads GROUP BY d ORDER BY d").fetchall()
+    by = {r["d"]: {"sentences": r["s"], "words": r["w"], "chars": r["ch"]} for r in rows}
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
+    t0 = time.mktime(time.strptime(today, "%Y-%m-%d"))
+    days = [time.strftime("%Y-%m-%d", time.localtime(t0 - k * 86400 + 43200)) for k in range(14)][::-1]
+    zero = {"sentences": 0, "words": 0, "chars": 0}
+    hist = [{"d": d, **by.get(d, zero)} for d in days]
+    week = {k: sum(h[k] for h in hist[-7:]) for k in zero}
+    total = {k: sum(v[k] for v in by.values()) for k in zero}
+    streak, k = 0, 0
+    while True:
+        d = time.strftime("%Y-%m-%d", time.localtime(t0 - k * 86400 + 43200))
+        if by.get(d, zero)[goal["unit"]] >= goal["target"]:
+            streak += 1
+        elif k > 0:
+            break
+        k += 1
+        if k > 3650:
+            break
+    with db() as c:
+        mix = {r[0]: r[1] for r in c.execute(
+            "SELECT COALESCE(level,'-'), COUNT(*) FROM reads WHERE ts > ? GROUP BY 1", (time.time() - 30 * 86400,))}
+    mix.pop("-", None)
+    consistent = None
+    if sum(mix.values()) >= 50:
+        # the hardest level that makes up at least a quarter of the last 30 days' reading
+        for lv in ("N1+", "N1", "N2", "N3", "N4", "N5"):
+            if mix.get(lv, 0) / sum(mix.values()) >= 0.25:
+                consistent = lv
+                break
+    return {"goal": goal, "today": by.get(today, zero), "week": week, "total": total, "history": hist,
+            "level_mix_30d": mix, "consistent_level": consistent, "words_known": known_words_stats()["known"],
+            "streak": streak, "days_read": len(by)}
+
+
+def _streaks(days):
+    """days: set of 'YYYY-MM-DD' with reading -> (current, longest)."""
+    import datetime as dt
+    ds = sorted(dt.date.fromisoformat(d) for d in days)
+    longest = run = 0
+    prev = None
+    for d in ds:
+        run = run + 1 if prev and (d - prev).days == 1 else 1
+        longest = max(longest, run)
+        prev = d
+    today = dt.date.fromisoformat(time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600)))
+    cur, d = 0, today if today.isoformat() in days else today - dt.timedelta(days=1)
+    while d.isoformat() in days:
+        cur += 1
+        d -= dt.timedelta(days=1)
+    return cur, longest
+
+
+def calendar_month(month=None):
+    """One month of reading, day by day (days start at 4:00), with totals vs the month before and all time."""
+    import calendar as cal
+    import datetime as dt
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
+    y, m = map(int, (month or today[:7]).split("-"))
+    first = dt.date(y, m, 1)
+    nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+    prv = (first - dt.timedelta(days=1)).replace(day=1)
+    day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
+    def totals(c, a, b):
+        r = c.execute(f"SELECT COUNT(*), COALESCE(SUM(words),0), COALESCE(SUM(chars),0), COUNT(DISTINCT {day}) "
+                      f"FROM reads WHERE {day} >= ? AND {day} < ?", (a, b)).fetchone()
+        f = dict(c.execute(f"SELECT CASE WHEN kind IN ('book','manga') THEN 'chapters' ELSE 'articles' END, COUNT(*) FROM finished "
+                           f"WHERE {day} >= ? AND {day} < ? GROUP BY 1", (a, b)).fetchall())
+        return {"sentences": r[0], "words": r[1], "chars": r[2], "days": r[3],
+                "articles": f.get("articles", 0), "chapters": f.get("chapters", 0)}
+    with db() as c:
+        days = {}
+        for r in c.execute(f"""SELECT {day} d, r.text_id, r.chapter, t.title, t.kind, t.removed, COUNT(*) n,
+                                      COALESCE(SUM(r.words),0) w, COALESCE(SUM(r.chars),0) ch, MAX(r.level) lv
+                               FROM reads r LEFT JOIN texts t ON t.id=r.text_id
+                               WHERE {day} >= ? AND {day} < ? GROUP BY d, r.text_id, r.chapter ORDER BY MIN(r.ts)""",
+                           (first.isoformat(), nxt.isoformat())):
+            dd = days.setdefault(r["d"], {"sentences": 0, "words": 0, "chars": 0, "items": [], "articles": 0, "chapters": 0})
+            ct = None
+            if r["kind"] in MULTI:
+                x = c.execute("SELECT title FROM chapters WHERE text_id=? AND idx=?", (r["text_id"], r["chapter"])).fetchone()
+                ct = x[0] if x else None
+            dd["sentences"] += r["n"]; dd["words"] += r["w"]; dd["chars"] += r["ch"]
+            dd["items"].append({"text_id": r["text_id"], "chapter": r["chapter"], "title": r["title"] or "(removed)",
+                                "chapter_title": ct, "kind": r["kind"], "removed": bool(r["removed"]) or r["title"] is None,
+                                "sentences": r["n"], "words": r["w"], "level": r["lv"]})
+        for r in c.execute(f"SELECT {day} d, kind, COUNT(*) FROM finished WHERE {day} >= ? AND {day} < ? GROUP BY 1, 2",
+                           (first.isoformat(), nxt.isoformat())):
+            if r[0] in days:
+                days[r[0]]["chapters" if r[1] in MULTI else "articles"] += r[2]
+        this, before = totals(c, first.isoformat(), nxt.isoformat()), totals(c, prv.isoformat(), first.isoformat())
+        alltime = totals(c, "0000", "9999")
+        all_days = {r[0] for r in c.execute(f"SELECT DISTINCT {day} FROM reads")}
+        first_day = c.execute(f"SELECT MIN({day}) FROM reads").fetchone()[0]
+    cur_streak, longest = _streaks(all_days)
+    return {"month": f"{y:04d}-{m:02d}", "title": first.strftime("%B %Y"), "today": today,
+            "prev": prv.strftime("%Y-%m"), "next": nxt.strftime("%Y-%m") if nxt.isoformat() <= today else None,
+            "first_day": first_day, "weekday0": first.weekday(), "n_days": cal.monthrange(y, m)[1],
+            "days": days, "totals": this, "before": before, "all": alltime,
+            "streak": cur_streak, "longest": longest, "goal": get_goal()}
+
+
+def manual_words():
+    with db() as c:
+        return {r["word"]: r["state"] for r in c.execute("SELECT word, state FROM words")}
+
+
+def confirms_map():
+    out = defaultdict(list)
+    with db() as c:
+        for r in c.execute("SELECT word, ts FROM confirms ORDER BY ts"):
+            out[r["word"]].append(r["ts"])
+    return out
+
+
+def counted_confirms(ts_list):
+    """Clicks that count: the first, then each one at least confirm_gap_days after the last counted."""
+    gap = CFG["confirm_gap_days"] * 86400
+    counted = []
+    for t in sorted(ts_list):
+        if not counted or t - counted[-1] >= gap:
+            counted.append(t)
+    return counted
+
+
+def confirm_summary():
+    learned = growing = 0
+    for w, ts in confirms_map().items():
+        if len(counted_confirms(ts)) >= CFG["confirm_needed"]:
+            learned += 1
+        else:
+            growing += 1
+    return learned, growing
+
+
+def manual_words_known():
+    try:
+        return [w for w, st in manual_words().items() if st == "known"]
+    except sqlite3.Error:
+        return []
+
+
+def manual_readings():
+    with db() as c:
+        return {r["surface"]: r["reading"] for r in c.execute("SELECT surface, reading FROM readings")}
+
+
+def is_link(source):
+    return (source or "").startswith("http")
+
+
+def last_read(c, tid):
+    return c.execute("SELECT MAX(ts) FROM reads WHERE text_id=?", (tid,)).fetchone()[0]
+
+
+def remove_text(c, tid):
+    """Take a text out of the library but keep what you did with it: reads (sentences, words, 字, level),
+    grammar seen, saved sentences and the title for the reading log stay. Only the text itself goes."""
+    c.execute("UPDATE texts SET removed=?, body='', position=0 WHERE id=?", (time.time(), tid))
+    c.execute("UPDATE chapters SET body='' WHERE text_id=?", (tid,))
+    c.execute("DELETE FROM book_readings WHERE text_id=?", (tid,))
+    c.execute("DELETE FROM positions WHERE text_id=?", (tid,))
+
+
+def cleanup_links(c):
+    """Links (NHK, web articles) you've finished leave the list link_keep_days after you last read them.
+    Unread or half-read links stay as long as needed."""
+    cutoff = time.time() - CFG["link_keep_days"] * 86400
+    for r in c.execute("""SELECT t.id FROM texts t WHERE t.removed IS NULL AND t.status='read' AND t.source LIKE 'http%'
+                          AND COALESCE(t.kept, 0) = 0
+                          AND (SELECT MAX(ts) FROM reads WHERE text_id=t.id) < ?""", (cutoff,)).fetchall():
+        remove_text(c, r[0])
+
+
+def text_stats(c, tid, n_sent, chapter=None):
+    """Sentences read in the whole text, or in one chapter of a book. Rereads count in total only."""
+    where, args = ("text_id=?", (tid,)) if chapter is None else ("text_id=? AND chapter=?", (tid, chapter))
+    unique = c.execute(f"SELECT COUNT(DISTINCT chapter || ':' || idx) FROM reads WHERE {where}", args).fetchone()[0]
+    total = c.execute(f"SELECT COUNT(*) FROM reads WHERE {where}", args).fetchone()[0]
+    return {"sentences": n_sent, "read_unique": unique, "read_total": total}
+
+
+def book_sentences(c, tid):
+    return c.execute("SELECT COALESCE(SUM(n_sent), 0) FROM chapters WHERE text_id=?", (tid,)).fetchone()[0]
+
+
+def book_readings(tid):
+    with db() as c:
+        return {r["surface"]: r["reading"] for r in c.execute(
+            "SELECT surface, reading FROM book_readings WHERE text_id=?", (tid,))}
+
+
+# ---------------------------------------------------------------- rendering
+
+def is_counter(surface):
+    """二人, 一度, 三日間, 二十歳… : numerals followed by a counter."""
+    if surface in NOT_COUNTERS:
+        return False
+    k = 0
+    while k < len(surface) and surface[k] in NUMERALS:
+        k += 1
+    rest = surface[k:]
+    if not k or not rest:
+        return False
+    if rest[0] in COUNTERS and len(rest) <= 2 and (len(rest) == 1 or rest[1] in "間目ずつ"):
+        return True
+    with TOK_LOCK:
+        ms = list(TOK.tokenize(rest, SplitMode.A))
+    return len(ms) == 1 and "助数詞" in ms[0].part_of_speech()[2]
+
+
+def word_state(word, surface, manual, confirms):
+    """-> dict(known: furigana hidden?, st, why, conf, next).
+    st: known | candidate (all kanji studied, not confirmed) | growing (confirmed, not due) |
+        check (confirmed, a new week: still know it?) | unknown"""
+    if all(c in NUMERALS for c in surface):
+        return {"known": True, "st": "known", "why": "number"}
+    m = manual.get(word) or manual.get(surface)
+    if not m and is_counter(surface):
+        ks = [c for c in surface if is_kanji(c) and c not in NUMERALS]
+        if all(IX.kanji.get(c) == "studied" for c in ks):
+            return {"known": True, "st": "known", "why": "number + counter (not counted as a word)", "counter": True}
+        return {"known": False, "st": "unknown", "why": "number + counter: counter kanji not studied yet", "counter": True}
+    if m == "known":
+        return {"known": True, "st": "known", "why": "marked known"}
+    if m == "unknown":
+        return {"known": False, "st": "unknown", "why": "furigana kept on (your choice)"}
+    ks = [c for c in surface if is_kanji(c) and c not in "々〆ヶ"]
+    if len(ks) == 1 and IX.kanji.get(ks[0]) == "studied":
+        return {"known": True, "st": "known", "why": f"kanji {ks[0]} studied"}
+    counted = counted_confirms(confirms.get(word, []))
+    need, gap = CFG["confirm_needed"], CFG["confirm_gap_days"] * 86400
+    if counted:
+        n = len(counted)
+        if n >= need:
+            return {"known": True, "st": "known", "conf": n, "why": f"learned: confirmed {n}× over {round((counted[-1] - counted[0]) / 86400)} days"}
+        nxt = counted[-1] + gap
+        due = time.time() >= nxt
+        return {"known": True, "st": "check" if due else "growing", "conf": n, "need": need, "next": nxt,
+                "why": f"confirmed {n}/{need}" + (" · still know it?" if due else
+                       f" · next check from {time.strftime('%b %-d', time.localtime(nxt))}")}
+    if len(ks) > 1 and all(IX.kanji.get(c) == "studied" for c in ks):
+        return {"known": False, "st": "candidate", "conf": 0, "need": need,
+                "why": "you've studied all its kanji (" + "・".join(ks) + ")"}
+    return {"known": False, "st": "unknown", "why": "not studied in your kanji deck"}
+
+
+def word_level(d, w, s, kana_only):
+    for k in (d, s, w):
+        if k and k in JLPT_WORDS:
+            return JLPT_WORDS[k]
+    if kana_only:
+        for k in (d, s):
+            if k and hira(k) in JLPT_KANA:
+                return JLPT_KANA[hira(k)]
+    return None
+
+
+def estimate_level(texts, min_words=15):
+    """≈ level of a text: the easiest level that covers 85% of its content words.
+    Words beyond the lists (rare kanji words) count as harder than N1; katakana and numbers are skipped."""
+    counts = Counter()
+    for text in texts:
+        with TOK_LOCK:
+            ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(text, SplitMode.B)]
+        for s, norm, dform, pos in ms:
+            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not re.search(r"[ぁ-ゖ\u4e00-\u9fff]", s) \
+                    or all(c in NUMERALS for c in s) or is_counter(s):
+                continue   # names/places, katakana loanwords and numbers don't say much about level
+            lv = word_level(dform, norm, s, not has_kanji(s))
+            if lv:
+                counts[lv] += 1
+            elif has_kanji(s):
+                counts["N1"] += 1   # not on the lists: treat as N1 vocabulary
+    total = sum(counts.values())
+    if total < min_words:
+        return None
+    acc = 0
+    for lv in ("N5", "N4", "N3", "N2", "N1"):
+        acc += counts[lv]
+        if acc / total >= 0.85:
+            return lv
+    return "N1"
+
+
+def render_sentence(text, manual, mreadings, confirms=None):
+    confirms = confirms_map() if confirms is None else confirms
+    toks = apply_reading_fixes(tokenize(text), mreadings)
+    out = []
+    for s, rd, norm, dform, pos, b, e in toks:
+        item = {"s": s, "b": b, "e": e}
+        if has_kanji(s):
+            item.update(word_state(norm, s, manual, confirms))
+            item["lv"] = None if item.get("counter") else word_level(dform, norm, s, False)
+            item.update({"w": norm, "d": dform, "pos": pos,
+                         "r": hira(rd), "ruby": ruby_parts(s, rd),
+                         "k": {c: IX.kanji.get(c, "missing") for c in s if is_kanji(c) and c not in "々〆ヶ"}})
+        elif pos in CONTENT_POS and re.search(r"[ぁ-ゖァ-ヺ]", s):
+            item.update({"w": norm, "d": dform, "pos": pos, "r": hira(rd), "kana": True,
+                         "lv": word_level(dform, norm, s, True)})
+        out.append(item)
+    return out
+
+
+CONTENT_POS = {"名詞", "動詞", "形容詞", "副詞", "形状詞", "連体詞", "感動詞", "接続詞"}
+_dict_con = None
+
+
+def dict_con():
+    global _dict_con
+    if _dict_con is None:
+        _dict_con = sqlite3.connect(f"file:{DICT_DB}?mode=ro", uri=True, check_same_thread=False)
+    return _dict_con
+
+
+def parse_gloss(g):
+    tags, senses, ex, prio = [], [], None, False
+    for line in (g or "").split("\n"):
+        parts = line.split("\t")
+        k, rest = parts[0], [x for x in parts[1:] if x]
+        if k == "@@entrymeta":
+            prio = prio or any("★" in x for x in rest)
+        elif k == "@@tags":
+            tags += rest
+        elif k == "@@sense":
+            senses.append([rest[-1]] if rest else [])
+        elif k == "@@sense-cont" and senses:
+            senses[-1] += rest
+        elif k == "@@example-ja" and ex is None and rest:
+            ex = {"ja": rest[0], "en": ""}
+        elif k == "@@example-en" and ex is not None and not ex["en"] and rest:
+            ex["en"] = rest[0]
+    return tags, ["; ".join(x) for x in senses if x], ex, prio
+
+
+def define(keys, reading):
+    """Jitendex entries for the first key found; the entry whose reading fits the token comes first."""
+    con = dict_con()
+    for key in dict.fromkeys(k for k in keys if k):
+        rows = con.execute("SELECT reading, gloss FROM term WHERE term=? AND source_id="
+                           "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1)", (key,)).fetchall()
+        if not rows and not has_kanji(key):
+            # ほとんど is filed under 殆ど: look it up by reading, kana-usual entries first
+            kata = "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in key)
+            rows = con.execute("SELECT reading, gloss, term FROM term WHERE reading IN (?,?) AND source_id="
+                               "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1)", (hira(key), kata)).fetchall()
+            rows = sorted(rows, key=lambda x: "usually written using kana" not in (x[1] or "")
+                          and "kana" not in (x[1] or "").split("@@tags")[-1][:200])
+            rows = [(rd, g) for rd, g, _t in rows]
+        if not rows:
+            continue
+        entries = {}
+        for rd, g in rows:
+            tags, senses, ex, prio = parse_gloss(g)
+            e = entries.setdefault(hira(rd or ""), {"term": key, "reading": hira(rd or ""), "tags": [], "senses": [],
+                                                     "ex": None, "prio": False})
+            e["tags"] += [t for t in tags if t not in e["tags"]]
+            e["senses"] += senses
+            e["ex"] = e["ex"] or ex
+            e["prio"] = e["prio"] or prio
+        r = hira(reading or "")
+
+        def fit(e):
+            common = 0
+            for a, b in zip(e["reading"], r):
+                if a != b:
+                    break
+                common += 1
+            return (e["reading"] == r, common, e["prio"], len(e["senses"]) > 0)
+        out = sorted((e for e in entries.values() if e["senses"]), key=fit, reverse=True)
+        for e in out:
+            e["senses"] = e["senses"][:5]
+        return {"term": key, "entries": out[:3]}
+    return {"term": keys[0] if keys else "", "entries": []}
+
+
+def text_payload(tid, ch=None):
+    with db() as c:
+        t = c.execute("SELECT * FROM texts WHERE id=?", (tid,)).fetchone()
+        if not t or t["removed"]:
+            return None
+        book = t["kind"] in MULTI
+        extra = {}
+        if book:
+            chs = c.execute("SELECT idx, title, n_sent, chars FROM chapters WHERE text_id=? ORDER BY idx", (tid,)).fetchall()
+            ch = t["chapter"] if ch is None else max(0, min(int(ch), len(chs) - 1))
+            body = c.execute("SELECT body FROM chapters WHERE text_id=? AND idx=?", (tid, ch)).fetchone()["body"]
+            done = {r[0]: r[1] for r in c.execute(
+                "SELECT chapter, COUNT(DISTINCT idx) FROM reads WHERE text_id=? GROUP BY chapter", (tid,))}
+            lv = {r[0]: r[1] for r in c.execute("SELECT idx, level FROM chapters WHERE text_id=?", (tid,))}
+            extra = {"chapter": ch, "chapters": [{"i": r["idx"], "title": r["title"], "n": r["n_sent"], "level": lv.get(r["idx"]),
+                                                  "read": done.get(r["idx"], 0), "chars": r["chars"]} for r in chs],
+                     "book_stats": text_stats(c, tid, book_sentences(c, tid)), "author": t["author"]}
+        else:
+            ch, body = 0, t["body"]
+        if t["kind"] == "manga":
+            extra["pages"] = manga_pages(c, tid, ch)
+        sents = split_sentences(body)
+        read = {r[0]: r[1] for r in c.execute(
+            "SELECT idx, COUNT(*) FROM reads WHERE text_id=? AND chapter=? GROUP BY idx", (tid, ch))}
+        stats = text_stats(c, tid, len(sents), ch if book else None)
+        same_ch = (not book) or ch == t["chapter"]
+        pin = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+        fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+        saved = c.execute("SELECT idx, off FROM positions WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+    manual, conf = manual_words(), confirms_map()
+    mread = {**book_readings(tid), **manual_readings()}
+    return {"id": tid, "keep_days": CFG["link_keep_days"], "kind": t["kind"], "title": t["title"], "source": t["source"], "status": t["status"], "level": t["level"],
+            "position": saved[0] if saved else (t["position"] if same_ch else 0), "offset": saved[1] if saved else 0, "pin": pin[0] if pin else None, "pin_hi": pin[1] if pin else None,
+            "finished_n": fin[0], "finished_at": fin[1], "kept": bool(t["kept"]), "is_link": is_link(t["source"]), "stats": stats, **extra,
+            "sentences": [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
+                           "toks": render_sentence(s, manual, mread, conf)} for i, (p, s) in enumerate(sents)]}
+
+
+# ---------------------------------------------------------------- books (EPUB / TXT)
+
+BOOK_DIRS = [Path.home() / "Downloads", DATA / "inbox"]
+BOOK_EXT = (".epub", ".txt")
+CHAPTER_MAX = 9000      # characters; longer chapters are split into parts at paragraph breaks
+_HEAD = re.compile(r"^(第[0-9０-９一二三四五六七八九十百千]+[章話部回幕]|プロローグ|エピローグ|序章|終章|あとがき|まえがき)")
+
+
+def _ruby_runs(html_text, found):
+    """Replace <ruby> with its base text; remember base->reading for words (adjacent rubies joined)."""
+    def one(m):
+        base = re.sub(r"<rt[^>]*>.*?</rt>|<rp[^>]*>.*?</rp>|<[^>]+>", "", m, flags=re.S)
+        rt = "".join(re.findall(r"<rt[^>]*>(.*?)</rt>", m, flags=re.S))
+        return html.unescape(base), html.unescape(re.sub(r"<[^>]+>", "", rt))
+
+    def run(m):
+        parts = [one(x) for x in re.findall(r"<ruby\b.*?</ruby>", m.group(0), flags=re.S)]
+        base, rd = "".join(b for b, _ in parts), "".join(r for _, r in parts)
+        if len(base) >= 2 and has_kanji(base) and rd and re.fullmatch(r"[ぁ-ゖァ-ヺー]+", rd):
+            found[base] = hira(rd)
+        return base
+    return re.sub(r"(?:<ruby\b.*?</ruby>)+", run, html_text, flags=re.S)
+
+
+BREAK = ("brk", "")   # page break marker (［＃改ページ］ in Aozora-style text)
+
+
+def _para_lines(x, found):
+    out = []
+    for line in x.split("\n"):
+        head = line.startswith("\x01")
+        raw = line.replace("\x01", "")
+        if re.search(r"［＃改(ページ|丁|頁)］", raw):
+            out.append(BREAK)
+            continue
+        head = head or bool(re.search(r"［＃[^］]*見出し］", raw))
+        t = re.sub(r"［＃[^］]*］", "", raw)
+        t = re.sub(r"[ \t\r　]+", " ", t).strip()
+        if t:
+            out.append((head, t))
+    return out
+
+
+def html_paragraphs(x, found):
+    """-> list of (is_heading, text) or BREAK."""
+    x = re.sub(r"<(script|style|head)\b[^>]*>.*?</\1>", "", x, flags=re.S | re.I)
+    x = _ruby_runs(x, found)
+    x = re.sub(r"<h[1-6]\b[^>]*>", "\n\x01", x, flags=re.I)
+    x = re.sub(r"</(p|div|h[1-6]|li|blockquote|tr)>|<br\s*/?>", "\n", x, flags=re.I)
+    return _para_lines(html.unescape(re.sub(r"<[^>]+>", "", x)), found)
+
+
+def aozora_paragraphs(text, found):
+    text = re.sub(r"-{20,}\n.*?記号について.*?-{20,}\n", "", text, flags=re.S)
+    text = re.split(r"\n底本[：:]", text)[0]
+
+    def rb(m):
+        base, rd = m.group(1), m.group(2)
+        if len(base) >= 2 and has_kanji(base):
+            found[base] = hira(rd)
+        return base
+    text = re.sub(r"[｜|]?([一-鿿々〆ヶ]+|[^｜|《》\s]+?)《([^》]+)》", rb, text.replace("\r", ""))
+    return _para_lines(text, found)
+
+
+def _looks_like_title(t):
+    return len(t) <= 30 and not re.match(r"^[「『（(―─…]", t) and not re.search(r"[。、」]$", t)
+
+
+def sections_from_paras(paras, fallback):
+    """No usable table of contents: a heading, a 第N章 line or a page break starts a chapter."""
+    secs, cur, pending_break = [], None, False
+    for item in paras:
+        if item == BREAK:
+            pending_break = True
+            continue
+        head, t = item
+        if head or (len(t) <= 40 and _HEAD.match(t)):
+            cur = {"title": t, "paras": []}; secs.append(cur); pending_break = False
+            continue
+        if pending_break or cur is None:
+            title = t if (pending_break and _looks_like_title(t)) else None
+            cur = {"title": title, "paras": []}; secs.append(cur)
+            pending_break = False
+            if title:
+                continue
+        cur["paras"].append(t)
+    if len(secs) == 1 and not secs[0]["title"]:
+        secs[0]["title"] = fallback
+    return [(sec["title"], sec["paras"]) for sec in secs]   # None titles are numbered after merging
+
+
+def finish_chapters(secs):
+    """Merge tiny sections (contents, dedications) into the next one; split long ones into parts."""
+    merged, carry = [], []
+    for i, (title, ps) in enumerate(secs):
+        if sum(len(t) for t in ps) < 300 and i < len(secs) - 1:
+            carry += ps
+            continue
+        merged.append((title, carry + ps)); carry = []
+    if carry:
+        merged.append((secs[-1][0], carry))
+    n = 0
+    for i, (title, ps) in enumerate(merged):
+        if not title:
+            n += 1
+            merged[i] = (f"第{n}章", ps)
+    out = []
+    for title, ps in merged:
+        total = sum(len(t) for t in ps)
+        k = max(1, -(-total // CHAPTER_MAX))          # number of parts, then equal-sized parts
+        target = total / k
+        parts, buf, size = [], [], 0
+        for t in ps:
+            if size >= target and buf and len(parts) < k - 1:
+                parts.append(buf); buf, size = [], 0
+            buf.append(t); size += len(t)
+        if buf:
+            parts.append(buf)
+        for k, chunk in enumerate(parts):
+            out.append((title + (f"（{k + 1}/{len(parts)}）" if len(parts) > 1 else ""), "\n".join(chunk)))
+    return out
+
+
+def clean_title(t):
+    t = re.sub(r"^\s*(\([^)]*\)|（[^）]*）)\s*", "", t or "")
+    t = re.sub(r"^\s*\[[^\]]*\]\s*", "", t)
+    t = re.sub(r"\s*[\(（][^)）]*(txt|ルビ|ﾙﾋﾞ|挿絵|表紙)[^)）]*[\)）]\s*", "", t)
+    return t.strip()
+
+
+def _toc(z, opf, base):
+    """{file: title} from toc.ncx or nav.xhtml, in reading order."""
+    toc = {}
+    names = z.namelist()
+    ncx = [n for n in names if n.lower().endswith(".ncx")]
+    nav = re.search(r'<item\b[^>]*properties="[^"]*nav[^"]*"[^>]*href="([^"]+)"', opf) or \
+        re.search(r'<item\b[^>]*href="([^"]+)"[^>]*properties="[^"]*nav', opf)
+    pairs = []
+    if ncx:
+        t = z.read(ncx[0]).decode("utf-8", "replace")
+        for m in re.finditer(r"<navPoint\b.*?<text>(.*?)</text>.*?<content\b[^>]*src=\"([^\"]+)\"", t, re.S):
+            pairs.append((m.group(1), m.group(2)))
+    if not pairs and nav:
+        t = z.read(base + urllib.parse.unquote(nav.group(1))).decode("utf-8", "replace")
+        for m in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', t, re.S):
+            pairs.append((m.group(2), m.group(1)))
+    for label, src in pairs:
+        f = urllib.parse.unquote(src.split("#")[0]).rsplit("/", 1)[-1]
+        label = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", label))).strip()
+        if f and label and f not in toc:
+            toc[f] = label
+    return toc
+
+
+def parse_epub(data):
+    import io
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(data))
+    opf_path = re.search(r'full-path="([^"]+)"', z.read("META-INF/container.xml").decode("utf-8", "replace")).group(1)
+    opf = z.read(opf_path).decode("utf-8", "replace")
+    base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
+    title = clean_title(html.unescape((re.findall(r"<dc:title[^>]*>(.*?)</dc:title>", opf, re.S) or [""])[0]))
+    author = html.unescape((re.findall(r"<dc:creator[^>]*>(.*?)</dc:creator>", opf, re.S) or [""])[0]).strip()
+    items = {}
+    for m in re.finditer(r"<item\b[^>]*>", opf):
+        tag = m.group(0)
+        iid, href = re.search(r'id="([^"]+)"', tag), re.search(r'href="([^"]+)"', tag)
+        if iid and href:
+            items[iid.group(1)] = urllib.parse.unquote(href.group(1))
+    docs = []
+    found = {}
+    for idref in re.findall(r'<itemref\b[^>]*idref="([^"]+)"', opf):
+        href = items.get(idref)
+        if not href or not href.lower().endswith((".xhtml", ".html", ".htm")):
+            continue
+        try:
+            doc = z.read(base + href).decode("utf-8", "replace")
+        except KeyError:
+            continue
+        docs.append((href.rsplit("/", 1)[-1], html_paragraphs(doc, found)))
+    toc = _toc(z, opf, base)
+    toc_hits = [f for f, _ in docs if f in toc]
+    if len(set(toc_hits)) >= 2:
+        secs = []
+        for f, ps in docs:
+            text = [t for x in ps if x != BREAK for h, t in [x] if not h]
+            if f in toc or not secs:
+                secs.append([toc.get(f, title), []])
+            secs[-1][1] += text
+        secs = [(t, ps) for t, ps in secs if ps]
+    else:
+        secs = sections_from_paras([x for _, ps in docs for x in ps], title)
+    return title, author, secs, found
+
+
+def import_book(name, data, source):
+    found = {}
+    stem = re.sub(r"\.(epub|txt)$", "", name, flags=re.I)
+    if name.lower().endswith(".epub"):
+        title, author, secs, found = parse_epub(data)
+    else:
+        for enc in ("utf-8-sig", "cp932", "euc_jp"):
+            try:
+                text = data.decode(enc); break
+            except UnicodeDecodeError:
+                continue
+        else:
+            raise ValueError("can't read this text file's encoding")
+        title, author = "", ""
+        secs = None
+    title = title or clean_title(stem.split(" - ")[0]) or stem
+    if secs is None:
+        secs = sections_from_paras(aozora_paragraphs(text, found), title)
+    chapters = finish_chapters(secs)
+    if not chapters:
+        raise ValueError("no Japanese text found")
+    now = time.time()
+    with db() as c:
+        old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (source,)).fetchone()
+        if old:
+            return {"id": old["id"], "existing": True, "title": title}
+        cur = c.execute("INSERT INTO texts(title, body, source, created, updated, kind, author) VALUES(?,?,?,?,?,?,?)",
+                        (title, "", source, now, now, "book", author))
+        tid = cur.lastrowid
+        c.executemany("INSERT INTO chapters(text_id, idx, title, body, n_sent, chars) VALUES(?,?,?,?,?,?)",
+                      [(tid, i, t, b, len(split_sentences(b)), len(re.sub(r"\s", "", b))) for i, (t, b) in enumerate(chapters)])
+        c.executemany("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)",
+                      [(tid, k, v) for k, v in found.items()])
+    threading.Thread(target=ensure_levels, daemon=True).start()
+    return {"id": tid, "title": title, "chapters": len(chapters), "readings": len(found)}
+
+
+def fetch_url(url):
+    """Simple pages only: fetch, keep <p> text with Japanese in it. Pages built by JavaScript
+    (NHK) come back nearly empty -> the page tells you to use the bookmarklet instead."""
+    if not re.match(r"^https?://", url or ""):
+        return 400, {"error": "Paste a full link starting with https://"}
+    if re.match(r"^https?://([\w-]+\.)*(nhk\.or\.jp|web\.nhk)(/|$)", url):
+        return 422, {"error": "NHK loads its articles with JavaScript, so a link only gives part of the text. "
+                              "Open the article in your browser and click the 📥 読む bookmark instead.", "use_bookmarklet": True}
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ja"})
+        raw = urllib.request.urlopen(req, timeout=20).read(5_000_000)
+    except Exception as ex:  # noqa: BLE001
+        return 502, {"error": f"Couldn't open the page: {ex}", "use_bookmarklet": True}
+    enc = re.search(rb'charset=["\']?([\w-]+)', raw[:3000])
+    t = raw.decode((enc.group(1).decode() if enc else "utf-8"), "replace")
+    title = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]+)"', t) or re.search(r"<title>(.*?)</title>", t, re.S)
+    title = html.unescape(title.group(1)).strip() if title else ""
+    found = {}
+    t = re.sub(r"<(script|style|nav|header|footer|aside)\b.*?</\1>", "", t, flags=re.S | re.I)
+    t = _ruby_runs(t, found)
+    paras = []
+    for m in re.finditer(r"<p\b[^>]*>(.*?)</p>", t, re.S | re.I):
+        x = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", m.group(1)))).strip()
+        if len(re.findall(r"[\u3040-\u30ff\u4e00-\u9fff]", x)) >= 15:
+            paras.append(x)
+    body = "\n".join(paras)
+    if len(body) < 500 or sum(len(x) < 40 for x in paras) > len(paras) / 2:
+        return 422, {"error": "This page builds its article with JavaScript, so it can't be read from the link. "
+                              "Open it in your browser and click the 📥 読む bookmark instead.", "use_bookmarklet": True}
+    now = time.time()
+    with db() as c:
+        old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (url,)).fetchone()
+        if old:
+            return 200, {"id": old["id"], "existing": True, "title": title}
+        cur = c.execute("INSERT INTO texts(title, body, source, created, updated) VALUES(?,?,?,?,?)",
+                        (title or paras[0][:30], body, url, now, now))
+        c.executemany("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)",
+                      [(cur.lastrowid, k, v) for k, v in found.items()])
+    threading.Thread(target=ensure_levels, daemon=True).start()
+    return 200, {"id": cur.lastrowid, "title": title}
+
+
+NHK_CATS = [(0, "主要"), (1, "社会"), (2, "暮らし"), (3, "科学・文化"), (4, "政治"), (5, "経済"), (6, "国際"), (7, "スポーツ")]
+_nhk_cache = {}
+
+
+def nhk_id(url):
+    m = re.search(r"/(n[a-z]-\d+[a-z]*\d*)", url or "")
+    return m.group(1) if m else (url or "")
+
+
+def nhk_list(cat):
+    """NHK's official RSS feed for one category: title, link, time, short summary. Cached 10 minutes."""
+    cat = int(cat) if str(cat).isdigit() and int(cat) in dict(NHK_CATS) else 0
+    hit = _nhk_cache.get(cat)
+    if not hit or time.time() - hit[0] > 600:
+        req = urllib.request.Request(f"https://www.nhk.or.jp/rss/news/cat{cat}.xml", headers={"User-Agent": "Mozilla/5.0"})
+        t = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "replace")
+        items = []
+        for it in re.findall(r"<item>(.*?)</item>", t, re.S):
+            g = lambda tag: html.unescape(re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", (re.findall(f"<{tag}>(.*?)</{tag}>", it, re.S) or [""])[0], flags=re.S)).strip()
+            ts = None
+            try:
+                from email.utils import parsedate_to_datetime
+                ts = parsedate_to_datetime(g("pubDate")).timestamp()
+            except (TypeError, ValueError):
+                pass
+            items.append({"title": g("title"), "link": g("link"), "summary": re.sub(r"<[^>]+>", "", g("description")), "ts": ts})
+        hit = _nhk_cache[cat] = (time.time(), items)
+    with db() as c:
+        have, was_read = {}, set()
+        for r in c.execute("SELECT id, source, removed FROM texts WHERE source LIKE 'http%'"):
+            (was_read.add(nhk_id(r["source"])) if r["removed"] else have.__setitem__(nhk_id(r["source"]), r["id"]))
+    if "lv" not in (hit[1][0] if hit[1] else {"lv": 1}):
+        for x in hit[1]:
+            x["lv"] = estimate_level([x["title"], x["summary"]], min_words=8)
+    items = [dict(x, text_id=have.get(nhk_id(x["link"])), was_read=nhk_id(x["link"]) in was_read) for x in hit[1]]
+    items.sort(key=lambda x: x["ts"] or 0, reverse=True)
+    return {"cat": cat, "cats": [{"id": i, "name": n} for i, n in NHK_CATS], "items": items, "fetched": hit[0]}
+
+
+def inbox_list():
+    with db() as c:
+        have = {r[0] for r in c.execute("SELECT source FROM texts WHERE removed IS NULL")}
+    out = []
+    for d in BOOK_DIRS:
+        if not d.is_dir():
+            continue
+        for f in sorted(d.rglob("*")):
+            if f.suffix.lower() not in BOOK_EXT or len(f.relative_to(d).parts) > 3 or not f.is_file():
+                continue
+            if f.suffix.lower() == ".txt" and f.stat().st_size < 2000:
+                continue
+            if f.suffix.lower() == ".txt":
+                head = f.read_bytes()[:4000]
+                if not re.search("[\u3040-\u30ff]", head.decode("utf-8", "ignore") + head.decode("cp932", "ignore")):
+                    continue  # not Japanese
+            size = f.stat().st_size
+            out.append({"path": str(f), "name": f.name, "title": clean_title(f.stem.split(" - ")[0]) or f.stem,
+                        "folder": d.name, "size": size, "imported": f"file|{f.name}|{size}" in have})
+    return out
+
+
+# ---------------------------------------------------------------- grammar
+
+def hidden_grammar():
+    """Grammar points the owner hid from the sentence grammar view (too easy / known well)."""
+    with db() as c:
+        return {r[0] for r in c.execute("SELECT point FROM hidden_grammar")}
+
+
+def _pos_detail(text):
+    """Second part-of-speech level per token (格助詞 / 接続助詞 …), same split as tokenize(mode A)."""
+    with TOK_LOCK:
+        return [m.part_of_speech()[1] for m in TOK.tokenize(text, SplitMode.A)]
+
+
+def _wrong_match(point, toks, pos2, spans):
+    """Look-alikes the token pattern alone can't tell apart."""
+    name = point.split(" · ")[0]
+    a, b = spans[0][0], spans[-1][1]
+    # ては (te-form + は) vs. で (particle / copula) + は:  態度ではない, 店内では
+    if "ては" in name and not name.startswith("では"):
+        if any(toks[i][0] == "で" and pos2[i] == "格助詞" for i in range(a, b)):
+            return True
+    # では・それでは "well then" only opens a sentence
+    if name.startswith("では・それでは"):
+        if any(toks[i][4] != "補助記号" for i in range(0, a)) and not (a == 1 and toks[0][2] == "其れ"):
+            return True
+    # まで(も) "even": not まで "until" in までの / までに / まで続く
+    if name.startswith("まで(も)") and b < len(toks) and toks[b][0] in ("の", "に"):
+        return True
+    return False
+
+
+def match_grammar(text):
+    toks = tokenize(text, SplitMode.A)
+    pos2 = _pos_detail(text)
+    keys = [grammar_key(t) for t in toks]
+    levels = set(CFG["grammar_levels"])
+    found, rejected = [], []
+    for p, e in IX.points.items():
+        if not name_parts_present(p, text):
+            continue
+        for sig in e["sigs"]:
+            spans = find_parts(keys, sig)
+            if spans and _wrong_match(p, toks, pos2, spans):
+                if not e["level"] or e["level"] in levels:
+                    rejected.append((toks[spans[0][0]][5], toks[spans[-1][1] - 1][6]))
+                continue
+            if spans:
+                found.append({"point": p, "level": e["level"], "meaning": e["meaning"],
+                              "spans": [[toks[a][5], toks[b - 1][6]] for a, b in spans],
+                              "b": toks[spans[0][0]][5], "e": toks[spans[-1][1] - 1][6],
+                              "notes": len(e["notes"]), "reviewed": e["reviewed"], "shared": e.get("shared", [])})
+                break
+    # drop a match fully inside a longer match (に inside にもかかわらず)
+    found.sort(key=lambda m: (m["b"], -(m["e"] - m["b"])))
+    inlv = lambda m: not m["level"] or m["level"] in levels
+    keep = []
+    for m in found:
+        outer = next((k for k in keep if k["b"] <= m["b"] and m["e"] <= k["e"] and (k["e"] - k["b"]) > (m["e"] - m["b"])), None)
+        if outer:
+            if inlv(m):
+                outer["wins"] = True     # swallowed a point you'd have seen
+            continue
+        keep.append(m)
+    # levels you don't match (N5) still win against look-alikes on the same words, and are
+    # then shown so you see what it really is: ではない (N5) instead of では "well then"
+    same = lambda m: any(k is not m and inlv(k) and k["b"] == m["b"] and k["e"] == m["e"] for k in keep)
+    beat = lambda m: any(m["b"] <= b and e <= m["e"] for b, e in rejected)   # stood in for a wrong look-alike
+    out = [m for m in keep if inlv(m) or m.pop("wins", False) or same(m) or beat(m)]
+    for m in out:
+        m.pop("wins", None)
+    return out
+
+
+def name_parts_present(point, text):
+    """別に〜ない / も～ば～も / のはXの方だ: every named part must be in the sentence."""
+    name = re.sub(r"[（(].*?[)）]", "", point.split(" · ")[0])
+    parts = [x for x in re.split(r"[〜～~…]+|・・・+|\s+|[XＸABＡＢ]", name) if x.strip()]
+    if len(parts) < 2:
+        return True
+    return all(x.strip() in text for x in parts)
+
+
+def find_parts(keys, sig, max_gap=12):
+    """Match each part in order; parts after the first may start up to max_gap tokens later."""
+    out, start = [], 0
+    for n, part in enumerate(sig):
+        L = len(part)
+        hi = len(keys) - L + 1 if n == 0 else min(len(keys) - L + 1, start + max_gap + 1)
+        for i in range(start, hi):
+            if keys[i:i + L] == part:
+                out.append((i, i + L))
+                start = i + L
+                break
+        else:
+            return None
+    return out
+
+
+def _parts(p):
+    p = re.sub(r"[（(].*?[)）]", "", p.split(" · ")[0])
+    p = p.replace("〜", "").replace("～", "").replace("~", "").replace(" ", "")
+    return {re.sub(r"[①-⑳\d]+$", "", x.strip()) for x in re.split(r"[・／/、,]", p) if x.strip()}
+
+
+def related_points(point, limit=8):
+    mine = _parts(point)
+    out = []
+    for q, e in IX.points.items():
+        if q == point:
+            continue
+        qp = _parts(q)
+        if mine & qp or any(len(a) >= 2 and (a in b or b in a) for a in mine for b in qp if len(b) >= 2):
+            out.append((-len(e["notes"]), q))
+    out.sort()
+    return [{"point": q, "level": IX.points[q]["level"], "meaning": IX.points[q]["meaning"]} for _, q in out[:limit]]
+
+
+def grammar_detail(point):
+    e = IX.points.get(point)
+    if not e:
+        return None
+    info = notes_info(e["notes"][:40])
+    best, examples = None, []
+    for n in info:
+        v = note_view({k: x["value"] for k, x in n["fields"].items()})
+        if v["explain"] and (best is None or len(v["explain"]) > len(best["explain"])):
+            best = v
+        if len(examples) < 3:
+            jp, spans = highlighted(v["jp_html"])
+            examples.append({"jp": jp, "spans": spans, "en": plain(v["en"]), "nid": n["noteId"]})
+    best = best or (note_view({k: x["value"] for k, x in info[0]["fields"].items()}) if info else {})
+    seen = seen_counts().get(point, 0)
+    return {"point": point, "level": e["level"], "meaning": e["meaning"] or best.get("meaning", ""), "seen": seen,
+            "weak": weak_state()["points"].get(point),
+            "hidden": point in hidden_grammar(),
+            "explain": best.get("explain", ""), "examples": examples, "notes": len(e["notes"]),
+            "reviewed": e["reviewed"], "related": related_points(point)}
+
+
+# ---------------------------------------------------------------- kanji mnemonic
+
+def kanji_detail(k):
+    ids = anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" "{CFG["kanji_field"]}:{k}"')
+    if not ids:
+        return {"k": k, "status": "missing", **dict_kanji(k)}
+    f = {a: b["value"] for a, b in notes_info(ids[:1])[0]["fields"].items()}
+    mn, readings, parts = [], {}, []
+    try:
+        st = json.loads(f.get("Structured") or "{}")
+        readings = st.get("readings", {})
+        parts = [{"c": p.get("c"), "gloss": p.get("gloss")} for p in st.get("parts", [])]
+        for m in st.get("mnemonics", []):
+            if m.get("src") != "mine" and m.get("lang", "en") != "en":
+                continue
+            mn.append({"mine": m.get("src") == "mine", "text": m.get("text", ""), "author": m.get("author", "")})
+    except json.JSONDecodeError:
+        pass
+    if not mn:
+        mn = [{"mine": False, "text": plain(f.get(x, "")), "author": ""} for x in ("Koohii Story 1", "Koohii Story 2")
+              if plain(f.get(x, ""))]
+    mn.sort(key=lambda m: not m["mine"])
+    try:
+        strokes = [x for x in json.loads(f.get("Stroke Data") or "[]") if isinstance(x, str)]
+    except json.JSONDecodeError:
+        strokes = []
+    words = []
+    try:
+        for row in json.loads(f.get(CFG.get("kanji_vocab_field", "Vocab")) or "[]")[:16]:
+            if len(row) >= 3 and plain(row[0]):
+                words.append({"w": plain(row[0]), "r": plain(row[1]), "m": plain(row[2])[:90],
+                              "lv": JLPT_WORDS.get(plain(row[0]))})
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return {"k": k, "status": IX.kanji.get(k, "missing"), "keyword": plain(f.get("Keyword", "")), "words": words, "strokes": strokes,
+            "jlpt": plain(f.get("JLPT Level", "")), "nstrokes": plain(f.get("Number of Strokes", "")),
+            "on": plain(f.get("Onyomi", "")), "kun": plain(f.get("Kunyomi", "")), "readings": readings,
+            "parts": parts, "mnemonics": mn[:4], "nid": ids[0]}
+
+
+def dict_kanji(k):
+    """Meaning and readings for a kanji that isn't in your deck (YomiLens' offline dictionary)."""
+    try:
+        r = dict_con().execute("SELECT onyomi, kunyomi, meanings FROM kanji WHERE character=? LIMIT 1", (k,)).fetchone()
+    except sqlite3.Error:
+        r = None
+    if not r:
+        return {"on": "", "kun": "", "keyword": "", "meanings": []}
+    try:
+        means = json.loads(r[2]) if (r[2] or "").startswith("[") else [x.strip() for x in (r[2] or "").split(",")]
+    except json.JSONDecodeError:
+        means = [r[2]]
+    means = [re.sub(r"^🔑\s*", "", plain(str(m))) for m in means if m][:6]
+    on = "、".join(x for x in (r[0] or "").split() if x)
+    kun = "、".join(x for x in (r[1] or "").split() if x)
+    return {"on": on, "kun": kun, "keyword": means[0] if means else "", "meanings": means}
+
+
+def kanji_add(k):
+    """In the deck: make its cards due today (unsuspending them), like a "review now" button.
+    Not in the deck: add a new kanji note (fields Keyword/English/Onyomi/Kunyomi if your note type has them) with the dictionary's meaning and readings, due today."""
+    model, field = CFG["kanji_note_type"], CFG["kanji_field"]
+    cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"')
+    created = False
+    if not cards:
+        if not CFG.get("kanji_deck"):
+            raise RuntimeError('set "kanji_deck" in config.json to add new kanji cards')
+        d = dict_kanji(k)
+        anki("addNote", note={"deckName": CFG["kanji_deck"], "modelName": model, "tags": ["reader-added"],
+                              "options": {"allowDuplicate": False},
+                              "fields": {field: k, "Keyword": d["keyword"], "English": ", ".join(d["meanings"]),
+                                         "Onyomi": d["on"], "Kunyomi": d["kun"]}})
+        cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"')
+        created = True
+    if not cards:
+        raise RuntimeError("couldn't find the card after adding it")
+    anki("unsuspend", cards=cards)
+    anki("setDueDate", cards=cards, days="0")
+    return {"k": k, "created": created, "cards": len(cards)}
+
+
+# ---------------------------------------------------------------- audio
+
+def speech_text(sentence):
+    """What VOICEVOX should read: no brackets, dashes as a pause, ……  as a pause."""
+    s = re.sub(r"[「」『』【】（）()]", "", sentence)
+    s = re.sub(r"[―─—]{1,}", "、", s)
+    s = re.sub(r"…+|‥+", "、", s)
+    s = re.sub(r"、+", "、", s)
+    return s.strip("、 ")
+
+
+def synth(sentence):
+    is_dialogue = sentence.startswith(("「", "『"))
+    spk = CFG["dialogue_speaker"] if is_dialogue else CFG["speaker"]
+    text = speech_text(sentence)
+    AUDIO_CACHE.mkdir(parents=True, exist_ok=True)
+    path = AUDIO_CACHE / f"{hashlib.sha1(f'{spk}:{text}'.encode()).hexdigest()[:16]}.wav"
+    if not path.exists():
+        base = CFG["voicevox_url"]
+        q = urllib.request.urlopen(urllib.request.Request(
+            f"{base}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": spk}), data=b"",
+            method="POST"), timeout=60).read()
+        wav = urllib.request.urlopen(urllib.request.Request(
+            f"{base}/synthesis?speaker={spk}", data=q, method="POST",
+            headers={"Content-Type": "application/json"}), timeout=120).read()
+        path.write_bytes(wav)
+    return path.read_bytes()
+
+
+# ---------------------------------------------------------------- HTTP
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype="application/json; charset=utf-8"):
+        if not isinstance(body, (bytes, bytearray)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        try:
+            self.route("GET")
+        except Exception as ex:  # noqa: BLE001
+            self.send(500, {"error": str(ex)})
+
+    def do_POST(self):
+        try:
+            self.route("POST")
+        except Exception as ex:  # noqa: BLE001
+            self.send(500, {"error": str(ex)})
+
+    def route(self, method):
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        p = u.path
+        if method == "GET" and p in ("/", "/index.html"):
+            return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        mm = re.fullmatch(r"/manga/(\d+)/(\d+)/(\d+)", p)
+        if method == "GET" and mm:
+            with db() as c:
+                r = c.execute("SELECT img FROM manga_pages WHERE text_id=? AND vol=? AND page=?", tuple(map(int, mm.groups()))).fetchone()
+            f = Path(r["img"]) if r else None
+            if not f or not f.is_file() or f.suffix.lower() not in IMG_EXT:
+                return self.send(404, {"error": "no such page"})
+            ct = {".png": "image/png", ".webp": "image/webp"}.get(f.suffix.lower(), "image/jpeg")
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "max-age=86400"); self.end_headers()
+            self.wfile.write(data)
+            return
+        if method == "GET" and p == "/send.html":
+            return self.send(200, (HERE / "send.html").read_bytes(), "text/html; charset=utf-8")
+        if p == "/api/status":
+            return self.send(200, {"anki": IX.summary(), "config": {k: CFG[k] for k in
+                                   ("speaker", "dialogue_speaker", "grammar_levels")}})
+        if p == "/api/refresh" and method == "POST":
+            IX.error = None
+            try:
+                return self.send(200, IX.build())
+            except Exception as ex:  # noqa: BLE001
+                IX.error = str(ex)
+                return self.send(502, {"error": f"Anki not reachable: {ex}"})
+        if p == "/api/texts" and method == "GET":
+            with db() as c:
+                cleanup_links(c)
+                rows = c.execute("SELECT * FROM texts WHERE removed IS NULL ORDER BY updated DESC").fetchall()
+                items = []
+                for r in rows:
+                    if r["kind"] in MULTI:
+                        st = text_stats(c, r["id"], book_sentences(c, r["id"]))
+                        n_ch, chars = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM chapters WHERE text_id=?",
+                                                (r["id"],)).fetchone()
+                        extra = {"chapters": n_ch, "chapter": r["chapter"], "author": r["author"]}
+                    else:
+                        st = text_stats(c, r["id"], len(split_sentences(r["body"])))
+                        chars, extra = len(re.sub(r"\s", "", r["body"])), {}
+                    extra["kept"] = bool(r["kept"])
+                    if is_link(r["source"]) and r["status"] == "read" and not r["kept"]:
+                        extra["remove_on"] = (last_read(c, r["id"]) or time.time()) + CFG["link_keep_days"] * 86400
+                    items.append({"id": r["id"], "kind": r["kind"], "title": r["title"], "status": r["status"], "level": r["level"],
+                                  "updated": r["updated"], "chars": chars, **st, **extra})
+            return self.send(200, items)
+        if p == "/api/texts" and method == "POST":
+            b = self.body()
+            body = (b.get("body") or "").strip()
+            if not body:
+                return self.send(400, {"error": "empty text"})
+            title = (b.get("title") or "").strip() or re.split(r"[。\n]", body)[0][:30]
+            source = (b.get("source") or "paste").strip()
+            now = time.time()
+            with db() as c:
+                if source.startswith("http"):
+                    old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (source,)).fetchone()
+                    if old:
+                        return self.send(200, {"id": old["id"], "existing": True})
+                cur = c.execute("INSERT INTO texts(title, body, source, created, updated) VALUES(?,?,?,?,?)",
+                                (title, body, source, now, now))
+                # furigana that came with the article (NHK) -> reading corrections for this text
+                rd = {k: hira(v) for k, v in (b.get("readings") or {}).items()
+                      if isinstance(k, str) and isinstance(v, str) and 2 <= len(k) <= 12 and has_kanji(k)
+                      and re.fullmatch(r"[ぁ-ゖァ-ヺー]+", v)}
+                c.executemany("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)",
+                              [(cur.lastrowid, k, v) for k, v in rd.items()])
+            threading.Thread(target=ensure_levels, daemon=True).start()
+            return self.send(200, {"id": cur.lastrowid})
+        m = re.fullmatch(r"/api/texts/(\d+)(/\w+)?", p)
+        if m:
+            tid, sub = int(m.group(1)), m.group(2)
+            if not sub and method == "GET":
+                d = text_payload(tid, q.get("ch"))
+                return self.send(200 if d else 404, d or {"error": "not found"})
+            b = self.body() if method == "POST" else {}
+            now = time.time()
+            with db() as c:
+                t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
+                book = t["kind"] in MULTI
+                ch = int(b.get("chapter") or 0) if book else 0
+                if book:
+                    n_ch = c.execute("SELECT n_sent FROM chapters WHERE text_id=? AND idx=?", (tid, ch)).fetchone()
+                    n = n_ch[0] if n_ch else 0
+                    n_all = book_sentences(c, tid)
+                else:
+                    n = n_all = len(split_sentences(t["body"]))
+                if sub == "/position":
+                    c.execute("INSERT OR REPLACE INTO positions(text_id, chapter, idx, off, ts) VALUES(?,?,?,?,?)",
+                              (tid, ch, int(b["position"]), max(-3000.0, min(500.0, float(b.get("offset") or 0))), now))
+                    c.execute("UPDATE texts SET position=?, chapter=?, updated=?, status=CASE WHEN status='unread' "
+                              "THEN 'in_progress' ELSE status END WHERE id=?", (int(b["position"]), ch, now, tid))
+                elif sub in ("/read", "/readto"):
+                    just_finished = False
+                    pr = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+                    hi = pr["hi"] if pr else -1          # counted so far in this pass through the page
+                    if sub == "/readto":     # 📍 count what's new since the last pin, up to this sentence
+                        upto = min(int(b["idx"]), n - 1)
+                        idxs = list(range(hi + 1, upto + 1))          # empty when moving the pin back
+                        if max(hi, upto) >= n - 1:
+                            c.execute("DELETE FROM pins WHERE text_id=? AND chapter=?", (tid, ch))
+                        else:
+                            c.execute("INSERT OR REPLACE INTO pins(text_id, chapter, idx, hi, ts) VALUES(?,?,?,?,?)",
+                                      (tid, ch, upto, max(hi, upto), now))
+                    else:
+                        idxs = b.get("idx")
+                        # with a pin, "mark read" counts only what hasn't been counted yet
+                        idxs = list(range(hi + 1, n)) if idxs is None else [int(i) for i in idxs]
+                        c.execute("DELETE FROM pins WHERE text_id=? AND chapter=?", (tid, ch))
+                    sents = chapter_sentences(c, tid, ch)
+                    rows = []
+                    for i in idxs:
+                        n_c, n_w = sentence_size(sents[i]) if 0 <= i < len(sents) else (0, 0)
+                        rows.append((tid, ch, i, now, n_c, n_w))
+                    lvl = (c.execute("SELECT level FROM chapters WHERE text_id=? AND idx=?", (tid, ch)).fetchone() if book
+                           else c.execute("SELECT level FROM texts WHERE id=?", (tid,)).fetchone())
+                    lvl = lvl[0] if lvl else None
+                    c.executemany("INSERT INTO reads(text_id, chapter, idx, ts, chars, words, level) VALUES(?,?,?,?,?,?,?)",
+                                  [r + (lvl,) for r in rows])
+                    items = [(tid, ch, i, sents[i], now) for i in idxs if 0 <= i < len(sents)]
+                    threading.Thread(target=record_grammar_seen, args=(items,), daemon=True).start()
+                    unique = text_stats(c, tid, n_all)["read_unique"]
+                    c.execute("UPDATE texts SET status=?, updated=? WHERE id=?",
+                              ("read" if unique >= n_all else "in_progress", now, tid))
+                    # reached the end of the article / chapter -> one "finished" for the calendar (rereads count again)
+                    if idxs and max(idxs) >= n - 1 and (not book or text_stats(c, tid, n, ch)["read_unique"] >= n) \
+                            and (book or unique >= n_all):
+                        c.execute("INSERT INTO finished(text_id, chapter, kind, ts) VALUES(?,?,?,?)", (tid, ch, t["kind"], now))
+                        just_finished = True
+                    counted = {"sentences": len(rows), "words": sum(r[5] for r in rows), "chars": sum(r[4] for r in rows)}
+                elif sub == "/keep":     # keep a link: it won't leave the list after reading
+                    c.execute("UPDATE texts SET kept=? WHERE id=?", (1 if b.get("keep") else 0, tid))
+                    return self.send(200, {"kept": bool(b.get("keep"))})
+                elif sub == "/status":
+                    c.execute("UPDATE texts SET status=?, updated=? WHERE id=?", (b["status"], now, tid))
+                elif sub == "/delete":
+                    remove_text(c, tid)
+                    return self.send(200, {"ok": True})
+                st = text_stats(c, tid, n, ch if book else None)
+                status = c.execute("SELECT status FROM texts WHERE id=?", (tid,)).fetchone()["status"]
+                extra = {"book_stats": text_stats(c, tid, n_all)} if book else {}
+                if sub in ("/read", "/readto"):
+                    pin = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+                    fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+                    extra.update(counted=counted, pin=pin[0] if pin else None, pin_hi=pin[1] if pin else None,
+                                 just_finished=just_finished, finished_n=fin[0], finished_at=fin[1])
+            return self.send(200, {"stats": st, "status": status, **extra})
+        if p == "/api/summary":
+            return self.send(200, summary())
+        if p == "/api/manga/import" and method == "POST":
+            b = self.body()
+            folder = Path(os.path.expanduser((b.get("path") or "").strip())).resolve()
+            if not folder.is_dir():
+                return self.send(400, {"error": "folder not found"})
+            if MOKURO_JOBS.get(str(folder), {}).get("state") == "running":
+                return self.send(200, {**MOKURO_JOBS[str(folder)], "key": str(folder)})
+            MOKURO_JOBS[str(folder)] = {"state": "running", "msg": "starting"}
+            threading.Thread(target=run_mokuro, args=(folder, b.get("title")), daemon=True).start()
+            return self.send(200, {"state": "running", "msg": "starting", "key": str(folder)})
+        if p == "/api/settings":
+            if method == "POST":
+                try:
+                    return self.send(200, save_settings(self.body()))
+                except (ValueError, TypeError) as e:
+                    return self.send(400, {"error": str(e)})
+            return self.send(200, settings_payload())
+        if p == "/api/drop":
+            return self.send(200, {"folder": str(DROP_DIR), "short": str(DROP_DIR).replace(str(Path.home()), "~"),
+                                   "current": DROP["current"] and {**DROP["current"], "ocr": next((j["msg"] for j in MOKURO_JOBS.values()
+                                                                   if j.get("state") == "running"), None)},
+                                   "recent": DROP["recent"]})
+        if p == "/api/manga/jobs":
+            return self.send(200, {k: {x: y for x, y in v.items() if x != "result"} | {"id": (v.get("result") or {}).get("id")}
+                                   for k, v in MOKURO_JOBS.items()})
+        if p == "/api/kept":
+            with db() as c:
+                rows = c.execute("SELECT t.id, t.title, t.level, t.status, t.source, "
+                                 "(SELECT MAX(ts) FROM finished f WHERE f.text_id=t.id) fin, "
+                                 "(SELECT COUNT(*) FROM finished f WHERE f.text_id=t.id) n "
+                                 "FROM texts t WHERE t.kept=1 AND t.removed IS NULL ORDER BY t.updated DESC").fetchall()
+            return self.send(200, [dict(r) for r in rows])
+        if p == "/api/calendar":
+            return self.send(200, calendar_month(q.get("month")))
+        if p == "/api/weak" and method == "GET":
+            return self.send(200, weak_state())
+        if p == "/api/weak" and method == "POST":
+            b = self.body()
+            if not b.get("point") or b.get("op") not in ("weak", "unweak"):
+                return self.send(400, {"error": "point and op (weak|unweak) needed"})
+            request_weak(b["point"], b["op"])
+            return self.send(200, weak_state())
+        if p == "/api/saved" and method == "GET":
+            with db() as c:
+                rows = c.execute("""SELECT s.*, t.title, t.kind, t.removed FROM saved s LEFT JOIN texts t ON t.id = s.text_id
+                                    ORDER BY s.ts DESC""").fetchall()
+            return self.send(200, [{**dict(r), "points": json.loads(r["points"] or "[]")} for r in rows])
+        if p == "/api/saved" and method == "POST":
+            b = self.body()
+            pts = sorted({m["point"] for m in match_grammar(b["text"])})
+            with db() as c:
+                old = c.execute("SELECT id FROM saved WHERE text_id=? AND chapter=? AND idx=?",
+                                (b.get("text_id"), b.get("chapter", 0), b.get("idx"))).fetchone()
+                if old:
+                    c.execute("UPDATE saved SET reason=?, ts=? WHERE id=?", (b.get("reason", "saved"), time.time(), old["id"]))
+                    sid = old["id"]
+                else:
+                    sid = c.execute("INSERT INTO saved(text_id, chapter, idx, text, reason, note, points, ts) VALUES(?,?,?,?,?,?,?,?)",
+                                    (b.get("text_id"), b.get("chapter", 0), b.get("idx"), b["text"], b.get("reason", "saved"),
+                                     b.get("note", ""), json.dumps(pts, ensure_ascii=False), time.time())).lastrowid
+            return self.send(200, {"id": sid, "points": pts})
+        if p == "/api/saved/delete" and method == "POST":
+            with db() as c:
+                c.execute("DELETE FROM saved WHERE id=?", (int(self.body()["id"]),))
+            return self.send(200, {"ok": True})
+        if p == "/api/stats":
+            return self.send(200, reading_stats())
+        if p == "/api/goal" and method == "POST":
+            b = self.body()
+            g = {"unit": b.get("unit") if b.get("unit") in ("sentences", "words", "chars") else "sentences",
+                 "target": max(1, int(b.get("target") or 100))}
+            with db() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('goal', ?)", (json.dumps(g),))
+            return self.send(200, reading_stats())
+        if p == "/api/nhk":
+            try:
+                return self.send(200, nhk_list(q.get("cat", "0")))
+            except OSError as ex:
+                return self.send(502, {"error": f"Couldn't reach NHK: {ex}"})
+        if p == "/api/inbox":
+            return self.send(200, inbox_list())
+        if p == "/api/import" and method == "POST":
+            name = urllib.parse.unquote(self.headers.get("X-Filename") or "upload.txt")
+            n = int(self.headers.get("Content-Length") or 0)
+            data = self.rfile.read(n)
+            return self.send(200, import_book(name, data, f"upload|{name}|{len(data)}"))
+        if p == "/api/import_path" and method == "POST":
+            path = Path(self.body()["path"]).expanduser().resolve()
+            if not any(str(path).startswith(str(d.resolve()) + "/") for d in BOOK_DIRS) or path.suffix.lower() not in BOOK_EXT:
+                return self.send(403, {"error": "only .epub/.txt files in Downloads or the reader inbox"})
+            data = path.read_bytes()
+            return self.send(200, import_book(path.name, data, f"file|{path.name}|{len(data)}"))
+        if p == "/api/fetch_url" and method == "POST":
+            return self.send(*fetch_url(self.body().get("url", "")))
+        if p == "/api/word" and method == "POST":
+            b = self.body()
+            with db() as c:
+                if b.get("state") in ("known", "unknown"):
+                    c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (b["word"], b["state"], time.time()))
+                else:
+                    c.execute("DELETE FROM words WHERE word=?", (b["word"],))
+            return self.send(200, {"ok": True})
+        if p == "/api/confirm" and method == "POST":
+            b = self.body()
+            with db() as c:
+                if b.get("forgot"):
+                    c.execute("DELETE FROM confirms WHERE word=?", (b["word"],))
+                else:
+                    c.execute("INSERT INTO confirms(word, ts) VALUES(?,?)", (b["word"], time.time()))
+            counted = counted_confirms(confirms_map().get(b["word"], []))
+            return self.send(200, {"conf": len(counted), "need": CFG["confirm_needed"],
+                                   "learned": len(counted) >= CFG["confirm_needed"]})
+        if p == "/api/reading" and method == "POST":
+            b = self.body()
+            r = hira((b.get("reading") or "").strip())
+            with db() as c:
+                if r:
+                    c.execute("INSERT OR REPLACE INTO readings(surface, reading, ts) VALUES(?,?,?)", (b["surface"], r, time.time()))
+                else:
+                    c.execute("DELETE FROM readings WHERE surface=?", (b["surface"],))
+            return self.send(200, {"ok": True})
+        if p == "/api/render" and method == "POST":
+            return self.send(200, {"toks": render_sentence(self.body()["text"], manual_words(), manual_readings())})
+        if p == "/api/grammar":
+            hidden = hidden_grammar()
+            ms = match_grammar(q["text"])
+            return self.send(200, {"matches": [m for m in ms if m["point"] not in hidden],
+                                   "hidden_here": sorted({m["point"] for m in ms if m["point"] in hidden}),
+                                   "hidden_total": len(hidden)})
+        if p == "/api/grammar/hide" and method == "POST":
+            b = self.body()
+            if not b.get("point") or b.get("op") not in ("hide", "show"):
+                return self.send(400, {"error": "point and op (hide|show) needed"})
+            with db() as c:
+                if b["op"] == "hide":
+                    c.execute("INSERT OR REPLACE INTO hidden_grammar(point, ts) VALUES(?, ?)", (b["point"], time.time()))
+                else:
+                    c.execute("DELETE FROM hidden_grammar WHERE point=?", (b["point"],))
+            return self.send(200, {"hidden_total": len(hidden_grammar())})
+        if p == "/api/grammar/hidden":
+            with db() as c:
+                rows = c.execute("SELECT point FROM hidden_grammar ORDER BY ts DESC").fetchall()
+            return self.send(200, {"points": [{"point": r[0], "level": (IX.points.get(r[0]) or {}).get("level"), "meaning": (IX.points.get(r[0]) or {}).get("meaning", "")} for r in rows]})
+        if p == "/api/grammar/point":
+            d = grammar_detail(q["point"])
+            return self.send(200 if d else 404, d or {"error": "unknown point"})
+        if p == "/api/define":
+            try:
+                return self.send(200, define([q.get("d"), q.get("s"), q.get("w")], q.get("r")))
+            except sqlite3.Error as ex:
+                return self.send(502, {"error": f"dictionary not readable: {ex}"})
+        if p == "/api/kanji/add" and method == "POST":
+            try:
+                return self.send(200, kanji_add(self.body()["k"]))
+            except Exception as ex:  # noqa: BLE001
+                return self.send(502, {"error": f"Anki: {ex}"})
+        if p == "/api/kanji":
+            return self.send(200, kanji_detail(q["k"]))
+        if p == "/api/open_note":
+            anki("guiBrowse", query=f"nid:{int(q['nid'])}")
+            return self.send(200, {"ok": True})
+        if p == "/api/audio":
+            try:
+                return self.send(200, synth(q["text"]), "audio/wav")
+            except OSError as ex:
+                return self.send(502, {"error": f"VOICEVOX not reachable: {ex}"})
+        return self.send(404, {"error": "not found"})
+
+
+def main():
+    init_db()
+    if not IX.load():
+        try:
+            print("Building Anki index (first run)…", IX.build())
+        except Exception as ex:  # noqa: BLE001
+            IX.error = str(ex)
+            print("Anki not reachable; furigana/grammar data empty until you press Refresh:", ex)
+    port = int(os.environ.get("READER_PORT") or CFG["port"])
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

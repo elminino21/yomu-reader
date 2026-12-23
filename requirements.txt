@@ -1,0 +1,5 @@
+SudachiPy>=0.7
+sudachidict-core
+# optional: PDF and MOBI/AZW3 import
+pymupdf
+mobi

@@ -1,0 +1,1811 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>読む Reader</title>
+<script>try{if(localStorage.getItem("theme")==="\"light\"")document.documentElement.dataset.theme="light"}catch{}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23a8502a%22/%3E%3Ctext x=%2216%22 y=%2224%22 font-size=%2221%22 text-anchor=%22middle%22 fill=%22white%22%3E%E8%AA%AD%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#faf7f1;--panel:#f3eee5;--fg:#26221e;--muted:#8b8176;--faint:#c9bfb2;--line:#e6ddd0;
+  --accent:#a8502a;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
+  --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
+  --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
+  --accent:#e0905f;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
+  --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
+  --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
+}}
+:root[data-theme="dark"]{
+  --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
+  --accent:#e0905f;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
+  --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
+  --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+aside{border-right:1px solid var(--line);background:var(--panel);padding:14px;position:sticky;top:0;height:100vh;overflow:auto}
+aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
+.anki{font-size:12px;color:var(--muted);margin-bottom:12px}
+.app.noside{grid-template-columns:1fr}.app.noside aside{display:none}
+#sideShow{display:none;position:fixed;top:12px;left:12px;z-index:40;font-size:15px;padding:3px 9px;background:var(--panel);opacity:.55}
+#sideShow:hover{opacity:1}.app.noside #sideShow{display:block}
+.linkish{background:none;border:0;padding:2px 0;color:var(--muted);font-size:12px;cursor:pointer;text-align:left;width:100%;margin:2px 0 6px}
+.linkish:hover{color:var(--fg)}
+#sideStats[hidden]{display:none}
+.libsec{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);font:600 13px -apple-system,sans-serif;display:flex;align-items:center;gap:6px}
+.libsec span{font-weight:400;color:var(--muted);font-size:11px}
+.drop{font-size:12px;margin:10px 0 4px}.drop .grp{margin-top:4px}.drop .grp .hint{text-transform:none;letter-spacing:0;font-size:10px}
+.dropnow{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:4px 0;word-break:break-word}.dropnow span{color:var(--muted)}
+.dropok,.dropfail{margin:3px 0;word-break:break-word}.dropok span,.dropfail span{color:var(--muted);font-size:11px}.dropfail{color:#e8a33c}
+.grp.fold{cursor:pointer;user-select:none}.grp.fold:hover{color:var(--fg)}
+.lib .rm{display:block;font-size:11px;color:var(--faint, var(--muted))}
+.endread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:36px 0 8px;padding:18px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
+.endread .done{color:var(--kn)}
+.mwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:18px;align-items:start}
+.wrap:has(.mwrap){max-width:1320px}
+.mstage{min-width:0;container-type:inline-size}
+.mpage{position:relative;margin:0 auto;height:min(calc((100vh - 150px) * var(--mz,1)), calc(100cqw * var(--ar)));user-select:text}
+.mpage img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px;user-select:none;-webkit-user-drag:none}
+.mb{position:absolute;z-index:2;color:transparent;font-size:calc(var(--fs) * var(--s,1) * 1px);line-height:1.15;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;border-radius:4px;cursor:text}
+.mb p{margin:0;white-space:nowrap}
+.mb.v{writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:flex-start}
+.mb:hover,.mb.hl{color:#111;background:rgba(255,255,255,.96);box-shadow:0 0 0 2px var(--accent);z-index:3}
+.mnav{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:8px;flex-wrap:wrap}
+.mnav .mpg{font-size:13px;color:var(--muted);min-width:7em;text-align:center}.mnav .done{color:var(--kn)}
+.mtext{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:calc(var(--fs-reading,20px) * .9);border-left:1px solid var(--line);padding-left:14px}
+.mtext p{margin:.3em 0 .7em;padding:2px 4px;border-radius:6px}.mtext p.hl{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.mtext .hint{font:11px/1.45 -apple-system,sans-serif;margin-bottom:8px}
+@media (max-width:900px){.mwrap{grid-template-columns:1fr}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
+.readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
+.readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
+.readbanner.re{border-color:var(--line);background:var(--panel);color:var(--muted)}
+.text.isread{opacity:.72;transition:opacity .3s}.text.isread:hover{opacity:.9}
+#keepBtn.on{border-color:var(--accent);color:var(--accent)}
+.donestamp{position:fixed;inset:0;z-index:90;display:grid;place-items:center;pointer-events:none;animation:dsfade 2.1s ease forwards}
+.donestamp>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:18px 30px;border:3px solid var(--kn);border-radius:14px;color:var(--kn);background:color-mix(in srgb,var(--bg) 85%,transparent);transform:rotate(-8deg);animation:dsstamp .45s cubic-bezier(.2,1.6,.4,1) both}
+.donestamp b{font:700 46px "Hiragino Mincho ProN",serif;letter-spacing:.08em}.donestamp span{font-size:13px;letter-spacing:.06em}
+@keyframes dsstamp{from{transform:rotate(-8deg) scale(2.2);opacity:0}to{transform:rotate(-8deg) scale(1);opacity:1}}
+@keyframes dsfade{0%,75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.donestamp>div{animation:none}}
+.pinmk{font-size:.7em;margin:0 .15em;vertical-align:.15em;cursor:help}
+.s.counted{}
+
+/* calendar */
+.cal{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px;margin:6px 0 4px}
+.calhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calhead b{font-size:15px;min-width:9em;text-align:center}
+.calhead button{padding:1px 10px}.calhead .sp{flex:1}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calgrid .wd{font-size:10px;color:var(--muted);text-align:center;padding-bottom:2px}
+.cd{height:56px;border-radius:6px;background:var(--bg);border:1px solid transparent;padding:3px 5px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;justify-content:space-between;cursor:default;min-width:0}
+.cd.has{cursor:pointer;color:var(--fg)}.cd .n{font-size:12px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden}
+.cd.l1{background:color-mix(in srgb,var(--accent) 18%,var(--bg))}.cd.l2{background:color-mix(in srgb,var(--accent) 36%,var(--bg))}
+.cd.l3{background:color-mix(in srgb,var(--accent) 58%,var(--bg))}.cd.l4{background:color-mix(in srgb,var(--accent) 85%,var(--bg));color:var(--bg)}
+.cd.today{border-color:var(--fg)}.cd.sel{outline:2px solid var(--fg);outline-offset:1px}.cd.out{visibility:hidden}.cd.future{opacity:.35}
+.cd .dn{display:flex;justify-content:space-between}
+.callegend{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.callegend i{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--bg)}
+.callegend i.l1{background:color-mix(in srgb,var(--accent) 18%,var(--bg))}.callegend i.l2{background:color-mix(in srgb,var(--accent) 36%,var(--bg))}
+.callegend i.l3{background:color-mix(in srgb,var(--accent) 58%,var(--bg))}.callegend i.l4{background:color-mix(in srgb,var(--accent) 85%,var(--bg))}
+.dayinfo{margin-top:10px;font-size:13px}.dayinfo ul{margin:4px 0 0;padding-left:18px}.dayinfo li{margin:2px 0}
+.overall{font-size:13px;color:var(--muted);margin:6px 0 0}.overall b{color:var(--fg)}
+@media (max-width:520px){.cd{height:auto;aspect-ratio:1;padding:2px 3px}.cd .n{font-size:10px}}
+@media (max-width:760px){.app.noside main{padding-top:52px}}
+.anki b{color:var(--fg);font-weight:600}
+.anki button{font-size:11px;padding:1px 6px;margin-top:4px}
+.lib{list-style:none;margin:12px 0 0;padding:0}
+.lib li{padding:8px;border-radius:6px;cursor:pointer;margin-bottom:2px}
+.lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
+.lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib .m{font-size:11px;color:var(--muted)}
+.chip{display:inline-block;font-size:10px;padding:0 6px;border-radius:9px;border:1px solid var(--line);margin-right:4px}
+.chip.read{color:var(--known);border-color:var(--known)}.chip.in_progress{color:var(--accent);border-color:var(--accent)}
+.grp{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 4px}
+main{padding:24px 16px 120px}
+.wrap{max-width:780px;margin:0 auto}
+.new textarea{min-height:260px;font:17px/1.9 "Hiragino Mincho ProN",serif}
+.new .drop{border:2px dashed var(--accent)}
+.new h3.sub{font:600 15px -apple-system,"Hiragino Sans",sans-serif;margin:28px 0 8px}
+.linkrow{display:flex;gap:8px}.linkrow input{flex:1}
+.bm{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.bm p{margin:4px 0}
+.bmlink{display:inline-block;margin-left:6px;padding:3px 12px;border-radius:14px;background:var(--accent);color:#fff!important;text-decoration:none;font-weight:600;cursor:grab}
+.hint{color:var(--muted);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 18px;color:var(--muted);font-size:12px}
+.bar .sp{flex:1}
+h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
+.seg button{border-radius:0;margin-left:-1px;font-size:11px;padding:2px 8px}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.text{font:var(--fs,20px)/var(--lh,2.35) "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+.text.font-gothic{font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+.text.kn-color .w.kw{color:var(--known)}
+.text.kn-underline .w.kw{text-decoration:underline solid color-mix(in srgb,var(--known) 70%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.28em}
+.w.kh rt{visibility:hidden}.w.kh:hover rt{visibility:visible}
+.settings{max-width:720px}.settings h3{margin:22px 0 6px;font-size:14px;color:var(--accent)}
+.settings .row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.settings .row label{font-size:14px}.settings .hint{grid-column:2;font-size:12px;color:var(--muted)}
+.settings input[type=text],.settings input[type=number],.settings select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;width:100%;min-width:0}
+.settings .seg{display:flex;flex-wrap:wrap;gap:4px}.settings .seg button.on{border-color:var(--accent);color:var(--accent)}
+.settings .preview{border:1px solid var(--line);border-radius:8px;padding:6px 14px;margin:6px 0 4px}
+.settings .rs{font-size:11px;color:var(--accent);margin-left:6px}
+@media (max-width:600px){.settings .row{grid-template-columns:1fr}.settings .hint{grid-column:1}}
+.wrap.wide{max-width:min(1100px,100%)}
+.zoom button{font-size:12px;padding:2px 8px}.zoom span{display:inline-block;min-width:38px;text-align:center;font-size:11px}
+.text p{margin:0 0 .9em}
+.s{border-radius:3px;transition:background .2s}
+.s.readmark{}
+.s.playing{background:var(--hl)}
+ruby rt{font-size:.5em;color:var(--muted);font-family:"Hiragino Sans",sans-serif}
+.w{cursor:pointer;border-radius:2px}
+.w:hover{background:var(--line)}
+.uk{background:var(--uk);box-shadow:inset 0 -1px 0 var(--uk-line);border-radius:2px}
+.text.nouk .uk{background:none;box-shadow:none}
+/* words built from kanji you've studied */
+.w.cand{background:var(--kn-bg);box-shadow:inset 0 -2px 0 var(--kn);border-radius:3px}
+.w.cand:hover{background:var(--kn-faint)}
+.w.check{box-shadow:inset 0 -2px 0 var(--kn);background:linear-gradient(90deg,transparent,var(--kn-bg),transparent);background-size:200% 100%;animation:sheen 2.4s ease-in-out 1}
+.w.growing{box-shadow:inset 0 -1px 0 var(--kn-faint)}
+.w.jl{text-decoration:underline dotted var(--muted);text-decoration-thickness:1.5px;text-underline-offset:.28em}
+.lvb{display:inline-block;font:700 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px solid var(--muted);color:var(--muted);vertical-align:.2em;margin-left:6px}
+.lvb.easy{border-color:var(--known);color:var(--known)}
+@keyframes sheen{from{background-position:100% 0}to{background-position:-100% 0}}
+.w.glow{animation:glow 1.4s ease-out 1}
+@keyframes glow{0%{background:var(--spark);color:#1a1a1a;box-shadow:0 0 18px var(--spark)}100%{background:transparent;box-shadow:0 0 0 transparent}}
+.spark{position:absolute;z-index:60;pointer-events:none;color:var(--spark);font-size:14px;animation:spark .8s ease-out forwards}
+@keyframes spark{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1.1) rotate(90deg);opacity:0}}
+.dots{letter-spacing:3px;color:var(--kn);font-size:15px}
+.pop .why.kn{color:var(--kn)}
+.g{background:var(--hl);border-radius:2px}.g.strong{background:var(--hl-strong)}
+.ctl{opacity:.28;transition:opacity .15s;white-space:nowrap}
+.ctl:hover,.ctl.on,.ctl:has(+ .s:hover){opacity:1}
+.ctl:hover+.s,.ctl.on+.s,.ctl.menuon+.s{background:var(--hl)}
+.ctl.menuon{opacity:1}
+.ctl .b.menu{font-size:13px;padding:0 4px}
+.smenu{display:flex;gap:4px;padding:6px}
+.smenu button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:68px;padding:6px 8px;font-size:12px}
+.smenu button b{font:600 16px "Hiragino Mincho ProN",serif}
+.ctl .b{cursor:pointer;padding:1px 4px;font:11px/1 -apple-system,"Hiragino Sans",sans-serif;color:var(--muted);border-radius:4px;vertical-align:.2em}
+.ctl .b:first-child{margin-left:8px}.ctl .b:last-child{margin-right:2px}
+p > .ctl:first-child .b:first-child{margin-left:0}
+.ctl .b:hover,.ctl .b.on{color:var(--accent);background:var(--panel)}
+.gm .alt{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.gm .alt button{font-size:11px;padding:0 6px}.gm .alt button.on{border-color:var(--accent);color:var(--accent)}
+.gpanel{font:14px/1.6 -apple-system,"Hiragino Sans",sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:-.3em 0 1.2em}
+.gpanel .head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.gpanel .head .sp{flex:1}
+.gpanel .src{font:18px/1.9 "Hiragino Mincho ProN",serif;margin-bottom:8px}
+.gm{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:6px;cursor:pointer}
+.gm:hover,.gm.on{background:var(--bg)}
+.lv{font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;border:1px solid var(--muted);color:var(--muted);flex:none}
+.gm .pt{font:600 16px "Hiragino Mincho ProN",serif}
+.gm .mn{color:var(--muted);font-size:12px}
+.pop.trpop{max-width:min(460px,calc(100vw - 24px));font-size:15px;line-height:1.55;border-left:3px solid var(--accent)}
+.trpop .trhead{display:flex;align-items:center;margin-bottom:2px}.trpop .sp{flex:1}
+.trpop .tl{font:600 14px "Hiragino Mincho ProN",serif;color:var(--accent)}
+.trpop .en{font-size:16px}
+.trpop .tm{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:11px;color:var(--muted)}.trpop .tm a{color:var(--muted)}
+.trpop .tx{background:none;border:0;color:var(--muted);font-size:13px;padding:0 4px;cursor:pointer}.trpop .tx:hover{color:var(--fg)}
+.s{transition:background 1.2s}.s.resumed{background:color-mix(in srgb, var(--accent) 22%, transparent);border-radius:4px;transition:background 1.2s}
+.trfocus{outline:1px dashed var(--accent);outline-offset:3px;border-radius:3px}
+.gm .hidept{margin-left:auto;font-size:12px;padding:0 6px;opacity:0;border-color:transparent;background:none}
+.gm .alt + .hidept{margin-left:4px}
+.gm:hover .hidept,.gm.on .hidept{opacity:.75}.gm .hidept:hover{opacity:1;border-color:var(--line)}
+@media (hover:none){.gm .hidept{opacity:.6}}
+.ghidden{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 8px 0;font-size:12px}
+.ghidden a{color:var(--muted)}.ghidden button{font-size:12px;padding:0 8px}
+.gm .also{color:var(--muted);font-size:11px;font-style:italic}
+.detail{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.detail .ex{font-family:"Hiragino Mincho ProN",serif;font-size:15px;margin:4px 0}
+.detail .ex small{display:block;font-family:-apple-system,sans-serif;color:var(--muted);font-size:12px}
+.detail .rel{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.detail .rel button{font-size:12px;padding:1px 8px}
+.detail .explain{max-height:320px;overflow:auto;font-size:13px;line-height:1.7}
+.detail .explain p{margin:0 0 8px}
+.gtitle{font:600 20px "Hiragino Mincho ProN",serif}
+.gsec{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:12px 0 4px}
+.gmean{font-size:15px;font-weight:600}
+.weakbtn{font-size:12px;padding:2px 10px;margin-left:8px}
+.weakbtn.on{border-color:#d9534f;color:#ff8a80}
+.pt.weakpt{color:#ff8a80}.weaktag{font-size:11px;color:#ff8a80}
+.explain .ja{font-family:"Hiragino Mincho ProN",serif;font-size:1.08em;color:var(--fg);background:var(--line);border-radius:3px;padding:0 2px}
+.explain .ja.gp,mark.gp{background:var(--hl-strong);color:var(--fg);border-radius:3px;padding:0 2px}
+.explain .caution-h{color:#e8a33c;font-weight:700;margin-top:6px}
+.explain .caution-h::before{content:"⚠ "}
+.explain .caution{border-left:3px solid #e8a33c;background:rgba(232,163,60,.08);padding:6px 10px;border-radius:0 6px 6px 0}
+.empty{color:var(--muted);font-size:13px}
+a{color:var(--accent)}
+.pop{position:absolute;z-index:50;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;max-width:340px;font-size:13px}
+.pop .big{font:600 30px "Hiragino Mincho ProN",serif;line-height:1.2}
+.pop .rd{color:var(--muted)}
+.pop .why{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.pop .why.k{color:var(--known)}
+.defs{margin:8px 0 2px;border-top:1px solid var(--line);padding-top:8px;max-height:260px;overflow:auto}
+.defs .ent+.ent{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
+.defs .hw{font:600 15px "Hiragino Mincho ProN",serif}.defs .hw small{font:400 12px -apple-system,sans-serif;color:var(--muted);margin-left:6px}
+.defs ol{margin:4px 0 0;padding-left:20px}.defs li{margin:2px 0}
+.defs .ex{font-size:12px;color:var(--muted);margin-top:4px;font-family:"Hiragino Mincho ProN",serif}
+.pop [hidden]{display:none!important}
+.pop .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pop .row button{font-size:12px;padding:2px 8px}
+.pop .mn{margin:6px 0;padding:6px 8px;background:var(--panel);border-radius:6px}
+.pop .mn.mine{border-left:3px solid var(--accent)}
+.pop .mn small{color:var(--muted)}
+.khead{display:flex;gap:12px;align-items:flex-start}
+.kstage-wrap{flex:0 0 auto}
+.k-stage{--brush:var(--fg);--sunk:var(--panel);--guide:var(--faint);position:relative;width:76px;aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:var(--sunk);display:grid;place-items:center;overflow:hidden}
+.k-stage>*:not(.k-grid){grid-area:1/1}
+.k-grid{position:absolute;inset:0;z-index:0;pointer-events:none}
+.k-grid line{stroke:var(--guide);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.k-glyph{position:relative;z-index:1;font:600 54px/1 "Hiragino Mincho ProN","Yu Mincho",serif}
+.k-stage.k-has-svg .k-glyph{display:none}
+.k-svg{position:relative;z-index:1;width:100%;height:100%;display:block}
+.k-stroke{fill:none;stroke:var(--brush);stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.k-stroke.k-off{opacity:0}.k-stroke.k-newest{stroke:var(--accent)}
+.k-stroke-no{font:600 7px -apple-system,sans-serif;fill:var(--accent);paint-order:stroke;stroke:var(--sunk);stroke-width:2.4;stroke-linejoin:round;dominant-baseline:middle;text-anchor:middle}
+.k-stroke-no.k-off,.k-svg.k-no-numbers .k-stroke-no{opacity:0}
+.k-stroke-bar{display:flex;justify-content:center;gap:6px;margin-top:6px}
+.k-stroke-bar button{width:32px;height:28px;padding:0;font-size:14px}
+.pop.kbig .k-stage{width:min(220px,45vw)}
+.pop.kbig .k-glyph{font-size:150px}
+.kchar{font:600 54px/1 "Hiragino Mincho ProN",serif;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.kinfo{flex:1;min-width:0}.kkw{font-size:16px;font-weight:600}
+.kexp{font-size:16px;padding:0 8px;line-height:1.6}
+.kparts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:8px 0 2px;font-size:12px;color:var(--muted)}
+.kparts b{font:600 16px "Hiragino Mincho ProN",serif;color:var(--fg)}.kparts i{font-style:normal;opacity:.6}
+.ksec{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:10px 0 2px}
+.kwords{list-style:none;margin:2px 0;padding:0}
+.kwords li{display:flex;gap:6px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--line);font-size:12px}
+.kwords li.here{background:var(--kn-bg)}
+.kwords .kw{font:600 15px "Hiragino Mincho ProN",serif;white-space:nowrap}.kwords .kr{color:var(--muted);white-space:nowrap}
+.kwords .km{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kwords .kplay{border:none;padding:0 2px;font-size:10px;color:var(--muted)}.kwords .kplay:hover{color:var(--accent)}
+.kmore{font-size:12px}
+.pop.kbig{max-width:min(640px,calc(100vw - 24px));width:640px;padding:18px 20px;max-height:calc(100vh - 32px);overflow:auto}
+.pop.kbig .kchar{font-size:120px;padding:8px 14px}
+.pop.kbig .kkw{font-size:22px}.pop.kbig .rd{font-size:14px}
+.pop.kbig .mn{font-size:14px}.pop.kbig .kwords li{font-size:13px}.pop.kbig .kwords .kw{font-size:18px}
+.pop.kbig .kwords .km{white-space:normal}
+.pop .fix{display:flex;gap:4px;margin-top:6px}.pop .fix input{padding:2px 6px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.text.book p{text-indent:1em}.text.book p.q{text-indent:0}
+.bookhead{color:var(--muted);font-size:12px;margin-bottom:2px}
+.chnav{display:flex;gap:8px;align-items:center;margin:28px 0 8px;font-size:13px}
+.chnav .sp{flex:1}
+main{min-width:0}.chnav{flex-wrap:wrap}.chsel{min-width:0;max-width:100%;flex:1 1 160px;text-overflow:ellipsis}
+.chsel{max-width:340px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:13px "Hiragino Sans",sans-serif}
+.prog{height:3px;background:var(--line);border-radius:2px;margin:0 0 14px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent)}
+.goal{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0 12px;font-size:12px;color:var(--muted)}
+.goal .gt{display:flex;align-items:baseline;gap:6px;color:var(--fg)}
+.goal .gt b{font-size:18px}.goal .gt .sp{flex:1}
+.goal .gbar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:5px 0}
+.goal .gbar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.goal.met .gbar i{background:var(--known)}
+.goal .spark{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:6px}
+.goal .spark i{flex:1;background:var(--faint);border-radius:1px;min-height:1px}
+.goal .spark i.hit{background:var(--known)}.goal .spark i.today{outline:1px solid var(--muted)}
+.goal a{color:var(--muted);font-size:11px}
+.goal form{display:flex;gap:4px;margin-top:6px}.goal form select,.goal form input{font-size:12px;padding:2px 4px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+.goal form input{width:70px}.goal form button{font-size:11px;padding:1px 8px}
+.inbox{margin-top:14px}
+.consist{font-size:15px;margin:6px 0 4px}.consist b{font-size:20px;color:var(--accent)}.consist span{color:var(--muted);font-size:12px}
+h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)}
+.kpi .k{font-size:11px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:700}
+.kpi .d{font-size:11px;color:var(--muted)}.up{color:var(--known)}.down{color:#e8a33c}
+.mixrow{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:12px;color:var(--muted)}.mixrow>span{width:70px}
+.mix{flex:1;display:flex;height:18px;border-radius:4px;overflow:hidden;font-size:10px;font-weight:700}
+.mix i{display:flex;align-items:center;justify-content:center;color:#111;font-style:normal}
+.mN5{background:#7fc8a9}.mN4{background:#9fd17a}.mN3{background:#e6cf6a}.mN2{background:#eda65a}.mN1{background:#e07a5f}.mN1p{background:#c45b7a}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.chip{font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:12px;font-family:"Hiragino Mincho ProN",serif}
+.weakchip{border-color:#d9534f;color:#ff8a80}
+.gtable{border-collapse:collapse;font-size:13px}.gtable td{padding:3px 8px;border-bottom:1px solid var(--line)}
+.gtable td:nth-child(2){font:15px "Hiragino Mincho ProN",serif}.gtable .weakpt{color:#ff8a80}
+.logday{margin:8px 0;font-size:13px}
+.lvbar{flex:1;height:12px;background:var(--line);border-radius:6px;overflow:hidden}.lvbar i{display:block;height:100%}
+.lvnum{width:110px;text-align:right;font-variant-numeric:tabular-nums}.logday ul{margin:4px 0 0;padding-left:18px}.logday a{color:var(--fg)}
+.cats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px}
+.cats button{font-size:12px;padding:3px 10px;border-radius:14px}
+.cats button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.news{list-style:none;margin:0;padding:0}
+.news li{padding:12px 4px;border-bottom:1px solid var(--line)}
+.news .nt{font:600 17px/1.5 "Hiragino Mincho ProN",serif;color:var(--fg);text-decoration:none}
+.news .nt:hover{color:var(--accent)}
+.news .ns{color:var(--muted);font-size:13px;margin:4px 0 6px;font-family:"Hiragino Mincho ProN",serif}
+.news .nm{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.news .nm .sp{flex:1}
+.news .nm a.btn{font-size:12px;padding:2px 10px;border:1px solid var(--line);border-radius:6px;color:var(--fg);text-decoration:none}
+.news .nm a.btn:hover{border-color:var(--muted)}
+.news .added{color:var(--known)}
+.news li.done .nt{color:var(--muted)}
+.inbox li{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:6px;font-size:12px}
+.inbox li .t{flex:1;font-family:"Hiragino Mincho ProN",serif;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inbox li button{font-size:11px;padding:1px 8px}
+.side-row{display:flex;gap:6px;margin-top:8px}.side-row button{flex:1;font-size:12px}
+.dropzone{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;color:#fff;font:600 22px "Hiragino Sans",sans-serif}
+.dropzone.on{display:flex}
+.dropzone div{border:3px dashed #fff;border-radius:16px;padding:40px 60px}
+@media (max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1 style="display:flex;align-items:center;gap:6px">読む<button id="themeBtn" title="Light / dark" style="margin-left:auto;font-size:12px;padding:1px 7px">☀︎</button><button id="sideHide" title="Hide the panel ( [ key )" style="font-size:12px;padding:1px 7px">«</button></h1>
+    <button id="statsToggle" class="linkish"></button>
+    <div id="sideStats">
+      <div class="goal" id="goal"></div>
+      <div class="anki" id="anki">Anki…</div>
+    </div>
+    <button class="primary" id="newBtn" style="width:100%">+ New text</button>
+    <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
+    <div class="side-row"><button id="statsBtn" title="Weekly summary, reading log, grammar">📊 Stats</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
+    <input type="file" id="fileIn" accept=".epub,.txt" hidden>
+    <div id="drop" class="drop"></div>
+    <div id="inbox" class="inbox"></div>
+    <div id="lib"></div>
+  </aside>
+  <main><button id="sideShow" title="Show the panel ( [ key )">☰</button><div class="wrap" id="view"></div></main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="dropzone" id="dropzone"><div>Drop an EPUB or TXT to add it</div></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+};
+const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
+const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+               set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
+
+const BOOKMARKLET = "javascript:" + encodeURIComponent(`(()=>{
+const JP=/[\\u3040-\\u30ff\\u4e00-\\u9fff]/g, n=s=>(s.match(JP)||[]).length, rd={};
+const clean=el=>{const c=el.cloneNode(true);c.querySelectorAll('ruby').forEach(r=>{const rt=[...r.querySelectorAll('rt')].map(x=>x.textContent).join('');r.querySelectorAll('rt,rp').forEach(x=>x.remove());const b=r.textContent;if(b.length>1&&rt)rd[b]=rt;});c.querySelectorAll('script,style,button,nav').forEach(x=>x.remove());return c.textContent.replace(/\\s+/g,' ').trim();};
+let body='';const sel=getSelection();
+if(sel&&String(sel).trim().length>20){body=String(sel).trim();}else{
+const ps=[...document.querySelectorAll('p')].filter(p=>n(p.textContent)>=10);const tot=ps.reduce((a,p)=>a+n(p.textContent),0);
+let best=document.body,size=1e12;document.querySelectorAll('article,main,section,div').forEach(el=>{const own=ps.filter(p=>el.contains(p));const t=own.reduce((a,p)=>a+n(p.textContent),0);const L=el.textContent.length;if(t>=tot*0.6&&L<size){best=el;size=L;}});
+body=ps.filter(p=>best.contains(p)).map(clean).filter(Boolean).join('\\n');}
+const h=document.querySelector('h1');const title=h?clean(h):document.title;
+if(!body){alert('読む: no Japanese article text found. Select the text and click again.');return;}
+const w=window.open('http://127.0.0.1:8790/send.html','yomu-send','width=520,height=640');
+const data={title,body,source:location.href,readings:rd};
+const f=e=>{if(e.data==='yomu-ready'){w.postMessage({yomu:data},'*');removeEventListener('message',f);}};addEventListener('message',f);
+})()`);
+
+let cur = null;            // current text payload
+// display choices (⚙ Settings). furi: smart = furigana only on words you don't know,
+// hover = known words show it on mouse-over, all = always, none = never
+let furi = store.get("furi", "smart");
+let knownStyle = store.get("knownStyle", "plain");   // plain | color | underline
+let showCand = store.get("showCand", true);          // highlight words whose kanji you've all studied
+let showUk = store.get("showUk", true);
+let showJL = store.get("showJL", true);   // dotted underline: words you don't know yet, up to jlLevel
+let jlLevel = store.get("jlLevel", "N2");
+let textFont = store.get("textFont", "mincho");   // mincho | gothic
+let lineGap = store.get("lineGap", 2.35);
+const LVN = {N5: 5, N4: 4, N3: 3, N2: 2, N1: 1};
+const textCls = () => `${showUk ? "" : " nouk"} kn-${knownStyle} font-${textFont}`;
+
+// ------------------------------------------------------------ sidebar
+async function loadStatus() {
+  try {
+    const s = await api("/api/status"), a = s.anki;
+    $("#anki").innerHTML = a.built
+      ? `Kanji deck: <b>${a.kanji_studied}</b> kanji studied · <b>${a.known_words.toLocaleString()}</b> marked known<br><span style="color:var(--kn)">✦</span> <b>${a.learned}</b> learned · <b>${a.growing}</b> in progress (${a.confirm_needed} checks, a week apart)<br>${a.points} grammar points · synced ${esc(a.built)}<br><button id="refresh">Refresh from Anki</button>`
+      : `Anki data not loaded${a.error ? ": " + esc(a.error) : ""}<br><button id="refresh">Load from Anki</button>`;
+    $("#refresh").onclick = async e => {
+      e.target.disabled = true; e.target.textContent = "Reading Anki…";
+      try { await api("/api/refresh", {}); toast("Anki data refreshed"); if (cur) await refreshText(); }
+      catch (err) { toast(err.message); }
+      loadStatus();
+    };
+  } catch (e) { $("#anki").textContent = "Helper not running"; }
+}
+
+let readOpen = false, readOpenManga = false;
+async function loadLib() {
+  const items = await api("/api/texts");
+  const groups = {in_progress: "In progress", unread: "Unread", read: "Read"};
+  const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
+  let h = "";
+  // articles & books first, then manga in a section of their own (each with in progress / unread / read)
+  for (const [sec, secItems] of [["", items.filter(i => i.kind !== "manga")], ["manga", items.filter(i => i.kind === "manga")]]) {
+  if (sec === "manga" && secItems.length) h += `<div class="libsec">📚 Manga <span>${secItems.length}</span></div>`;
+  for (const [k, label] of Object.entries(groups)) {
+    const g = secItems.filter(i => i.status === k);
+    if (!g.length) continue;
+    // "Read" stays folded until clicked (every time the page loads)
+    const fold = k === "read", fid = sec ? "readFold" + sec : "readFold", open = sec ? readOpenManga : readOpen;
+    h += (fold ? `<div class="grp fold" id="${fid}">${open ? "▾" : "▸"} ${label} (${g.length})</div>` : `<div class="grp">${label}</div>`) +
+         `<ul class="lib"${fold && !open ? " hidden" : ""}>` + g.map(i => {
+      const pct = i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
+      const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters} · ${pct}%`
+        : i.kind === "book"
+        ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
+        : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
+      return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
+    }).join("") + "</ul>";
+  }
+  }
+  $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
+  $("#lib").querySelectorAll("li").forEach(li => li.onclick = () => openText(+li.dataset.id));
+  const rf = $("#readFold");
+  if (rf) rf.onclick = () => { readOpen = !readOpen; loadLib(); };
+  const rfm = $("#readFoldmanga");
+  if (rfm) rfm.onclick = () => { readOpenManga = !readOpenManga; loadLib(); };
+  loadInbox();
+  if (!dropTimer) loadDrop();
+}
+
+// ------------------------------------------------------------ sidebar: hidden unless asked for, and it hides
+// itself again once you pick something. Stats and "Read" are folded every time (nothing is remembered open).
+let sideOn = false, statsOn = false;
+function applySide() {
+  document.querySelector(".app").classList.toggle("noside", !sideOn);
+  $("#sideStats").hidden = !statsOn;
+  $("#statsToggle").textContent = statsOn ? "▾ Hide today's stats" : "▸ Today's stats";
+}
+function toggleSide() { sideOn = !sideOn; if (!sideOn) statsOn = readOpen = readOpenManga = false; applySide(); if (!sideOn) loadLib(); }
+// picking a text, NHK, stats, saved, new text… from the panel puts it away
+$("aside").addEventListener("click", e => {
+  if (!sideOn || e.target.closest("#sideHide, #statsToggle, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+});
+$("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
+$("#statsToggle").onclick = () => { statsOn = !statsOn; applySide(); };
+document.addEventListener("keydown", e => {
+  if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleSide();
+});
+applySide();
+
+// ------------------------------------------------------------ reading goal
+const UNIT = {sentences: "sentences", words: "words", chars: "字"};
+async function loadStats(editing = false) {
+  let d; try { d = await api("/api/stats"); } catch { return; }
+  checkMilestones(lastStats, d); lastStats = d;
+  const u = d.goal.unit, now = d.today[u], tgt = d.goal.target, pct = Math.min(100, Math.round(now / tgt * 100));
+  const max = Math.max(tgt, ...d.history.map(h => h[u]), 1);
+  const n = x => x.toLocaleString();
+  $("#goal").className = "goal" + (now >= tgt ? " met" : "");
+  $("#goal").innerHTML = `
+    <div class="gt"><span>Today</span><b>${n(now)}</b><span>/ ${n(tgt)} ${UNIT[u]}</span><span class="sp"></span>${d.streak ? `🔥 ${d.streak}` : ""}</div>
+    <div class="gbar"><i style="width:${pct}%"></i></div>
+    <div>${n(d.today.sentences)} sentences · ${n(d.today.words)} words · ${n(d.today.chars)}字</div>
+    <div>Week ${n(d.week[u])} · total ${n(d.total[u])} ${UNIT[u]} · ${d.days_read} days</div>
+    <div>Words known: <b style="color:var(--fg)">${n(d.words_known || 0)}</b></div>
+    ${(() => { const m = d.level_mix_30d || {}, tot = Object.values(m).reduce((a, b) => a + b, 0);
+       if (!tot) return "";
+       const order = ["N5", "N4", "N3", "N2", "N1", "N1+"].filter(l => m[l]);
+       return `<div title="Sentences read in the last 30 days, by the text's estimated level">30 days: ${order.map(l => `${l} ${Math.round(m[l] / tot * 100)}%`).join(" · ")}</div>` +
+              (d.consistent_level ? `<div>Consistently reading: <b style="color:var(--fg)">≈${d.consistent_level}</b> · goal N2</div>` : `<div>Read 50+ sentences to see your consistent level</div>`); })()}
+    <div class="spark" title="Last 14 days">${d.history.map((h, k) => `<i class="${h[u] >= tgt ? "hit" : ""}${k === 13 ? " today" : ""}" style="height:${Math.max(4, Math.round(h[u] / max * 100))}%" title="${h.d}: ${n(h[u])} ${UNIT[u]}"></i>`).join("")}</div>
+    ${editing ? `<form id="goalForm"><input type="number" min="1" value="${tgt}" aria-label="Daily goal"><select aria-label="Unit">${Object.keys(UNIT).map(k => `<option value="${k}" ${k === u ? "selected" : ""}>${UNIT[k]}</option>`).join("")}</select><button>Save</button></form>`
+              : `<a href="#" id="goalEdit">Daily goal: ${n(tgt)} ${UNIT[u]} · change</a> · <a href="#" id="goalStats">stats ›</a>`}`;
+  $("#goalStats")?.addEventListener("click", e => { e.preventDefault(); showStats(); });
+  $("#goalEdit")?.addEventListener("click", e => { e.preventDefault(); loadStats(true); });
+  $("#goalForm")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    await api("/api/goal", {target: +e.target.querySelector("input").value, unit: e.target.querySelector("select").value});
+    loadStats(); toast("Daily goal saved");
+  });
+}
+
+// ------------------------------------------------------------ stats page
+function leaveViews() { flushPos(); cur = null; inNHK = false; closePop(); stopShadow(); }
+async function showStats() {
+  leaveViews(); history.replaceState(null, "", "#stats");
+  $("#view").innerHTML = `<h2 class="title">📊 Stats</h2><p class="empty">Loading…</p>`;
+  const [d, st] = await Promise.all([api("/api/summary"), api("/api/stats")]);
+  const n = x => (x || 0).toLocaleString();
+  const a = d.this_week, b = d.last_week;
+  const delta = (x, y) => { if (!y) return x ? `<span class="up">new</span>` : ""; const p = Math.round((x - y) / y * 100); return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`; };
+  const mixBar = m => { const tot = Object.values(m).reduce((x, y) => x + y, 0); if (!tot) return `<span class="empty">no reading yet</span>`;
+    return `<div class="mix">${["N5", "N4", "N3", "N2", "N1", "N1+"].filter(l => m[l]).map(l => `<i class="m${l.replace("+", "p")}" style="flex:${m[l]}" title="${l}: ${n(m[l])} sentences">${Math.round(m[l] / tot * 100) >= 8 ? l : ""}</i>`).join("")}</div>`; };
+  const card = (label, x, y) => `<div class="kpi"><div class="k">${label}</div><div class="v">${n(x)}</div><div class="d">${delta(x, y)} <span>last week ${n(y)}</span></div></div>`;
+  const byDay = {}; d.log.forEach(r => (byDay[r.d] ||= []).push(r));
+  $("#view").innerHTML = `
+    <h2 class="title">📊 Stats</h2>
+    <div class="consist">Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span>· goal N2 · ${st.consistent_level ? "the hardest level that's at least a quarter of your last 30 days" : "read 50+ sentences to see it"}</span></div>
+    <h3 class="sub">Calendar</h3>
+    <div id="calBox"><p class="empty">Loading…</p></div>
+    <h3 class="sub">This week</h3>
+    <div class="kpis">${card("Sentences", a.sentences, b.sentences)}${card("Words", a.words, b.words)}${card("字", a.chars, b.chars)}${card("Days read", a.days, b.days)}${card("Words learned", a.marked_known + a.confirms, b.marked_known + b.confirms)}${card("Grammar points seen", a.grammar_points, b.grammar_points)}</div>
+    <h3 class="sub">Words you know</h3>
+    ${(() => { const w = d.words, pct = (x, y) => y ? Math.round(x / y * 100) : 0;
+      return `<div class="kpis">
+        <div class="kpi"><div class="k">Words known</div><div class="v">${n(w.known)}</div><div class="d">${n(w.from_kanji)} kanji from your deck · ${n(w.marked)} marked · ${n(w.learned)} learned by checks</div></div>
+        <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div><div class="d">confirm again in a week</div></div>
+        <div class="kpi"><div class="k">JLPT words up to N2</div><div class="v">${n(w.upto_n2.known)}</div><div class="d">of ${n(w.upto_n2.list)} · ${pct(w.upto_n2.known, w.upto_n2.list)}%</div></div>
+        <div class="kpi"><div class="k">Kanji studied</div><div class="v">${n(w.kanji_studied)}</div><div class="d">in your kanji deck</div></div></div>
+      ${["N5", "N4", "N3", "N2", "N1"].map(l => { const x = w.by_level[l]; return `<div class="mixrow"><span>${l}</span>
+         <div class="lvbar"><i class="m${l}" style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%"></i></div>
+         <span class="lvnum">${n(x.known)} / ${n(x.list)}</span></div>`; }).join("")}
+      <div class="hint">${n(w.kanji_as_jlpt_words)} of your studied kanji are also JLPT words (雨, 朝 …) and count in the bars above${w.off_list ? ` · ${n(w.off_list)} known words/kanji aren't on the JLPT word lists` : ""}</div>
+      ${w.recent.length ? `<div class="chips" style="margin-top:8px">${w.recent.map(x => `<span class="chip" title="${x.how === "learned" ? "learned through the 3 checks" : "marked known"}">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : `<p class="empty">Click a word while reading and choose Mark known or ✓ I know this.</p>`}`; })()}
+    <h3 class="sub">Level of what you read</h3>
+    <div class="mixrow"><span>This week</span>${mixBar(a.level_mix)}</div>
+    <div class="mixrow"><span>Last week</span>${mixBar(b.level_mix)}</div>
+    <div class="mixrow"><span>30 days</span>${mixBar(st.level_mix_30d || {})}</div>
+    <h3 class="sub">🛑 Weak grammar <span class="hint">(prioritized in Anki · how often you met it in reading, 30 days)</span></h3>
+    <div class="chips">${d.weak_seen.length ? d.weak_seen.map(w => `<span class="chip weakchip">${esc(w.point)} <b>${w.n}×</b></span>`).join("") : `<span class="empty">None yet. Use 🛑 Mark weak in a sentence's grammar view.</span>`}</div>
+    <h3 class="sub">Grammar you met most (30 days)</h3>
+    <table class="gtable">${d.grammar_top.map(g => `<tr><td>${g.level ? `<span class="lv">${g.level}</span>` : ""}</td><td class="${g.weak ? "weakpt" : ""}">${esc(g.point)}</td><td>${g.n}×</td><td>${weakButton(g.point, g.weak ? "weak" : null)}</td></tr>`).join("") || `<tr><td class="empty">Mark something read to start counting.</td></tr>`}</table>
+    <h3 class="sub">🙈 Hidden grammar <span class="hint">(too easy or known well · not shown in the grammar view · click to show again)</span></h3>
+    <div class="chips" id="hidList"><span class="empty">…</span></div>
+    <h3 class="sub">Reading log (14 days)</h3>
+    ${Object.entries(byDay).map(([day, rows]) => `<div class="logday"><b>${day}</b> · ${n(rows.reduce((x, r) => x + r.sentences, 0))} sentences
+       <ul>${rows.map(r => `<li>${r.removed ? `<span title="Removed from the library; stats kept">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</span>` : `<a href="#t${r.text_id}" data-open="${r.text_id}" data-ch="${r.chapter}">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</a>`} <span class="hint">${r.level && r.level !== "-" ? "≈" + esc(r.level) + " · " : ""}${n(r.sentences)} sentences · ${n(r.chars)}字</span></li>`).join("")}</ul></div>`).join("") || `<p class="empty">Nothing marked read in the last 14 days.</p>`}
+    <p class="hint">★ ${d.saved} saved sentences · <a href="#" id="toSaved">open</a></p>`;
+  $("#view").querySelectorAll("[data-open]").forEach(x => x.onclick = e => { e.preventDefault(); openText(+x.dataset.open, false, x.dataset.ch); });
+  $("#toSaved").onclick = e => { e.preventDefault(); showSaved(); };
+  bindWeak($("#view"), showStats);
+  loadHidden();
+  loadCalendar(calMonth);
+}
+
+// ---- calendar: a month at a time, ‹ › to move; click a day for what you read
+let calMonth = null, calSel = null;
+async function loadCalendar(month) {
+  const box = $("#calBox"); if (!box) return;
+  const d = await api("/api/calendar" + (month ? "?month=" + month : ""));
+  calMonth = d.month;
+  const n = x => (x || 0).toLocaleString(), u = d.goal.unit, tgt = d.goal.target;
+  const UN = {sentences: "sentences", words: "words", chars: "字"};
+  const lvl = v => !v ? "" : v >= tgt ? "l4" : v >= tgt / 2 ? "l3" : v >= tgt / 4 ? "l2" : "l1";
+  const cells = [];
+  for (let k = 0; k < d.weekday0; k++) cells.push(`<div class="cd out"></div>`);
+  for (let day = 1; day <= d.n_days; day++) {
+    const key = `${d.month}-${String(day).padStart(2, "0")}`, x = d.days[key], v = x ? x[u] : 0;
+    const tip = x ? `${key}: ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字` + (x.articles ? ` · ${x.articles} article${x.articles > 1 ? "s" : ""}` : "") + (x.chapters ? ` · ${x.chapters} chapter${x.chapters > 1 ? "s" : ""}` : "") : key + ": no reading";
+    cells.push(`<div class="cd ${lvl(v)}${x ? " has" : ""}${key === d.today ? " today" : ""}${key > d.today ? " future" : ""}${key === calSel ? " sel" : ""}" data-d="${x ? key : ""}" title="${tip}">
+      <span class="dn"><span>${day}</span><span>${v >= tgt ? "✓" : ""}</span></span><span class="n">${x ? n(v) : ""}</span></div>`);
+  }
+  const T = d.totals, B = d.before, A = d.all;
+  const delta = (x, y) => { if (!y) return x ? `<span class="up">new</span>` : ""; const p = Math.round((x - y) / y * 100); return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`; };
+  const kpi = (label, x, y, sub) => `<div class="kpi"><div class="k">${label}</div><div class="v">${n(x)}</div><div class="d">${sub ?? `${delta(x, y)} <span>prev. month ${n(y)}</span>`}</div></div>`;
+  const avg = T.days ? Math.round(T[u] / T.days) : 0;
+  box.innerHTML = `<div class="cal">
+      <div class="calhead"><button id="calPrev" title="Previous month">‹</button><b>${esc(d.title)}</b><button id="calNext" title="Next month" ${d.next ? "" : "disabled"}>›</button>
+        <span class="sp"></span>${d.month !== d.today.slice(0, 7) ? `<button id="calNow">This month</button>` : ""}</div>
+      <div class="calgrid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<div class="wd">${w}</div>`).join("")}${cells.join("")}</div>
+      <div class="callegend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · numbers are ${UN[u]} · ✓ daily goal (${n(tgt)}) met</div>
+      <div class="dayinfo" id="dayInfo"></div></div>
+    <div class="kpis" style="margin-top:8px">
+      ${kpi("Days read", T.days, B.days)}${kpi("Sentences", T.sentences, B.sentences)}${kpi("Words", T.words, B.words)}${kpi("字", T.chars, B.chars)}
+      ${kpi("Articles finished", T.articles, B.articles)}${kpi("Book chapters finished", T.chapters, B.chapters)}
+      ${kpi(`Avg ${UN[u]} / reading day`, avg, 0, "this month")}${kpi("Reading streak", d.streak, 0, `days in a row · longest ${d.longest}`)}</div>
+    <p class="overall">All time${d.first_day ? ` (since ${esc(d.first_day)})` : ""}: <b>${n(A.days)}</b> days · <b>${n(A.sentences)}</b> sentences · <b>${n(A.words)}</b> words · <b>${n(A.chars)}</b>字 · <b>${n(A.articles)}</b> articles · <b>${n(A.chapters)}</b> chapters</p>`;
+  $("#calPrev").onclick = () => { calSel = null; loadCalendar(d.prev); };
+  if (d.next) $("#calNext").onclick = () => { calSel = null; loadCalendar(d.next); };
+  $("#calNow")?.addEventListener("click", () => { calSel = null; loadCalendar(null); });
+  const show = key => {
+    const x = d.days[key]; calSel = key;
+    box.querySelectorAll(".cd").forEach(c => c.classList.toggle("sel", c.dataset.d === key));
+    $("#dayInfo").innerHTML = `<b>${new Date(key + "T12:00").toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"})}</b> · ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字${x.articles ? ` · ${x.articles} article${x.articles > 1 ? "s" : ""} finished` : ""}${x.chapters ? ` · ${x.chapters} chapter${x.chapters > 1 ? "s" : ""} finished` : ""}
+      <ul>${x.items.map(it => `<li>${it.removed ? esc(it.title) : `<a href="#t${it.text_id}" data-open="${it.text_id}" data-ch="${it.chapter}">${esc(it.title)}</a>`}${it.chapter_title ? " · " + esc(it.chapter_title) : ""} <span class="hint">${it.level && it.level !== "-" ? "≈" + esc(it.level) + " · " : ""}${n(it.sentences)} sentences · ${n(it.words)} words</span></li>`).join("")}</ul>`;
+    $("#dayInfo").querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openText(+a.dataset.open, false, a.dataset.ch); });
+  };
+  box.querySelectorAll(".cd.has").forEach(c => c.onclick = () => show(c.dataset.d));
+  const pick = calSel && d.days[calSel] ? calSel : d.days[d.today] ? d.today : null;
+  if (pick) show(pick);
+}
+
+async function loadHidden() {
+  const box = $("#hidList"); if (!box) return;
+  const {points} = await api("/api/grammar/hidden");
+  box.innerHTML = points.length ? points.map(h => `<button class="chip" data-show="${esc(h.point)}" title="${esc(h.meaning || "")} · click to show again">${h.level ? `<span class="lv">${h.level}</span> ` : ""}${esc(h.point)} ↺</button>`).join("")
+    : `<span class="empty">None. Use 🙈 next to a point in a sentence's grammar view.</span>`;
+  box.querySelectorAll("[data-show]").forEach(b => b.onclick = async () => { await hideGrammar(b.dataset.show, "show"); loadHidden(); });
+}
+
+// ------------------------------------------------------------ ⚙ settings
+const DISPLAY = [
+  {key: "furi", label: "Furigana on known words", opts: [["smart", "Hide"], ["hover", "Show on hover"], ["all", "Always show"], ["none", "No furigana at all"]],
+   hint: "Words you don't know always get furigana (except with “No furigana at all”)."},
+  {key: "knownStyle", label: "Known words look", opts: [["plain", "Plain"], ["color", "Colored"], ["underline", "Underlined"]],
+   hint: "Mark the words you already know, so you can see how much of a text is yours."},
+  {key: "showCand", label: "Words from studied kanji", opts: [[true, "Highlight"], [false, "Off"]],
+   hint: "Teal: every kanji in the word is studied, but you haven't confirmed the word yet."},
+  {key: "showUk", label: "Kanji you haven't studied", opts: [[true, "Tint"], [false, "Off"]]},
+  {key: "showJL", label: "Underline unknown JLPT words", opts: [[true, "On"], [false, "Off"]]},
+  {key: "jlLevel", label: "…up to level", opts: [["N5", "N5"], ["N4", "N4"], ["N3", "N3"], ["N2", "N2"], ["N1", "N1"]],
+   hint: "N2 = underline unknown words from N5 through N2."},
+  {key: "textFont", label: "Font", opts: [["mincho", "明朝 Mincho"], ["gothic", "ゴシック Gothic"]]},
+  {key: "lineGap", label: "Line spacing", opts: [[1.9, "Tight"], [2.35, "Normal"], [2.8, "Loose"]]},
+  {key: "fs", label: "Text size", opts: [16, 18, 20, 22, 24, 27, 30, 34].map(x => [x, Math.round(x / 20 * 100) + "%"])},
+  {key: "theme", label: "Theme", opts: [["dark", "Dark"], ["light", "Light"]]},
+];
+const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme})[k];
+function setDisp(k, v) {
+  store.set(k, v);
+  if (k === "furi") furi = v; else if (k === "knownStyle") knownStyle = v; else if (k === "showCand") showCand = v;
+  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "jlLevel") jlLevel = v;
+  else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
+  else if (k === "fs") { fs = v; applyZoom(); }
+  else if (k === "theme") { document.documentElement.dataset.theme = v; setThemeBtn(); }
+}
+function applyLineGap() { document.documentElement.style.setProperty("--lh", lineGap); }
+// a sample sentence drawn with the same code as the reader
+const SAMPLE = [{w: "駅前", s: "駅前", k: {"駅": "studied", "前": "studied"}, ruby: [["駅前", "えきまえ"]], known: true, lv: "N3"},
+  {w: "の", s: "の"}, {w: "喫茶店", s: "喫茶店", k: {"喫": "new", "茶": "studied", "店": "studied"}, ruby: [["喫茶店", "きっさてん"]], known: false, lv: "N3"},
+  {w: "は", s: "は"}, {w: "店主", s: "店主", k: {"店": "studied", "主": "studied"}, ruby: [["店主", "てんしゅ"]], known: false, st: "candidate", lv: "N1"},
+  {w: "が", s: "が"}, {w: "一人", s: "一人", k: {"一": "studied", "人": "studied"}, ruby: [["一人", "ひとり"]], known: true},
+  {w: "で", s: "で"}, {w: "続ける", s: "続け", k: {"続": "studied"}, ruby: [["続", "つづ"], ["け", ""]], known: true, lv: "N4"},
+  {w: "て", s: "て"}, {w: "いる", s: "いる"}, {w: "。", s: "。"}].map((t, i) => ({b: i, e: i + 1, ...t, w: /[\u4e00-\u9fff]/.test(t.s) ? t.w : ""}));
+const samplePrev = () => `<div class="preview text${textCls()}">${SAMPLE.map(wordHTML).join("")}</div>
+  <div class="hint" style="font-size:12px;color:var(--muted)">Preview: 駅前, 一人 and 続ける are known · 店主 is from studied kanji · 喫 is not studied.</div>`;
+
+async function showSettings() {
+  leaveViews(); history.replaceState(null, "", "#settings");
+  const segs = d => `<div class="seg" data-k="${d.key}">${d.opts.map(([v, l]) =>
+    `<button data-v='${JSON.stringify(v)}' class="${getDisp(d.key) === v ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+  let srv = null;
+  try { srv = await api("/api/settings"); } catch {}
+  const groups = {};
+  (srv?.fields || []).forEach(f => (groups[f.group] ||= []).push(f));
+  const val = f => Array.isArray(f.value) ? f.value.join(", ") : (f.value ?? "");
+  $("#view").innerHTML = `<div class="settings" id="settingsView">
+    <h2 class="title">⚙ Settings</h2>
+    <h3>Display</h3>
+    <div id="prevBox">${samplePrev()}</div>
+    ${DISPLAY.map(d => `<div class="row"><label>${esc(d.label)}</label>${segs(d)}${d.hint ? `<div class="hint">${esc(d.hint)}</div>` : ""}</div>`).join("")}
+    <p class="hint" style="font-size:12px;color:var(--muted)">Display choices are saved in this browser and apply right away.</p>
+    ${srv ? `<form id="srvForm">
+      ${Object.entries(groups).map(([g, fs_]) => `<h3>${esc(g)}</h3>` + fs_.map(f => `<div class="row">
+        <label for="f_${f.key}">${esc(f.label)}${f.restart ? `<span class="rs" title="Takes effect after restarting the reader">restart</span>` : ""}</label>
+        <input id="f_${f.key}" name="${f.key}" type="${f.type === "int" ? "number" : "text"}" ${f.type === "int" ? 'min="0"' : ""} value="${esc(String(val(f)))}" placeholder="${esc(String(Array.isArray(f.default) ? f.default.join(", ") : f.default ?? ""))}">
+        ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>`).join("")).join("")}
+      <p style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px"><button class="primary" type="submit" style="white-space:nowrap">Save settings</button><span class="hint" style="font-size:12px;color:var(--muted);min-width:0;overflow-wrap:anywhere">Saved to <code title="${esc(srv.config_file)}">config.json</code> in the reader folder</span></p>
+    </form>` : `<p class="empty">Couldn't load the reader's settings.</p>`}
+  </div>`;
+  $("#view").querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+    const k = b.parentElement.dataset.k, v = JSON.parse(b.dataset.v);
+    setDisp(k, v);
+    b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    $("#prevBox").innerHTML = samplePrev();
+  });
+  $("#srvForm")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const body = {}, types = Object.fromEntries(srv.fields.map(f => [f.key, f]));
+    new FormData(e.target).forEach((v, k) => { if (String(val(types[k])) !== v) body[k] = types[k].type === "int" ? +v : v; });
+    if (!Object.keys(body).length) return toast("Nothing changed");
+    try {
+      srv = await api("/api/settings", body);
+      const restart = Object.keys(body).some(k => types[k].restart);
+      toast(restart ? "Saved. Restart the reader for some changes" : "Saved");
+      if (["anki_url", "kanji_note_type", "kanji_field", "sentence_scope", "grammar_levels", "kanji_vocab_field"].some(k => k in body)) loadStatus();
+    } catch (err) { toast("Not saved: " + err.message); }
+  });
+}
+
+async function showSaved(filter = "all") {
+  leaveViews(); history.replaceState(null, "", "#saved");
+  const [items, kept] = await Promise.all([api("/api/saved"), api("/api/kept")]);
+  const list = items.filter(x => filter === "all" || x.reason === filter);
+  const cats = `<div class="cats">${[["all", "All"], ["confused", "？ Didn't get it"], ["saved", "★ Saved"]].map(([k, l]) => `<button data-f="${k}" class="${k === filter ? "on" : ""}">${l} (${items.filter(x => k === "all" || x.reason === k).length})</button>`).join("")}<button data-f="kept" class="${filter === "kept" ? "on" : ""}">📌 Kept articles (${kept.length})</button></div>`;
+  if (filter === "kept") {
+    const day = ts => ts ? new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
+    $("#view").innerHTML = `<div id="savedView"><h2 class="title">★ Saved</h2>${cats}
+      <ul class="news">${kept.map(k => `<li><a class="nt" href="#t${k.id}" data-open="${k.id}">${esc(k.title)}</a>
+        <div class="nm">${k.level && k.level !== "-" ? lvBadge(k.level) : ""}<span>${k.n ? `✓ read${k.n > 1 ? ` ${k.n}×` : ""} · ${day(k.fin)}` : "not finished yet"}</span><span class="sp"></span>
+          <a class="btn" href="#t${k.id}" data-open="${k.id}">${k.n ? "↻ Reread" : "Read"}</a><a class="btn" href="#" data-unkeep="${k.id}" title="It will leave the list some days after you've read it">Stop keeping</a></div></li>`).join("")
+        || `<li class="empty">No kept articles. Use 📌 Keep on an article so it isn't removed after you read it.</li>`}</ul></div>`;
+    $("#view").querySelectorAll(".cats button").forEach(b => b.onclick = () => showSaved(b.dataset.f));
+    $("#view").querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openText(+a.dataset.open); });
+    $("#view").querySelectorAll("[data-unkeep]").forEach(a => a.onclick = async e => { e.preventDefault(); await api(`/api/texts/${a.dataset.unkeep}/keep`, {keep: false}); toast("No longer kept"); showSaved("kept"); loadLib(); });
+    return;
+  }
+  $("#view").innerHTML = `<div id="savedView"></div><h2 class="title">★ Saved</h2>
+    ${cats}
+    <ul class="news">${list.map(x => `<li><div class="nt" style="font-weight:400">${x.reason === "confused" ? "？ " : "★ "}${esc(x.text)}</div>
+      <div class="chips">${x.points.map(pt => `<span class="chip">${esc(pt)}</span>`).join("")}</div>
+      <div class="nm"><span>${esc(x.title || "")}</span><span class="sp"></span>
+        <a class="btn" href="#" data-tr="${x.id}">訳 Translate</a>
+        ${x.text_id && !x.removed ? `<a class="btn" href="#t${x.text_id}" data-open="${x.text_id}" data-ch="${x.chapter}" data-i="${x.idx}">Open</a>` : ""}
+        <a class="btn" href="#" data-del="${x.id}">Remove</a></div></li>`).join("") || `<li class="empty">Nothing here yet. Use ◦ → ★ Save or ？ Didn't get it on a sentence.</li>`}</ul>`;
+  $("#view").querySelectorAll(".cats button").forEach(b => b.onclick = () => showSaved(b.dataset.f));
+  $("#view").querySelectorAll("[data-tr]").forEach(b => b.onclick = e => {
+    e.preventDefault();
+    const li = b.closest("li"), x = list.find(y => String(y.id) === b.dataset.tr);
+    e.stopPropagation();
+    showTranslation(li.querySelector(".nt"), x.text);
+  });
+  $("#view").querySelectorAll("[data-del]").forEach(a => a.onclick = async e => { e.preventDefault(); await api("/api/saved/delete", {id: +a.dataset.del}); showSaved(filter); });
+  $("#view").querySelectorAll("[data-open]").forEach(a => a.onclick = async e => {
+    e.preventDefault(); await openText(+a.dataset.open, false, a.dataset.ch);
+    const el = $("#s" + a.dataset.i); if (el) { el.scrollIntoView({block: "center"}); el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 2500); }
+  });
+}
+
+// ------------------------------------------------------------ shadowing: sentence, pause to repeat, next
+let shadow = null;
+function stopShadow() {
+  if (!shadow) return;
+  shadow.stop = true; shadow.audio?.pause(); clearTimeout(shadow.timer);
+  document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+  shadow = null; const b = $("#shadowBtn"); if (b) b.textContent = "🗣 Shadow";
+}
+function startShadow() {
+  if (shadow) return stopShadow();
+  const ss = [...document.querySelectorAll(".s")];
+  const first = ss.find(el => el.getBoundingClientRect().bottom > 80);
+  shadow = {i: first ? +first.dataset.i : 0, stop: false};
+  $("#shadowBtn").textContent = "■ Stop";
+  toast("Shadowing: listen, then repeat in the pause · Esc stops");
+  const step = () => {
+    if (!shadow || shadow.stop || !cur || shadow.i >= cur.sentences.length) return stopShadow();
+    const i = shadow.i, el = $("#s" + i);
+    document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+    el?.classList.add("playing"); el?.scrollIntoView({block: "center", behavior: "smooth"});
+    const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
+    shadow.audio = a;
+    a.onended = () => { if (!shadow) return; shadow.i++; shadow.timer = setTimeout(step, Math.max(1500, a.duration * 1100)); };
+    a.onerror = () => { toast("VOICEVOX not reachable"); stopShadow(); };
+    a.play().catch(() => stopShadow());
+  };
+  step();
+}
+
+// ------------------------------------------------------------ milestones
+let lastStats = null;
+const MILESTONES = [[1000, "1,000字"], [10000, "10,000字"], [50000, "50,000字"], [100000, "100,000字"], [250000, "250,000字"], [500000, "500,000字"], [1000000, "1,000,000字 🎉"]];
+const STREAKS = [3, 7, 14, 30, 60, 100, 365];
+function checkMilestones(before, after) {
+  if (!before || !after) return;
+  const hit = [];
+  for (const [n, label] of MILESTONES) if (before.total.chars < n && after.total.chars >= n) hit.push(`Milestone: ${label} read`);
+  for (const n of STREAKS) if (before.streak < n && after.streak >= n) hit.push(`🔥 ${n}-day streak`);
+  if (before.today[after.goal.unit] < after.goal.target && after.today[after.goal.unit] >= after.goal.target) hit.push("Daily goal reached ✓");
+  if (!hit.length) return;
+  sparkle($("#goal")); setTimeout(() => sparkle($("#goal")), 250);
+  toast("✦ " + hit.join(" · "));
+}
+
+// ------------------------------------------------------------ NHK News (official RSS list; article opens on NHK, 📥 読む brings it back)
+let nhkCat = store.get("nhkCat", 0), inNHK = false;
+async function showNHK(cat = nhkCat) {
+  stopShadow(); flushPos(); cur = null; inNHK = true; closePop(); history.replaceState(null, "", "#nhk");
+  nhkCat = cat; store.set("nhkCat", cat);
+  if (!$("#nhkView")) $("#view").innerHTML = `<div id="nhkView"><h2 class="title">📰 NHK News</h2>
+    <p class="hint">Click a headline to open it on NHK, then click <b>📥 読む</b> in your bookmarks bar to bring it here (set it up under <a href="#" id="bmHelp">+ New text</a>).</p>
+    <div class="cats" id="cats"></div><ul class="news" id="news"><li class="empty">Loading…</li></ul></div>`;
+  $("#bmHelp").onclick = e => { e.preventDefault(); showNew(); };
+  let d;
+  try { d = await api("/api/nhk?cat=" + cat); } catch (e) { $("#news").innerHTML = `<li class="empty">${esc(e.message)}</li>`; return; }
+  if (!inNHK) return;
+  $("#cats").innerHTML = d.cats.map(c => `<button data-c="${c.id}" class="${c.id === d.cat ? "on" : ""}">${esc(c.name)}</button>`).join("");
+  $("#cats").querySelectorAll("button").forEach(b => b.onclick = () => showNHK(+b.dataset.c));
+  const when = ts => { if (!ts) return ""; const t = new Date(ts * 1000), today = new Date().toDateString() === t.toDateString();
+    return today ? t.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : t.toLocaleDateString([], {month: "short", day: "numeric"}) + " " + t.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
+  $("#news").innerHTML = d.items.map(it => `<li class="${it.text_id ? "done" : ""}">
+      <a class="nt" href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>
+      ${it.summary ? `<div class="ns">${esc(it.summary)}</div>` : ""}
+      <div class="nm"><span>${when(it.ts)}</span>${it.lv ? lvBadge(it.lv) : ""}<span class="sp"></span>
+        ${it.text_id ? `<span class="added">✓ in your library</span><a class="btn" href="#t${it.text_id}" data-open="${it.text_id}">Read</a>`
+                     : `${it.was_read ? `<span class="added">✓ read</span>` : ""}<a class="btn" href="${esc(it.link)}" target="_blank" rel="noopener">Open on NHK ↗</a>`}</div></li>`).join("")
+    || `<li class="empty">No articles in this category right now.</li>`;
+  $("#news").querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openText(+a.dataset.open); });
+  loadLib();
+}
+// coming back from NHK after using 📥 読む: refresh the ticks
+addEventListener("focus", () => { if (inNHK) showNHK(nhkCat); });
+
+// books waiting in ~/Downloads (or reader/inbox) that aren't in the library yet
+// ---- Desktop drop folder: what's being handled now, and what was added recently
+let dropTimer = null, dropBusy = false;
+async function loadDrop() {
+  clearTimeout(dropTimer);
+  let d; try { d = await api("/api/drop"); } catch { return; }
+  const ago = ts => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+  const recent = d.recent.filter(r => Date.now() / 1000 - r.ts < 6 * 3600);
+  $("#drop").innerHTML = `<div class="grp" title="${esc(d.folder)}">📥 Drop folder <span class="hint">${esc(d.short)}</span></div>` +
+    (d.current ? `<div class="dropnow">⏳ <b>${esc(d.current.name)}</b><br><span>${esc(d.current.ocr || d.current.msg)}…</span></div>` : "") +
+    recent.map(r => r.ok ? `<div class="dropok">✓ <a href="#t${r.id}" data-open="${r.id}">${esc(r.title || r.name)}</a> <span>${r.existing ? "was already in your library" : r.as === "manga" ? "added to 📚 Manga" : "added"} · ${ago(r.ts)}</span></div>`
+                         : `<div class="dropfail">⚠️ ${esc(r.name)} <span>${esc(r.error)} (see failed/)</span></div>`).join("") +
+    (!d.current && !recent.length ? `<div class="hint" style="font-size:11px">Drop EPUB, PDF, MOBI, TXT, RAR/ZIP manga or page-image folders there; they're added on their own.</div>` : "");
+  $("#drop").querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openText(+a.dataset.open); });
+  if (dropBusy && !d.current) loadLib();          // something just finished
+  dropBusy = !!d.current;
+  dropTimer = setTimeout(loadDrop, d.current ? 5000 : 30000);
+}
+
+async function loadInbox() {
+  let items = [];
+  try { items = (await api("/api/inbox")).filter(f => !f.imported); } catch {}
+  $("#inbox").innerHTML = items.length ? `<div class="grp">📥 In ${esc(items[0].folder)}</div><ul class="lib">` +
+    items.map((f, n) => `<li title="${esc(f.name)}"><span class="t">${esc(f.title)}</span><button data-n="${n}">Add</button></li>`).join("") + "</ul>" : "";
+  $("#inbox").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Adding…";
+    try { const r = await api("/api/import_path", {path: items[+b.dataset.n].path}); toast(`Added ${r.title} · ${r.chapters} chapters`); await openText(r.id); }
+    catch (e) { toast(e.message); b.disabled = false; b.textContent = "Add"; }
+  });
+}
+
+async function importFile(f) {
+  if (!/\.(epub|txt)$/i.test(f.name)) return toast("EPUB or TXT files only");
+  toast(`Adding ${f.name}…`);
+  const r = await fetch("/api/import", {method: "POST", headers: {"X-Filename": encodeURIComponent(f.name)}, body: await f.arrayBuffer()});
+  const d = await r.json();
+  if (!r.ok) return toast(d.error || "Import failed");
+  toast(d.existing ? `${d.title} is already in your library` : `Added ${d.title} · ${d.chapters} chapters`);
+  await openText(d.id);
+}
+
+// ------------------------------------------------------------ new text
+function showNew() {
+  stopShadow(); flushPos(); cur = null; inNHK = false; closePop(); history.replaceState(null, "", "#");
+  $("#view").innerHTML = `<div class="new">
+    <h2 class="title">New text</h2>
+    <p class="hint">Paste an article, story or a few sentences. For whole books (EPUB / TXT), use <b>Import file…</b> or drop the file anywhere on the page.</p>
+    <input id="nt" placeholder="Title (optional: the first sentence is used)" style="margin-bottom:8px">
+    <textarea id="nb" placeholder="ここに日本語の文章を貼り付けてください。"></textarea>
+    <div class="bar"><span class="sp"></span><button class="primary" id="add">Add and read</button></div>
+    <h3 class="sub">📚 Manga (page images)</h3>
+    <div class="linkrow"><input id="mangaPath" placeholder="Folder with one subfolder per volume, e.g. ~/manga/Title"><button id="mangaAdd">Add</button></div>
+    <p class="hint" id="mangaMsg">The text in the pages is read on this Mac (Mokuro): a few minutes per volume. Pages are read from that folder, so keep it. Files in the drop folder get their own safe copy instead.</p>
+    <h3 class="sub">From a website</h3>
+    <div class="linkrow"><input id="url" placeholder="Paste a link (simple pages; NHK needs the bookmark below)"><button id="fetchUrl">Add</button></div>
+    <p class="hint" id="urlMsg"></p>
+    <div class="bm">
+      <p><b>NHK News / NHK News Easy:</b> drag this button to your bookmarks bar once:
+        <a class="bmlink" id="bmlink" href="#">📥 読む</a></p>
+      <p class="hint">Then, on any article, click <b>📥 読む</b> in the bookmarks bar. A small window shows the title and text it found; press Add. NHK's furigana is kept as reading corrections. Tip: select part of a page first to send only that part.</p>
+    </div></div>`;
+  $("#bmlink").href = BOOKMARKLET;
+  $("#mangaAdd").onclick = async () => {
+    let path;
+    try { path = (await api("/api/manga/import", {path: $("#mangaPath").value.trim()})).key; } catch (e) { $("#mangaMsg").textContent = e.message; return; }
+    const tick = async () => {
+      const jobs = await api("/api/manga/jobs"), j = jobs[path];
+      if (!j || !$("#mangaMsg")) return;
+      $("#mangaMsg").textContent = j.state === "running" ? `⏳ ${j.msg}… (you can keep reading meanwhile)` : j.state === "error" ? "⚠️ " + j.msg : "✓ Added";
+      if (j.state === "running") setTimeout(tick, 4000); else if (j.id) { loadLib(); openText(j.id); }
+    };
+    tick();
+  };
+  $("#bmlink").onclick = e => { e.preventDefault(); toast("Drag this button to your bookmarks bar"); };
+  $("#fetchUrl").onclick = async () => {
+    const url = $("#url").value.trim(); if (!url) return;
+    $("#urlMsg").textContent = "Opening the page…";
+    const r = await fetch("/api/fetch_url", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})});
+    const d = await r.json();
+    if (!r.ok) { $("#urlMsg").textContent = d.error; return; }
+    await openText(d.id);
+  };
+  const ta = $("#nb");
+  ta.addEventListener("dragover", e => { e.preventDefault(); ta.classList.add("drop"); });
+  ta.addEventListener("dragleave", () => ta.classList.remove("drop"));
+  ta.addEventListener("drop", async e => {
+    e.preventDefault(); ta.classList.remove("drop");
+    e.stopPropagation(); hideDrop();
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (/\.epub$/i.test(f.name)) return importFile(f);
+    if (!/\.txt$|^text\//.test(f.name + " " + f.type)) return toast("Only .txt or .epub files");
+    ta.value = await f.text();
+    if (!$("#nt").value) $("#nt").value = f.name.replace(/\.txt$/, "");
+  });
+  $("#add").onclick = async () => {
+    if (!ta.value.trim()) return toast("Nothing to add");
+    const r = await api("/api/texts", {title: $("#nt").value, body: ta.value});
+    await openText(r.id);
+  };
+  ta.focus();
+  loadLib();
+}
+
+// ------------------------------------------------------------ reading view
+function wordHTML(t) {
+  if (!t.w) return esc(t.s);
+  if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
+  const kanjiSpan = ch => {
+    const st = t.k[ch];
+    return st ? `<span class="kj${st === "studied" ? "" : " uk"}" data-k="${esc(ch)}">${esc(ch)}</span>` : esc(ch);
+  };
+  const showRuby = furi === "all" || (furi !== "none" && (!t.known || furi === "hover"));
+  let inner;
+  if (showRuby) {
+    inner = t.ruby.map(([base, rd]) => rd
+      ? `<ruby>${[...base].map(kanjiSpan).join("")}<rt>${esc(rd)}</rt></ruby>`
+      : esc(base)).join("");
+  } else {
+    inner = [...t.s].map(kanjiSpan).join("");
+  }
+  const stc = {candidate: "cand"}[t.st] || t.st;
+  let cls = showCand && (furi === "smart" || furi === "hover") && ["cand", "check", "growing"].includes(stc) ? " " + stc : "";
+  if (t.known) cls += furi === "hover" ? " kw kh" : " kw";
+  if (showJL && !t.known && LVN[t.lv] >= LVN[jlLevel]) cls += " jl";
+  return `<span class="w${cls}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${inner}</span>`;
+}
+
+function sentenceHTML(s) {
+  // controls sit at the START of their sentence, glued to its first character
+  return `<span class="ctl" data-i="${s.i}"><span class="b menu" role="button" tabindex="0" title="Play · Grammar · Translate">◦</span>\u2060</span>` +
+    `<span class="s${cur.pin_hi != null && s.i <= cur.pin_hi ? " counted" : ""}" id="s${s.i}" data-i="${s.i}">${s.toks.map(wordHTML).join("")}</span>` +
+    (cur.pin === s.i ? `<span class="pinmk" title="📍 Counted up to here. Mark read later counts only what comes after.">📍</span>` : "");
+}
+
+const lvBadge = (lv, word) => lv && lv !== "-" ? `<span class="lvb${LVN[lv] >= 3 ? " easy" : ""}" title="${word ? "JLPT word level" : "Estimated level: the easiest JLPT level covering 85% of the words"}">${word ? "" : "≈"}${esc(lv)}${word ? " word" : ""}</span>` : "";
+
+function chapterNav(d, where) {
+  if (d.kind !== "book") return "";
+  const ch = d.chapter, n = d.chapters.length;
+  return `<div class="chnav">
+    <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""}>← 前の章</button>
+    <select class="chsel" aria-label="Chapter">${d.chapters.map(c => `<option value="${c.i}" ${c.i === ch ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
+    <span class="sp"></span>
+    ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1">Read ✓ · 次の章 →</button>` : ""}
+    <button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""}>次の章 →</button></div>`;
+}
+
+function renderText() {
+  if (cur.kind === "manga") return renderManga();
+  const d = cur, st = d.stats, book = d.kind === "book";
+  const paras = [];
+  d.sentences.forEach(s => (paras[s.p] ||= []).push(s));
+  const bs = d.book_stats, pct = book && bs.sentences ? Math.round(bs.read_unique / bs.sentences * 100) : 0;
+  $("#view").innerHTML = `
+    ${book ? `<div class="bookhead">📖 ${esc(d.title)}${lvBadge(d.level)}${d.author ? " · " + esc(d.author) : ""} · chapter ${d.chapter + 1}/${d.chapters.length} · ${pct}% of the book</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>` : ""}
+    <h2 class="title">${esc(book ? d.chapters[d.chapter].title : d.title)}${lvBadge(book ? d.chapters[d.chapter].level : d.level)}</h2>
+    ${chapterNav(d, "top")}
+    ${readBanner()}
+    <div class="bar">
+      <span id="stats">${statsText(st)}</span><span class="sp"></span>
+      <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut">A−</button><span id="zVal"></span><button id="zIn">A+</button></span>
+      <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
+      <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
+      <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
+      <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
+      ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
+      <button id="delBtn" title="Delete this text">🗑</button>
+    </div>
+    <div class="text${textCls()}${book ? " book" : ""}${isReadLook() ? " isread" : ""}" id="text">${paras.filter(Boolean).map(p => `<p${/^[「『（(]/.test(p[0].text) ? ' class="q"' : ""}>${p.map(sentenceHTML).join("")}</p>`).join("")}</div>
+    <div class="endread" id="endRead">${endReadHTML()}</div>
+    ${chapterNav(d, "bottom")}`;
+  $("#view").querySelectorAll(".chnav button[data-ch]").forEach(b => b.onclick = async () => {
+    if (b.dataset.markread) await markRead();
+    goChapter(+b.dataset.ch);
+  });
+  $("#view").querySelectorAll(".chsel").forEach(sel => sel.onchange = () => goChapter(+sel.value));
+  $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
+  $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
+  $("#readBtn").onclick = markRead;
+  bindEndRead();
+  bindReadBanner();
+  $("#keepBtn")?.addEventListener("click", toggleKeep);
+  $("#shadowBtn").onclick = startShadow;
+  $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
+  applyZoom();
+  $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
+  watchPosition();
+}
+
+// ------------------------------------------------------------ manga: page image + invisible text over the bubbles
+// (hover shows it; Yomitan reads it), and the page's text below with the usual word / ◦ tools
+let mPage = 0, mRecount = new Set();
+const mangaPageSents = pg => { const ks = new Set(pg.blocks.map(b => b.k)); return cur.sentences.filter(s => ks.has(s.p)); };
+function renderManga() {
+  const d = cur, n = d.pages.length;
+  if (mPage >= n) mPage = n - 1;
+  const pg = d.pages[mPage], sents = mangaPageSents(pg);
+  const bs = d.book_stats, pct = bs.sentences ? Math.round(bs.read_unique / bs.sentences * 100) : 0;
+  const pageRead = sents.length && sents.every(s => s.reads > 0);
+  const byBlock = {}; sents.forEach(s => (byBlock[s.p] ||= []).push(s));
+  $("#view").innerHTML = `
+    <div class="bookhead">📚 ${esc(d.title)}${lvBadge(d.level)} · ${esc(d.chapters[d.chapter].title)} · ${pct}% of the series</div>
+    <div class="prog"><i style="width:${pct}%"></i></div>
+    ${readBanner()}
+    <div class="mwrap">
+      <div class="mstage">
+        <div class="mpage" id="mpage" style="aspect-ratio:${pg.w}/${pg.h};--ar:${pg.h / pg.w}">
+          <img src="${pg.img}" alt="page ${mPage + 1}" draggable="false">
+          ${pg.blocks.map(b => `<div class="mb${b.v ? " v" : ""}" data-k="${b.k}" style="left:${b.box[0] / pg.w * 100}%;top:${b.box[1] / pg.h * 100}%;width:${(b.box[2] - b.box[0]) / pg.w * 100}%;height:${(b.box[3] - b.box[1]) / pg.h * 100}%;--fs:${b.fs}">${b.lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>`).join("")}
+        </div>
+        <div class="mnav">
+          <button id="mNext" ${mPage >= n - 1 ? "disabled" : ""} title="Next page (← key)">← next</button>
+          <span class="mpg">${mPage + 1} / ${n}${pageRead ? ` · <span class="done">✓ read</span>` : ""}</span>
+          <button id="mPrev" ${mPage <= 0 ? "disabled" : ""} title="Previous page (→ key)">prev →</button>
+        </div>
+        <div class="mnav"><button class="primary" id="mRead" title="Count this page's text as read and turn the page (Space)">${pageRead && !d.rereading ? "Next page ←" : "✓ Page read · next ←"}</button>
+          <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
+          <span class="zoom" title="Page size"><button id="mzOut">−</button><button id="mzIn">＋</button></span></div>
+      </div>
+      <div class="mtext text${textCls()}" id="text">
+        <div class="hint">Text on this page · hover a bubble to see it there, or use the words below (click = meaning, ◦ = audio · grammar · translate · 📍)</div>
+        ${pg.blocks.map(b => byBlock[b.k] ? `<p data-k="${b.k}">${byBlock[b.k].map(sentenceHTML).join("")}</p>` : "").join("") || `<p class="empty">No text found on this page.</p>`}
+      </div>
+    </div>`;
+  applyMangaZoom();
+  $("#mNext").onclick = () => mangaGo(mPage + 1);
+  $("#mPrev").onclick = () => mangaGo(mPage - 1);
+  $("#mRead").onclick = mangaPageRead;
+  $("#mVol").onchange = e => goChapter(+e.target.value);
+  $("#mzIn").onclick = () => { mZoom = Math.min(2, mZoom + .1); store.set("mZoom", mZoom); applyMangaZoom(); };
+  $("#mzOut").onclick = () => { mZoom = Math.max(.5, mZoom - .1); store.set("mZoom", mZoom); applyMangaZoom(); };
+  bindReadBanner();
+  // bubble <-> text below: hovering one outlines the other; clicking a bubble scrolls its text into view
+  $("#view").querySelectorAll(".mb").forEach(b => {
+    const t = $(`.mtext p[data-k="${b.dataset.k}"]`);
+    b.onmouseenter = () => t?.classList.add("hl"); b.onmouseleave = () => t?.classList.remove("hl");
+    b.onclick = e => { if (getSelection().toString()) return; t?.scrollIntoView({block: "nearest", behavior: "smooth"}); t?.classList.add("hl"); setTimeout(() => t?.classList.remove("hl"), 1200); };
+  });
+  $("#view").querySelectorAll(".mtext p[data-k]").forEach(t => {
+    const b = $(`.mb[data-k="${t.dataset.k}"]`);
+    t.onmouseenter = () => b?.classList.add("hl"); t.onmouseleave = () => b?.classList.remove("hl");
+  });
+  // preload the next page
+  if (d.pages[mPage + 1]) { const im = new Image(); im.src = d.pages[mPage + 1].img; }
+  onscroll = null;
+}
+let mZoom = store.get("mZoom", 1);
+function applyMangaZoom() {
+  const el = $("#mpage"); if (!el) return;
+  el.style.setProperty("--mz", mZoom);
+  const fit = () => { const im = el.querySelector("img"); if (im.naturalWidth || el.clientWidth) el.style.setProperty("--s", el.clientWidth / cur.pages[mPage].w); };
+  fit(); el.querySelector("img").onload = fit;
+}
+addEventListener("resize", () => { if (cur && cur.kind === "manga") applyMangaZoom(); });
+function mangaGo(p) {
+  if (!cur || p < 0 || p >= cur.pages.length) return;
+  closePop(); closeGrammar();
+  mPage = p; renderManga(); scrollTo(0, 0);
+  api(`/api/texts/${cur.id}/position`, {position: p, chapter: cur.chapter || 0}).then(loadLib);
+}
+// count this page (sentences not counted yet, or all of them once per page when rereading), then turn
+async function mangaPageRead() {
+  const pg = cur.pages[mPage], sents = mangaPageSents(pg);
+  const todo = sents.filter(s => s.reads === 0 || (cur.rereading && !mRecount.has(s.i))).map(s => s.i);
+  if (todo.length) {
+    const r = await api(`/api/texts/${cur.id}/read`, {chapter: cur.chapter || 0, idx: todo});
+    todo.forEach(i => { cur.sentences[i].reads++; mRecount.add(i); });
+    cur.stats = r.stats; cur.status = r.status; cur.book_stats = r.book_stats || cur.book_stats;
+    cur.chapters[cur.chapter].read = r.stats.read_unique;
+    cur.finished_n = r.finished_n; cur.finished_at = r.finished_at;
+    toast(`✓ Page ${mPage + 1}: ${r.counted.sentences} sentences · ${r.counted.words} words`);
+    if (r.just_finished) { cur.rereading = false; mRecount.clear(); celebrate(); }
+    loadStats();
+  }
+  if (mPage < cur.pages.length - 1) mangaGo(mPage + 1); else { renderManga(); if (!todo.length) toast("Last page of this volume"); }
+}
+
+// ---- finished look: "✓ Read" banner with ↻ Reread; links can be 📌 kept so they don't leave the list
+const isReadLook = () => cur.finished_n > 0 && cur.pin == null && !cur.rereading;
+function readBanner() {
+  if (!cur.finished_n) return "";
+  const when = new Date(cur.finished_at * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
+  const what = cur.kind === "book" ? "chapter" : cur.is_link ? "article" : "text";
+  if (!isReadLook()) return `<div class="readbanner re">↻ Rereading this ${what} · read ${cur.finished_n}× before (last ${when}) · 📍 and Mark read count this time too</div>`;
+  return `<div class="readbanner"><span class="ck">✓</span><span>You read this ${what}${cur.finished_n > 1 ? ` ${cur.finished_n}×` : ""} · last ${when}</span><span class="sp"></span>
+    <button id="rereadBtn" title="Read it again with what you know now; it counts again">↻ Reread</button>
+    ${cur.is_link && !cur.kept ? `<button id="keepBtn2" title="Don't remove it after ${cur.keep_days || 10} days">📌 Keep</button>` : ""}</div>`;
+}
+function bindReadBanner() {
+  $("#rereadBtn")?.addEventListener("click", () => {
+    cur.rereading = true; renderText(); scrollTo(0, 0);
+    toast("↻ Rereading · use 📍 or Mark read as you go");
+  });
+  $("#keepBtn2")?.addEventListener("click", toggleKeep);
+}
+async function toggleKeep() {
+  const r = await api(`/api/texts/${cur.id}/keep`, {keep: !cur.kept});
+  cur.kept = r.kept; keepScroll(renderText); loadLib();
+  toast(r.kept ? "📌 Kept · it stays in your list (★ Saved → Kept articles)" : `Not kept · it leaves the list ${cur.keep_days || 10} days after reading`);
+}
+// a stamp when you reach the end of something
+function celebrate() {
+  const el = document.createElement("div");
+  el.className = "donestamp";
+  el.innerHTML = `<div><b>読了</b><span>✓ ${cur && cur.kind === "book" ? "chapter done" : "finished"}</span></div>`;
+  document.body.appendChild(el);
+  const c = el.firstElementChild;
+  for (let k = 0; k < 3; k++) setTimeout(() => sparkle(c), 150 + k * 220);
+  setTimeout(() => el.remove(), 2100);
+}
+
+// bottom of the text: the same "mark read" as the toolbar, so you don't scroll back up
+function endReadHTML() {
+  const st = cur.stats, book = cur.kind === "book", all = st.read_unique >= st.sentences && st.sentences;
+  const what = book ? "chapter" : "passage";
+  const link = /^https?:/.test(cur.source || "");
+  return `<span>End of ${what} · ${all ? `<span class="done">✓ read ${st.read_unique}/${st.sentences}</span>` : `read ${st.read_unique}/${st.sentences}`}</span>
+    ${cur.pin != null ? `<span>📍 counted up to sentence ${cur.pin_hi + 1}</span>` : ""}
+    ${cur.pin != null ? `<button class="primary" id="readBtn2">Mark the rest read (+${st.sentences - cur.pin_hi - 1})</button>`
+      : isReadLook() ? `<button id="rereadBtn2" title="Read it again with what you know now; it counts again">↻ Reread</button>`
+      : `<button class="primary" id="readBtn2">${all ? `Mark read again (+${st.sentences})` : `Mark ${what} read`}</button>`}
+    ${link && all ? `<span class="hint">This link leaves your list ${cur.keep_days || 10} days after reading; your stats stay.</span>` : ""}`;
+}
+function bindEndRead() {
+  const b = $("#readBtn2"); if (b) b.onclick = markRead;
+  $("#rereadBtn2")?.addEventListener("click", () => $("#rereadBtn")?.click());
+}
+
+const statsText = st =>
+  (cur.kind === "book" ? "This chapter: " : "") +
+  `${st.sentences} sentences · read ${st.read_unique}/${st.sentences}` +
+  (st.read_total > st.read_unique ? ` · ${st.read_total} incl. rereads` : "") +
+  ` · ${cur.sentences.reduce((n, s) => n + s.text.replace(/\s/g, "").length, 0).toLocaleString()}字`;
+
+let fs = store.get("fs", 20);
+applyLineGap();
+const SIZES = [16, 18, 20, 22, 24, 27, 30, 34, 38, 44];
+function applyZoom() {
+  document.documentElement.style.setProperty("--fs", fs + "px");
+  $(".wrap").classList.toggle("wide", fs >= 30);
+  const z = $("#zVal"); if (z) z.textContent = Math.round(fs / 20 * 100) + "%";
+}
+function zoom(dir) {
+  const anchor = [...document.querySelectorAll(".s")].find(el => el.getBoundingClientRect().bottom > 80);
+  const i = SIZES.indexOf(fs), j = Math.min(SIZES.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir));
+  fs = SIZES[j]; store.set("fs", fs); applyZoom(); closePop();
+  anchor?.scrollIntoView({block: "start"}); scrollBy(0, -80);
+}
+
+function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
+
+async function goChapter(ch) {
+  if (!cur || ch < 0 || ch >= cur.chapters.length) return;
+  await openText(cur.id, false, ch);   // each chapter keeps its own place
+  savePos(true);                       // and the book now reopens on this chapter
+}
+
+async function openText(id, keep, ch) {
+  closePop(); closeGrammar(); inNHK = false; stopShadow();
+  if (!keep) flushPos();
+  try { cur = await api(`/api/texts/${id}` + (ch != null ? `?ch=${ch}` : "")); }
+  catch { cur = null; toast("That text isn't in your library anymore (your stats for it are kept)"); return showNew(); }
+  history.replaceState(null, "", "#t" + id);
+  const y = scrollY;
+  renderText();
+  if (keep) scrollTo(0, y);
+  else if (cur.kind === "manga") { mPage = cur.position || 0; mRecount.clear(); renderManga(); scrollTo(0, 0); }
+  else if (cur.position > 0 && $("#s" + cur.position)) {
+    const el = $("#s" + cur.position);
+    scrollToSentence(el, cur.offset || 0);
+    [lastPos, lastOff] = topSentence();
+    el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
+    toast(cur.kind === "book" ? `Resumed: ${cur.chapters[cur.chapter].title}, sentence ${cur.position + 1}` : `Resumed at sentence ${cur.position + 1}`);
+  } else { scrollTo(0, 0); [lastPos, lastOff] = topSentence(); }
+  loadLib();
+}
+
+// 📍 count from the last pin (or the start) up to sentence i; the rest is counted later
+async function readUpTo(i) {
+  const r = await api(`/api/texts/${cur.id}/readto`, {chapter: cur.chapter || 0, idx: i});
+  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi;
+  cur.finished_n = r.finished_n; cur.finished_at = r.finished_at; if (r.just_finished) cur.rereading = false;
+  if (r.book_stats) { cur.book_stats = r.book_stats; cur.chapters[cur.chapter].read = r.stats.read_unique; }
+  keepScroll(renderText);
+  if (r.just_finished) celebrate();
+  const c = r.counted;
+  toast(c.sentences ? `📍 Counted ${c.sentences} sentence${c.sentences > 1 ? "s" : ""} · ${c.words.toLocaleString()} words · ${c.chars.toLocaleString()}字`
+                    : "📍 Pin moved (nothing new to count)");
+  loadStats(); loadLib();
+}
+
+async function markRead() {
+  const r = await api(`/api/texts/${cur.id}/read`, {chapter: cur.chapter || 0});
+  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi;
+  cur.finished_n = r.finished_n; cur.finished_at = r.finished_at; if (r.just_finished) cur.rereading = false;
+  if (r.book_stats) { cur.book_stats = r.book_stats; const c = cur.chapters[cur.chapter]; c.read = c.n; }
+  keepScroll(renderText);
+  if (r.just_finished) celebrate();
+  loadStats();
+  toast(`Marked read · counted ${r.counted.sentences} sentences · ${r.counted.words.toLocaleString()} words`);
+  loadLib();
+}
+
+// save the place: the first sentence at the top of the screen (below READ_LINE px).
+// Reopening puts that same sentence back at the top, so the place doesn't drift.
+const READ_LINE = 80;
+let posTimer = null, lastPos = -1, lastOff = 0;
+// -> [sentence index, where its first line sits relative to the line]; the offset makes reopening pixel-exact
+function topSentence() {
+  const top = [...document.querySelectorAll(".s")].find(el => el.getBoundingClientRect().bottom > READ_LINE);
+  return top ? [+top.dataset.i, Math.round(top.getClientRects()[0].top - READ_LINE)] : [0, 0];
+}
+function scrollToSentence(el, off = 0) {
+  scrollTo(0, scrollY + el.getClientRects()[0].top - READ_LINE - off);
+}
+function savePos(force, beacon) {
+  clearTimeout(posTimer); posTimer = null;
+  if (!cur || cur.kind === "manga" || !document.querySelector(".s")) return;
+  const [pos, offset] = topSentence();
+  if (pos === lastPos && offset === lastOff && !force) return;
+  lastPos = pos; lastOff = offset; cur.position = pos; cur.offset = offset;
+  const url = `/api/texts/${cur.id}/position`, body = {position: pos, offset, chapter: cur.chapter || 0};
+  if (beacon) navigator.sendBeacon(url, new Blob([JSON.stringify(body)], {type: "application/json"}));
+  else api(url, body).then(loadLib);
+}
+// leaving the text (another view, another text, closing the tab): save now, don't wait for the timer
+function flushPos() { if (posTimer) savePos(); }
+addEventListener("pagehide", () => savePos(false, true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) savePos(false, true); });
+function watchPosition() {
+  onscroll = () => { clearTimeout(posTimer); posTimer = setTimeout(() => savePos(), 600); };
+}
+
+// ------------------------------------------------------------ audio
+let audio = null, playingBtn = null;
+async function play(i, btn) {
+  if (audio) { audio.pause(); document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing")); }
+  if (playingBtn === btn) { playingBtn = null; btn.textContent = "▶"; return; }
+  if (playingBtn) playingBtn.textContent = "▶";
+  const s = cur.sentences[i];
+  playingBtn = btn; btn.textContent = "…";
+  audio = new Audio("/api/audio?text=" + encodeURIComponent(s.text));
+  audio.oncanplay = () => { btn.textContent = "■"; $("#s" + i).classList.add("playing"); };
+  audio.onended = audio.onerror = () => {
+    if (audio.error) toast("VOICEVOX not reachable. Start it: ~/Applications/voicevox_engine/run");
+    btn.textContent = "▶"; $("#s" + i)?.classList.remove("playing"); playingBtn = null;
+  };
+  audio.play().catch(() => {});
+}
+
+// ------------------------------------------------------------ grammar
+let gOpen = null;
+function closeGrammar() {
+  document.querySelectorAll(".gpanel").forEach(e => e.remove());
+  document.querySelectorAll(".ctl.on, .gram.on").forEach(e => e.classList.remove("on"));
+  if (gOpen !== null && cur) {
+    const s = cur.sentences[gOpen], el = $("#s" + gOpen);
+    if (el && s) el.innerHTML = s.toks.map(wordHTML).join("");
+  }
+  gOpen = null;
+}
+
+function highlightSentence(i, matches, strongIdx) {
+  const s = cur.sentences[i], el = $("#s" + i);
+  el.innerHTML = s.toks.map(wordHTML).join("");
+  // wrap the characters covered by grammar spans, token by token
+  const cover = new Map();
+  matches.forEach((m, mi) => m.spans.forEach(([b, e]) => { for (let c = b; c < e; c++) if (!cover.has(c) || mi === strongIdx) cover.set(c, mi); }));
+  el.querySelectorAll(".w").forEach(w => {
+    const b = +w.dataset.b, e = +w.dataset.e;
+    for (let c = b; c < e; c++) if (cover.has(c)) { w.classList.add("g"); if (cover.get(c) === strongIdx) w.classList.add("strong"); break; }
+  });
+  // plain-kana tokens are text nodes; rebuild them as spans so they can be highlighted
+  let pos = 0, html = "";
+  s.toks.forEach(t => {
+    if (t.w) { html += el.querySelector(`.w[data-b="${t.b}"]`).outerHTML; }
+    else {
+      pos = t.b;
+      for (const ch of t.s) {
+        const mi = cover.get(pos);
+        html += mi === undefined ? esc(ch) : `<span class="g${mi === strongIdx ? " strong" : ""}">${esc(ch)}</span>`;
+        pos++;
+      }
+      return;
+    }
+    pos = t.e;
+  });
+  el.innerHTML = html;
+}
+
+async function openGrammar(i, btn) {
+  const was = gOpen;
+  closeGrammar();
+  if (was === i) return;
+  gOpen = i;
+  btn.classList.add("on"); btn.parentElement.classList.add("on");
+  const s = cur.sentences[i];
+  const panel = document.createElement("div");
+  panel.className = "gpanel";
+  panel.innerHTML = `<div class="empty">Looking for grammar…</div>`;
+  $("#s" + i).closest("p").after(panel);
+  await fillGrammar(i, panel);
+}
+
+// hide a grammar point everywhere (too easy / known well); "show" brings it back
+async function hideGrammar(point, op) {
+  await api("/api/grammar/hide", {point, op});
+  toast(op === "hide" ? `🙈 ${point}: hidden from the grammar view` : `${point}: showing again`);
+}
+
+async function fillGrammar(i, panel, showHidden) {
+  const s = cur.sentences[i];
+  const [{matches, hidden_here: hiddenHere = []}, ws] = await Promise.all([api("/api/grammar?text=" + encodeURIComponent(s.text)), api("/api/weak").catch(() => ({points: {}}))]);
+  weakNow = ws.points || {};
+  if (gOpen !== i) return;
+  highlightSentence(i, matches, -1);
+  // matches on exactly the same words are one row: the most-practised point, others as alternatives
+  const groups = [];
+  matches.forEach((m, mi) => {
+    const key = JSON.stringify(m.spans);
+    let g = groups.find(x => x.key === key);
+    if (!g) groups.push(g = {key, items: []});
+    g.items.push(mi);
+  });
+  groups.forEach(g => g.items.sort((a, b) => matches[b].notes - matches[a].notes));
+  const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}">
+      ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
+      ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+      <span class="mn">${esc(m.meaning)}</span>
+      ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
+      <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: stop showing it">🙈</button></div>`; }).join("");
+  const hiddenRow = hiddenHere.length ? `<div class="ghidden">${showHidden
+      ? `<span class="hint">Hidden here:</span>${hiddenHere.map(p => `<button data-show="${esc(p)}" title="Show it again">${esc(p)} ↺</button>`).join("")}`
+      : `<a href="#" class="showhid">${hiddenHere.length} hidden point${hiddenHere.length > 1 ? "s" : ""} in this sentence</a>`}</div>` : "";
+  panel.innerHTML = `<div class="head"><b>Grammar in this sentence</b><span class="hint">from your Anki sentence decks</span><span class="sp"></span><button class="x">Close</button></div>
+    ${list || `<div class="empty">${hiddenHere.length ? "Nothing new here: everything that matched is hidden." : "No grammar points from your decks matched this sentence."}</div>`}
+    ${hiddenRow}
+    <div class="detail" hidden></div>`;
+  panel.querySelector(".x").onclick = closeGrammar;
+  // 🙈 hides the point shown in that row (the selected alternative, if any)
+  panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const row = b.closest(".gm"), alt = row.querySelector(".alt button.on");
+    await hideGrammar(matches[alt ? +alt.dataset.mi : +b.dataset.mi].point, "hide");
+    fillGrammar(i, panel, showHidden);
+  });
+  const sh = panel.querySelector(".showhid");
+  if (sh) sh.onclick = e => { e.preventDefault(); e.stopPropagation(); fillGrammar(i, panel, true); };
+  panel.querySelectorAll("[data-show]").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    await hideGrammar(b.dataset.show, "show");
+    fillGrammar(i, panel, true);
+  });
+  panel.querySelectorAll(".gm").forEach(g => g.onclick = e => {
+    const alt = e.target.closest(".alt button");
+    const mi = alt ? +alt.dataset.mi : +g.dataset.mi;
+    if (alt) g.querySelectorAll(".alt button").forEach(b => b.classList.toggle("on", b === alt));
+    panel.querySelectorAll(".gm").forEach(x => x.classList.toggle("on", x === g));
+    highlightSentence(i, matches, mi);
+    showPoint(panel.querySelector(".detail"), matches[mi].point);
+  });
+}
+
+// ---- weak grammar (sent to the grammar_pause add-on in Anki) ----
+let weakNow = {};
+const weakButton = (point, st) => st === "weak" ? `<button class="weakbtn on" data-weak="${esc(point)}" data-op="unweak" title="Stop prioritizing in Anki">🛑 Weak · undo</button>`
+  : st === "adding" ? `<button class="weakbtn on" data-weak="${esc(point)}" data-op="unweak" title="Waiting for Anki to pick it up (open Anki)">🛑 Weak (sending…)</button>`
+  : `<button class="weakbtn" data-weak="${esc(point)}" data-op="weak" title="Prioritize this grammar in your Anki reviews">🛑 Mark weak</button>`;
+function bindWeak(root, after) {
+  root.querySelectorAll("[data-weak]").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = await api("/api/weak", {point: b.dataset.weak, op: b.dataset.op});
+    weakNow = r.points || {};
+    toast(b.dataset.op === "weak" ? `🛑 ${b.dataset.weak}: Anki will prioritize it (2 cards a day)` : `${b.dataset.weak}: no longer weak`);
+    after && after();
+  });
+}
+
+// make the note's explanation easy to scan: Japanese stands out, the point itself is marked,
+// "Caution" becomes a warning box, and the note's own empty "Related Grammar" heading is hidden
+function styleExplain(el, point) {
+  if (!el) return;
+  const parts = point.split(" · ")[0].replace(/[（(].*?[)）]/g, "").replace(/[〜～~]/g, "・").split(/[・／/、,\s]+/).filter(x => x.length >= 2);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  const JP = /[\u3040-\u30ff\u4e00-\u9fff々ー（）()]+/g;
+  for (const n of nodes) {
+    if (!/[\u3040-\u30ff\u4e00-\u9fff]/.test(n.nodeValue) || n.parentElement.closest("mark,.ja")) continue;
+    const html = esc(n.nodeValue).replace(JP, m => {
+      const isPoint = parts.some(p => m.replace(/[（(][^)）]*[)）]/g, "").includes(p));
+      return `<span class="ja${isPoint ? " gp" : ""}">${m}</span>`;
+    });
+    const span = document.createElement("span"); span.innerHTML = html; n.replaceWith(...span.childNodes);
+  }
+  el.querySelectorAll("p,div,strong,b,h3,h4,summary").forEach(x => {
+    const t = x.textContent.trim();
+    if (/^caution$/i.test(t)) {
+      x.classList.add("caution-h");
+      const next = x.nextElementSibling; if (next) next.classList.add("caution");
+    }
+    if (/^🔗?\s*Related Grammar/i.test(t) && t.length < 30) x.hidden = true;
+  });
+}
+
+async function showPoint(box, point) {
+  box.hidden = false; box.innerHTML = `<div class="empty">Loading ${esc(point)}…</div>`;
+  const d = await api("/api/grammar/point?point=" + encodeURIComponent(point));
+  const exHTML = x => {   // the grammar the note marks, highlighted inside the example
+    let out = "", pos = 0;
+    for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; }
+    return out + esc(x.jp.slice(pos));
+  };
+  box.innerHTML = `
+    <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>
+      <span class="sp"></span><span class="hint">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} cards reviewed</span>
+      ${weakButton(d.point, d.weak)}</div>
+    ${d.meaning ? `<div class="gsec">Meaning</div><div class="gmean">${esc(d.meaning)}</div>` : ""}
+    ${d.explain ? `<div class="gsec">How it works</div><div class="explain">${d.explain}</div>` : `<div class="empty">No explanation in your notes.</div>`}
+    ${d.examples.length ? `<div class="gsec">Examples from your deck</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)} · <a href="#" data-nid="${x.nid}">open in Anki</a></small></div>`).join("") : ""}
+    ${d.related.length ? `<div class="gsec">Related in your deck</div><div class="rel">${d.related.map(r => `<button data-p="${esc(r.point)}">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div>` : ""}`;
+  styleExplain(box.querySelector(".explain"), d.point);
+  bindWeak(box, () => showPoint(box, point));
+  box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
+  box.querySelectorAll(".rel button").forEach(b => b.onclick = () => showPoint(box, b.dataset.p));
+}
+
+// ------------------------------------------------------------ popovers (word / kanji)
+let pop = null;
+function closePop() {
+  pop?.remove(); pop = null;
+  document.querySelectorAll(".trfocus").forEach(e => e.classList.remove("trfocus"));
+  document.querySelectorAll(".ctl.menuon").forEach(e => e.classList.remove("menuon"));
+}
+
+function sentenceMenu(i, el) {
+  const p = placePop(el, `<div class="smenu">
+      <button data-act="play" title="Read aloud with VOICEVOX"><b class="pl">▶</b>Play</button>
+      <button data-act="gram" title="Grammar points from your Anki decks"><b>文</b>Grammar</button>
+      <button data-act="tr" title="English under the sentence (Google Translate; sends this sentence to Google)"><b>訳</b>Translate</button>
+      <button data-act="pin" title="Count everything up to this sentence as read and leave a pin here"><b>📍</b>Read up to here</button>
+      <button data-act="save" title="Keep this sentence in ★ Saved"><b>★</b>Save</button>
+      <button data-act="confused" title="Save it as hard and look at its grammar (mark points weak there)"><b>？</b>Didn't get it</button></div>`);
+  p.style.padding = "4px";
+  el.parentElement.classList.add("menuon");
+  p.querySelector('[data-act="play"]').onclick = e => play(i, p.querySelector(".pl"));
+  p.querySelector('[data-act="gram"]').onclick = () => { closePop(); openGrammar(i, el); };
+  const save = async reason => {
+    const s = cur.sentences[i];
+    await api("/api/saved", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, text: s.text, reason});
+    closePop();
+    if (reason === "confused") { toast("Saved as hard · mark the grammar you're weak on"); openGrammar(i, el); }
+    else toast("★ Saved");
+  };
+  p.querySelector('[data-act="save"]').onclick = () => save("saved");
+  p.querySelector('[data-act="pin"]').onclick = () => { closePop(); readUpTo(i); };
+  p.querySelector('[data-act="confused"]').onclick = () => save("confused");
+  p.querySelector('[data-act="tr"]').onclick = e => { e.stopPropagation(); showTranslation($("#s" + i), cur.sentences[i].text); };
+}
+
+// ---- translation: fetched by the browser from Google (sentence text only), shown under the paragraph
+const trCache = new Map();
+const gtLink = text => "https://translate.google.com/?sl=ja&tl=en&op=translate&text=" + encodeURIComponent(text);
+async function translate(text) {
+  if (trCache.has(text)) return trCache.get(text);
+  const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&q=" + encodeURIComponent(text));
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const en = (await r.json())[0].map(x => x[0]).join("").trim().replace(/``\s*/g, "“").replace(/\s*''/g, "”");
+  trCache.set(text, en);
+  return en;
+}
+// popup under the sentence; the sentence is outlined while it's open (cleared by closePop)
+async function showTranslation(el, text) {
+  const p = placePop(el, `<div class="trhead"><span class="tl">訳</span><span class="sp"></span><button class="tx" title="Close (Esc)">✕</button></div>
+    <div class="en hint">Translating…</div>
+    <div class="tm"><span>Google Translate · may miss nuance</span><a href="${gtLink(text)}" target="yomu-translate">open in Google ↗</a></div>`);
+  p.classList.add("trpop");
+  el.classList.add("trfocus");
+  p.querySelector(".tx").onclick = e => { e.stopPropagation(); closePop(); };
+  const en = p.querySelector(".en");
+  try { const t = await translate(text); if (pop !== p) return; en.textContent = t; en.classList.remove("hint"); }
+  catch { if (pop === p) en.innerHTML = `Couldn't reach Google Translate. <a href="${gtLink(text)}" target="yomu-translate">Open it in a tab ↗</a>`; }
+}
+function placePop(el, html) {
+  closePop();
+  pop = document.createElement("div");
+  pop.className = "pop"; pop.innerHTML = html;
+  document.body.appendChild(pop);
+  const r = el.getBoundingClientRect();
+  const left = Math.min(scrollX + r.left, scrollX + innerWidth - pop.offsetWidth - 12);
+  pop.style.left = Math.max(8, left) + "px";
+  pop.style.top = (scrollY + r.bottom + 6) + "px";
+  return pop;
+}
+
+function tokenFor(wEl) {
+  const i = +wEl.closest(".s").dataset.i, b = +wEl.dataset.b;
+  return cur.sentences[i].toks.find(t => t.b === b);
+}
+
+const dots = (n, need) => `<span class="dots">${"●".repeat(n)}${"○".repeat(Math.max(0, need - n))}</span>`;
+
+function defsHTML(d) {
+  if (!d.entries.length) return `<div class="empty">Not found in Jitendex.</div>`;
+  return d.entries.map((e, n) => `<div class="ent">
+    <div class="hw">${esc(e.term)}【${esc(e.reading)}】${e.tags.length ? `<small>${esc(e.tags.slice(0, 3).join(" · "))}</small>` : ""}</div>
+    <ol>${e.senses.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    ${n === 0 && e.ex ? `<div class="ex">${esc(e.ex.ja)}<br>${esc(e.ex.en)}</div>` : ""}</div>`).join("");
+}
+
+async function loadDefs(p, t) {
+  const box = p.querySelector(".defs");
+  try {
+    const d = await api(`/api/define?d=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}&w=${encodeURIComponent(t.w)}&r=${encodeURIComponent(t.r || "")}`);
+    if (pop === p) box.innerHTML = defsHTML(d);
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function wordPop(wEl) {
+  const t = tokenFor(wEl);
+  if (t.kana) {
+    const p = placePop(wEl, `<div class="big">${esc(t.s)}${lvBadge(t.lv, true)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
+      <div class="defs"><div class="empty">Looking up…</div></div>`);
+    return loadDefs(p, t);
+  }
+  const kanjiWord = ["candidate", "check", "growing"].includes(t.st) || t.conf;
+  let status, buttons;
+  if (t.st === "candidate") {
+    status = `<div class="why kn">✦ ${esc(t.why)}</div>${dots(0, t.need)}`;
+    buttons = `<button data-a="confirm" class="primary">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
+  } else if (t.st === "check") {
+    status = `<div class="why kn">Still know it? ${esc(t.why.split(" · ")[0])}</div>${dots(t.conf, t.need)}`;
+    buttons = `<button data-a="confirm" class="primary">✓ Still know it</button><button data-a="forgot">Forgot: show furigana</button>`;
+  } else if (t.st === "growing") {
+    status = `<div class="why kn">${esc(t.why)}</div>${dots(t.conf, t.need)}`;
+    buttons = `<button data-a="forgot">Forgot: show furigana</button>`;
+  } else {
+    status = `<div class="why ${t.known ? "k" : ""}">${t.known ? "✓ known" : "not known"}: ${esc(t.why)}</div>`;
+    buttons = t.conf ? `<button data-a="forgot">Forgot: show furigana</button>`
+      : (t.known ? `<button data-a="unknown">Show furigana</button>` : `<button data-a="known" class="primary">Mark known</button>`) +
+        (/marked|your choice/.test(t.why) ? `<button data-a="reset">Undo mark</button>` : "");
+  }
+  // furigana hidden in the text -> hide the answer here too until asked: recall first
+  const recall = t.known && furi !== "all";
+  const p = placePop(wEl, `
+    <div class="big">${esc(t.s)}${lvBadge(t.lv, true)}</div>
+    <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
+    ${recall ? `<div class="row"><button data-reveal>Show reading & meaning</button></div>` : ""}
+    ${status}
+    <div class="row">${buttons}</div>
+    <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
+    <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button></div>
+    <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
+  loadDefs(p, t);
+  p.querySelector("[data-reveal]")?.addEventListener("click", e => {
+    e.stopPropagation();
+    p.querySelectorAll(".rd, .defs, .fix").forEach(x => x.hidden = false); e.target.parentElement.hidden = true;
+  });
+  p.querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    if (a === "confirm") {
+      sparkle(wEl);
+      const r = await api("/api/confirm", {word: t.w});
+      closePop();
+      setTimeout(async () => {
+        await refreshText(); glowWord(t.w); loadStatus();
+        toast(r.learned ? `✦ ${t.s} learned! No more furigana.` : `✦ ${t.s} ${r.conf}/${r.need} · check again in a week`);
+      }, 350);
+      return;
+    }
+    if (a === "forgot") await api("/api/confirm", {word: t.w, forgot: true});
+    else if (a === "fix") await api("/api/reading", {surface: t.s, reading: p.querySelector("input").value});
+    else await api("/api/word", {word: t.w, state: a === "reset" ? null : a});
+    if (a === "known") sparkle(wEl);
+    closePop(); await refreshText(); loadStatus();
+    if (a === "known") glowWord(t.w);
+    toast(a === "fix" ? `Reading saved for ${t.s}` : a === "known" ? `${t.s} marked known` : a === "unknown" ? `Furigana back on for ${t.s}`
+      : a === "forgot" ? `Furigana back for ${t.s}; it starts over` : "Mark removed");
+  });
+}
+
+async function refreshText() {
+  const y = scrollY, open = gOpen;
+  cur = await api(`/api/texts/${cur.id}` + (cur.kind === "book" ? `?ch=${cur.chapter}` : ""));
+  closeGrammar(); renderText(); scrollTo(0, y);
+}
+
+function glowWord(w) {
+  document.querySelectorAll(`.w[data-w="${CSS.escape(w)}"]`).forEach(el => {
+    el.classList.add("glow"); setTimeout(() => el.classList.remove("glow"), 1500);
+  });
+}
+
+function sparkle(el) {
+  const r = el.getBoundingClientRect(), cx = scrollX + r.left + r.width / 2, cy = scrollY + r.top + r.height / 2;
+  for (let n = 0; n < 12; n++) {
+    const sp = document.createElement("span");
+    const ang = (n / 12) * Math.PI * 2 + Math.random() * .4, dist = 28 + Math.random() * 26;
+    sp.className = "spark"; sp.textContent = n % 3 ? "✦" : "✧";
+    sp.style.left = cx - 7 + "px"; sp.style.top = cy - 9 + "px";
+    sp.style.setProperty("--dx", Math.cos(ang) * dist + "px"); sp.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+    sp.style.animationDelay = Math.random() * 80 + "ms";
+    document.body.appendChild(sp); setTimeout(() => sp.remove(), 1000);
+  }
+}
+
+let kanjiBig = store.get("kanjiBig", false);
+async function kanjiPop(kEl) {
+  const k = kEl.dataset.k;
+  const p = placePop(kEl, `<div class="big">${esc(k)}</div><div class="empty">Reading your kanji card…</div>`);
+  let d;
+  try { d = await api("/api/kanji?k=" + encodeURIComponent(k)); }
+  catch (e) { p.innerHTML = `<div class="big">${esc(k)}</div><div class="empty">${esc(e.message)}</div>`; return; }
+  if (pop !== p) return;
+  renderKanji(p, d, kEl);
+}
+
+function renderKanji(p, d, kEl) {
+  const label = {studied: "✓ studied", new: "new, not studied yet", suspended: "suspended", missing: "not in your kanji deck"}[d.status];
+  const inText = new Set(cur ? cur.sentences.flatMap(s => s.toks.filter(t => t.w).flatMap(t => [t.w, t.d, t.s])) : []);
+  const words = (d.words || []).slice().sort((a, b) => (inText.has(b.w) - inText.has(a.w)));
+  p.classList.toggle("kbig", kanjiBig);
+  p.innerHTML = `
+    <div class="khead">
+      <div class="kstage-wrap"><div class="k-stage${(d.strokes || []).length ? " k-has-svg" : ""}" id="kstage"><div class="k-glyph">${esc(d.k)}</div></div>
+        ${kanjiBig && (d.strokes || []).length ? `<div class="k-stroke-bar"><button id="kprev" title="Previous stroke">‹</button><button id="kplay" title="Play stroke order">▶</button><button id="knext" title="Next stroke">›</button><button id="knum" title="Stroke numbers">#</button></div>` : ""}</div>
+      <div class="kinfo">
+        <div class="kkw">${esc(d.keyword || "")}</div>
+        <div class="why ${d.status === "studied" ? "k" : ""}">${label}${d.jlpt ? ` · JLPT ${esc(d.jlpt.replace(/^N?/, "N"))}` : ""}${d.nstrokes ? ` · ${esc(d.nstrokes)} strokes` : ""}</div>
+        ${d.on || d.kun ? `<div class="rd">音 ${esc(d.on || "–")}<br>訓 ${esc(d.kun || "–")}</div>` : ""}
+      </div>
+      <button class="kexp" title="${kanjiBig ? "Smaller" : "Expand"}">${kanjiBig ? "⤡" : "⤢"}</button>
+    </div>
+    ${(d.parts || []).length ? `<div class="kparts">${d.parts.map(x => `<span><b>${esc(x.c)}</b> ${esc(x.gloss || "")}</span>`).join("<i>+</i>")}</div>` : ""}
+    <div class="ksec">Mnemonic</div>
+    ${(d.mnemonics || []).slice(0, kanjiBig ? 4 : 2).map(m => `<div class="mn ${m.mine ? "mine" : ""}">${esc(m.text)}<br><small>${m.mine ? "your story" : esc(m.author ? "Koohii · " + m.author : "Koohii")}</small></div>`).join("") || (d.status !== "missing" ? `<div class="empty">No mnemonic on this card yet.</div>` : "")}
+    ${words.length ? `<div class="ksec">Words on your card${inText.size ? ` <span class="hint">· ◆ = in this text</span>` : ""}</div>
+      <ul class="kwords">${words.slice(0, kanjiBig ? 16 : 4).map(w => `<li class="${inText.has(w.w) ? "here" : ""}">
+        <button class="kplay" data-say="${esc(w.w)}" title="Listen">▶</button>
+        <span class="kw">${inText.has(w.w) ? "◆ " : ""}${esc(w.w)}</span><span class="kr">${esc(w.r)}</span>
+        ${w.lv ? `<span class="lvb${LVN[w.lv] >= 3 ? " easy" : ""}">${esc(w.lv)}</span>` : ""}<span class="km">${esc(w.m)}</span></li>`).join("")}</ul>
+      ${!kanjiBig && words.length > 4 ? `<a href="#" class="kmore">+${words.length - 4} more words…</a>` : ""}` : ""}
+    <div class="row">
+      ${d.status === "new" || d.status === "suspended" ? `<button class="primary" id="kadd" title="Make this kanji's card due today in Anki ">＋ Add to today's kanji reviews</button>` : ""}
+      ${d.status === "missing" ? `<button class="primary" id="kadd" title="Create a kanji card in Anki, due today">＋ Add to kanji deck</button>` : ""}
+      ${d.nid ? `<button data-nid="${d.nid}">Open card in Anki</button>` : ""}</div>
+    ${d.status === "missing" && (d.meanings || []).length ? `<div class="hint">Dictionary: ${esc(d.meanings.join(", "))}</div>` : ""}`;
+  const toggle = e => { if (e) { e.preventDefault(); e.stopPropagation(); } kanjiBig = !kanjiBig; store.set("kanjiBig", kanjiBig); renderKanji(p, d, kEl); placeKanji(p, kEl); };
+  p.querySelector(".kexp").onclick = toggle;
+  p.querySelector(".kmore")?.addEventListener("click", toggle);
+  p.querySelectorAll(".kplay").forEach(b => b.onclick = () => new Audio("/api/audio?text=" + encodeURIComponent(b.dataset.say)).play().catch(() => toast("VOICEVOX not reachable")));
+  p.querySelector("button[data-nid]")?.addEventListener("click", () => api("/api/open_note?nid=" + d.nid).then(() => toast("Opened in Anki's browser")));
+  p.querySelector("#kadd")?.addEventListener("click", async e => {
+    e.stopPropagation();
+    const msg = d.status === "missing"
+      ? `Add ${d.k} to your kanji deck in Anki?\nA new card with its meaning and readings, due today.`
+      : `Add ${d.k} to today's kanji reviews in Anki?\nIts card becomes due today${d.status === "suspended" ? " (and is unsuspended)" : ""}. Your deck order and paused new cards stay as they are.`;
+    if (!confirm(msg)) return;
+    try {
+      const r = await api("/api/kanji/add", {k: d.k});
+      toast(r.created ? `＋ ${d.k} added to your kanji deck · due today` : `＋ ${d.k} is in today's kanji reviews`);
+      sparkle(e.target); e.target.disabled = true; e.target.textContent = "✓ Added";
+    } catch (err) { toast(err.message); }
+  });
+  if ((d.strokes || []).length) drawKanji(p, d.strokes);
+  placeKanji(p, kEl);
+}
+
+// Same drawing as the 🈁 Kanji cards (_kanji.js): KanjiVG paths on a 109-unit square, round brush,
+// numbers at each stroke's start, newest stroke in the accent colour, drawn at a steady brush speed.
+const K_CANVAS = 109, K_SPEED = 190, K_MIN_MS = 110, K_GAP = 90;
+let kNumbers = store.get("kNumbers", true);
+function drawKanji(root, paths) {
+  const stage = root.querySelector("#kstage"), NS = "http://www.w3.org/2000/svg";
+  const node = (name, attrs) => { const n = document.createElementNS(NS, name); Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+  const grid = node("svg", {class: "k-grid", viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true"});
+  [[50, 0, 50, 100], [0, 50, 100, 50]].forEach(([x1, y1, x2, y2]) => grid.appendChild(node("line", {x1, y1, x2, y2})));
+  stage.insertBefore(grid, stage.firstChild);
+  const svg = node("svg", {viewBox: `0 0 ${K_CANVAS} ${K_CANVAS}`, class: "k-svg" + (kNumbers ? "" : " k-no-numbers"), "aria-hidden": "true"});
+  const strokes = paths.map(dd => { const n = node("path", {d: dd, class: "k-stroke"}); svg.appendChild(n); return n; });
+  const numbers = paths.map((dd, i) => {
+    const m = /^[Mm]\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/.exec(dd); if (!m) return null;
+    const lab = node("text", {class: "k-stroke-no", x: Math.min(Math.max(+m[1], 4), K_CANVAS - 4), y: Math.min(Math.max(+m[2], 6), K_CANVAS - 2)});
+    lab.textContent = String(i + 1); svg.appendChild(lab); return lab;
+  });
+  stage.appendChild(svg);
+  const lengths = strokes.map(n => { try { return n.getTotalLength() || 60; } catch { return 60; } });
+  const total = strokes.length;
+  let shown = null, timer = null;
+  const clearDash = n => { n.style.transition = ""; n.style.strokeDasharray = ""; n.style.strokeDashoffset = ""; };
+  const paint = () => {
+    const limit = shown === null ? total : shown;
+    strokes.forEach((n, i) => { n.classList.toggle("k-off", i >= limit); n.classList.toggle("k-newest", shown !== null && i === limit - 1); });
+    numbers.forEach((n, i) => n && n.classList.toggle("k-off", i >= limit));
+  };
+  const playBtn = root.querySelector("#kplay");
+  const stop = () => { if (timer) { clearTimeout(timer); timer = null; } strokes.forEach(clearDash); if (playBtn) playBtn.textContent = "▶"; };
+  const step = delta => { stop(); const at = shown === null ? total : shown; const nx = ((at - 1 + delta) % total + total) % total + 1; shown = nx === total ? null : nx; paint(); };
+  const drawStroke = (i, done) => {
+    const n = strokes[i], len = lengths[i], ms = Math.max(K_MIN_MS, Math.round(len / K_SPEED * 1000));
+    n.style.transition = "none"; n.style.strokeDasharray = len + " " + len; n.style.strokeDashoffset = len;
+    void n.getBoundingClientRect();
+    n.style.transition = `stroke-dashoffset ${ms}ms linear`; n.style.strokeDashoffset = "0";
+    timer = setTimeout(() => { clearDash(n); done(); }, ms + K_GAP);
+  };
+  const play = () => {
+    if (timer) return stop();
+    if (shown === null || shown >= total) shown = 0;
+    if (playBtn) playBtn.textContent = "❚❚";
+    paint();
+    (function next() {
+      if (!document.body.contains(svg)) return;
+      if (shown === null || shown >= total) { shown = null; stop(); paint(); return; }
+      const i = shown; shown += 1; paint(); drawStroke(i, next);
+    })();
+  };
+  const on = (id, fn) => root.querySelector(id)?.addEventListener("click", e => { e.stopPropagation(); fn(); });
+  on("#kplay", play); on("#kprev", () => step(-1)); on("#knext", () => step(1));
+  on("#knum", () => { kNumbers = !kNumbers; store.set("kNumbers", kNumbers); svg.classList.toggle("k-no-numbers", !kNumbers); });
+  paint();
+}
+
+function placeKanji(p, kEl) {
+  if (kanjiBig) {   // big: centred panel on screen
+    p.style.left = Math.max(8, scrollX + (innerWidth - p.offsetWidth) / 2) + "px";
+    p.style.top = (scrollY + Math.max(16, (innerHeight - p.offsetHeight) / 2)) + "px";
+  } else {
+    const r = kEl.getBoundingClientRect();
+    p.style.left = Math.max(8, Math.min(scrollX + r.left, scrollX + innerWidth - p.offsetWidth - 12)) + "px";
+    p.style.top = (scrollY + r.bottom + 6) + "px";
+  }
+}
+
+// ------------------------------------------------------------ events
+document.addEventListener("click", e => {
+  const ctl = e.target.closest(".ctl .b");
+  if (ctl) { const i = +ctl.parentElement.dataset.i; return ctl.parentElement.classList.contains("menuon") ? closePop() : sentenceMenu(i, ctl); }
+  if (e.target.closest(".pop")) return;
+  const kj = e.target.closest(".kj");
+  if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
+  const w = e.target.closest(".w");
+  if (w && !getSelection().toString()) return wordPop(w);
+  closePop();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closePop(); closeGrammar(); stopShadow(); }
+  if (!cur || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (cur.kind === "manga") {
+    if (e.key === "ArrowLeft") { e.preventDefault(); mangaGo(mPage + 1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); mangaGo(mPage - 1); }
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); mangaPageRead(); }
+    return;
+  }
+  if (e.key === "+" || e.key === "=") zoom(+1);
+  if (e.key === "-" || e.key === "_") zoom(-1);
+});
+$("#newBtn").onclick = showNew;
+$("#nhkBtn").onclick = () => showNHK();
+$("#statsBtn").onclick = () => showStats();
+$("#savedBtn").onclick = () => showSaved();
+$("#settingsBtn").onclick = () => showSettings();
+$("#importBtn").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
+let dragDepth = 0;
+const hideDrop = () => { dragDepth = 0; $("#dropzone").classList.remove("on"); };
+addEventListener("dragenter", e => { if ([...e.dataTransfer.types].includes("Files")) { dragDepth++; $("#dropzone").classList.add("on"); } });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) hideDrop(); });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); hideDrop(); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
+const setThemeBtn = () => $("#themeBtn").textContent = document.documentElement.dataset.theme === "dark" ? "☀︎" : "☾";
+setThemeBtn();
+$("#themeBtn").onclick = () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = t; store.set("theme", t); setThemeBtn();
+};
+
+// follow the address bar (back/forward, #t5, #nhk)
+addEventListener("hashchange", () => {
+  const h = location.hash, m = h.match(/^#t(\d+)/);
+  if (h === "#nhk" && !inNHK) showNHK();
+  else if (h === "#stats" && !$("#calBox")) showStats();
+  else if (h === "#saved" && !$("#savedView")) showSaved();
+  else if (h === "#settings" && !$("#settingsView")) showSettings();
+  else if (m && (!cur || cur.id !== +m[1])) openText(+m[1]);
+});
+
+(async () => {
+  loadStats(); loadLib();
+  await loadStatus();
+  if (location.hash === "#nhk") return showNHK();
+  if (location.hash === "#stats") return showStats();
+  if (location.hash === "#saved") return showSaved();
+  if (location.hash === "#settings") return showSettings();
+  const m = location.hash.match(/^#t(\d+)/);
+  if (m) { try { await openText(+m[1]); return; } catch {} }
+  const items = await api("/api/texts");
+  const last = items.find(i => i.status === "in_progress") || items[0];
+  last ? openText(last.id) : showNew();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "port": 8790,
+  "anki_url": "http://127.0.0.1:8765",
+  "voicevox_url": "http://127.0.0.1:50021",
+  "speaker": 14,
+  "dialogue_speaker": 14,
+  "kanji_note_type": "Japanese Kanji",
+  "kanji_deck": "Japanese::Kanji",
+  "kanji_field": "Kanji",
+  "sentence_scope": "\"deck:Japanese::Sentences\"",
+  "kanji_vocab_field": "Vocab",
+  "grammar_levels": [
+    "N1",
+    "N2",
+    "N3",
+    "N4"
+  ],
+  "grammar_max_shared": 4,
+  "confirm_needed": 3,
+  "confirm_gap_days": 6,
+  "link_keep_days": 10,
+  "not_grammar_tags": [
+    "bunpro",
+    "audio",
+    "grammar",
+    "Transitive",
+    "Intransitive",
+    "Verbs",
+    "duplicate",
+    "leech",
+    "marked"
+  ],
+  "drop_folder": "~/Desktop/Yomu Inbox",
+  "mokuro": ""
+}
