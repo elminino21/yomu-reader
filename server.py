@@ -712,7 +712,7 @@ failed/ with a note saying why.
 def _series_name(stem):
     """'Manga-Zip.APP-Cue Bi Chotsunejiken Taisaku Ka vol 01-03' -> 'Cue Bi Chotsunejiken Taisaku Ka'"""
     s = re.sub(r"^(\[[^\]]*\]\s*)+", "", stem)
-    s = re.sub(r"^[\w.-]*\.(app|li|com|net|org|to|me|info)-", "", s, flags=re.I)
+    s = re.sub(r"^[\w.-]*\.(app|li|com|net|org|to|me|info|tv)[-_ ]", "", s, flags=re.I)
     s = re.sub(r"[\s_-]*(vol(ume)?\.?|v|第)\s*\d+([\s_-]*[-~～]\s*\d+)?\s*(巻)?\s*$", "", s, flags=re.I)
     s = re.sub(r"[\s_-]*\(\d{4}\)$|[\s_]+$", "", s).replace("_", " ").strip()
     return s or stem
@@ -737,6 +737,9 @@ def _manga_from_image_dirs(dirs, series):
     while target.exists() and any(target.iterdir()):
         target = MANGA_DIR / f"{series} ({k})"; k += 1
     target.mkdir(parents=True, exist_ok=True)
+    # a re-scan next to the original ("v01" and "v01 fix"): keep only the fixed one
+    names = {d.name.lower() for d in dirs}
+    dirs = [d for d in dirs if not any(f"{d.name.lower()}{sfx}" in names for sfx in (" fix", "_fix", "-fix", "fix"))]
     for i, d in enumerate(dirs, 1):
         dst = target / f"v{i:02d}"
         dst.mkdir()
