@@ -25,13 +25,14 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 - Grammar points come from your own Anki sentence cards (for example Bunpro-style notes), with meaning and explanation.
   Points you already know can be hidden with 🙈.
 - Audio player: each word lights up as it is spoken. Go back, replay, pause, skip ahead, 🔁 repeat one sentence,
-  go on by itself, or slow it down (0.6×–1.3×). Click any word to hear just that word again, as it was said in the sentence.
+  go on by itself (off by default; ⚙ Settings), or slow it down (0.6×–1.3×). Click any word to hear just that word again, as it was said in the sentence.
 - 🗣 Shadowing mode: plays each sentence, pauses for you to repeat, then goes on.
 
 **Progress**
 - Mark a passage, chapter or manga page read, or pin 📍 "read up to here". Nothing is ever counted twice.
 - Your exact place is saved in every book and chapter.
-- Stats: a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
+- Stats: a chart of how many words you know over time, JLPT words known and left per level,
+  a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
 - Finished articles leave the list after 10 days (📌 Keep stops that); your stats stay even when texts or files are deleted.
 
 **Files**

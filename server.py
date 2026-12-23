@@ -86,7 +86,7 @@ DEFAULT_CONFIG = {
 # AnkiConnect actions this helper may call. Reading only, except the three used by the
 # "＋ Add to kanji deck / today's reviews" buttons (you confirm each click).
 ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "guiBrowse",
-                "setDueDate", "unsuspend", "addNote"}
+                "setDueDate", "unsuspend", "addNote", "getReviewsOfCards"}
 
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
 READING_FIXES = {"私": "わたし", "一杯": "いっぱい", "一人": "ひとり", "二人": "ふたり",
@@ -376,12 +376,14 @@ class AnkiIndex:
         self.vocab = {}          # example word -> {"r": reading, "src": [kanji whose card lists it]}
         self.points = {}         # point -> {"level", "meaning", "notes": [nid], "sigs": [[keys]]}
         self.built = None
+        self.kanji_first = {}    # studied kanji -> first review (unix time), for the "words known" chart
         self.error = None
 
     def load(self):
         if INDEX_FILE.exists():
             d = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
             self.kanji, self.vocab, self.points, self.built = d["kanji"], d.get("vocab", {}), d["points"], d["built"]
+            self.kanji_first = d.get("kanji_first", {})
             return True
         return False
 
@@ -392,12 +394,15 @@ class AnkiIndex:
         all_k = anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}"')
         studied = set(anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" -is:new -is:suspended'))
         susp = set(anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" is:suspended -is:new'))
+        card_k = {}
         for n in notes_info(all_k):
             k = plain(n["fields"][kf]["value"])
             if not k:
                 continue
             nid = n["noteId"]
             kanji[k] = "studied" if nid in studied else ("suspended" if nid in susp else "new")
+            if nid in studied:
+                card_k.update({cid: k for cid in n.get("cards", [])})
             try:
                 for row in json.loads(n["fields"].get(CFG["kanji_vocab_field"], {}).get("value") or "[]"):
                     w, r = plain(row[0]), plain(row[1])
@@ -463,10 +468,22 @@ class AnkiIndex:
             keep = [sg for sg, k in ok if k >= 2] or [sg for sg, _ in ok[:2]]
             e["sigs"] = [[list(part) for part in sg] for sg in keep[:12]]
             e["shared"] = sorted({q for sg in keep for q in owners[sg] if q != p})
-        self.kanji, self.vocab, self.points = kanji, vocab, points
+        # when each studied kanji was first reviewed (read-only), so the chart can show growth over time
+        first = {}
+        try:
+            ids = list(card_k)
+            for i in range(0, len(ids), 500):
+                for cid, revs in anki("getReviewsOfCards", cards=ids[i:i + 500]).items():
+                    k = card_k.get(int(cid))
+                    if k and revs:
+                        t = min(r["id"] for r in revs) / 1000
+                        first[k] = min(first.get(k, t), t)
+        except Exception as e:      # older AnkiConnect: the chart just starts from today
+            print("kanji history unavailable:", e)
+        self.kanji, self.vocab, self.points, self.kanji_first = kanji, vocab, points, first
         self.built = time.strftime("%Y-%m-%d %H:%M")
         CACHE.mkdir(exist_ok=True)
-        INDEX_FILE.write_text(json.dumps({"kanji": kanji, "points": points,
+        INDEX_FILE.write_text(json.dumps({"kanji": kanji, "points": points, "kanji_first": first,
                                           "vocab": vocab, "built": self.built}, ensure_ascii=False), encoding="utf-8")
         return {"seconds": round(time.time() - t0, 1), **self.summary()}
 
@@ -990,6 +1007,38 @@ def backfill_grammar_seen():
 def seen_counts(since=0):
     with db() as c:
         return {r[0]: r[1] for r in c.execute("SELECT point, COUNT(*) FROM grammar_seen WHERE ts > ? GROUP BY point", (since,))}
+
+
+def known_history(days=365):
+    """Words known at the end of each day: studied kanji (first review), words you marked known,
+    and words learned through the checks (the day of the last check that counted)."""
+    need = CFG["confirm_needed"]
+    now = time.time()
+    ev = defaultdict(lambda: [0, 0])          # day -> [kanji, words]
+    day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))
+    for k, st in IX.kanji.items():
+        if st == "studied":
+            ev[day(IX.kanji_first.get(k, now))][0] += 1
+    with db() as c:
+        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known'")}
+    for w, ts in marked.items():
+        if IX.kanji.get(w) != "studied":          # a studied kanji is counted once
+            ev[day(ts or now)][1] += 1
+    for w, ts in confirms_map().items():
+        cc = counted_confirms(ts)
+        if w not in marked and len(cc) >= need:
+            ev[day(sorted(cc)[need - 1])][1] += 1
+    if not ev:
+        return {"days": []}
+    start = max(min(ev), day(now - days * 86400))
+    k = sum(v[0] for d, v in ev.items() if d < start)
+    w = sum(v[1] for d, v in ev.items() if d < start)
+    out, t = [], time.mktime(time.strptime(start, "%Y-%m-%d")) + 43200
+    while day(t) <= day(now):
+        d = day(t); k += ev[d][0]; w += ev[d][1]
+        out.append({"d": d, "kanji": k, "words": w, "known": k + w})
+        t += 86400
+    return {"days": out, "has_kanji_dates": bool(IX.kanji_first)}
 
 
 def known_words_stats():
@@ -2506,6 +2555,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/open_note":
             anki("guiBrowse", query=f"nid:{int(q['nid'])}")
             return self.send(200, {"ok": True})
+        if p == "/api/known_history":
+            return self.send(200, known_history(int(q.get("days", 365))))
         if p == "/api/audio_marks":
             try:
                 return self.send(200, audio_marks(q["text"]))

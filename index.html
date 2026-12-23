@@ -311,6 +311,18 @@ main{min-width:0}.chnav{flex-wrap:wrap}.chsel{min-width:0;max-width:100%;flex:1 
 .inbox{margin-top:14px}
 .consist{font-size:15px;margin:6px 0 4px}.consist b{font-size:20px;color:var(--accent)}.consist span{color:var(--muted);font-size:12px}
 h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
+.kchead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px}.kcsum{font-size:13px;color:var(--muted)}.kcsum b{color:var(--fg)}
+.seg.kr{display:flex;gap:4px}.seg.kr button{font-size:12px;padding:2px 9px}.seg.kr button.on{border-color:var(--accent);color:var(--accent)}
+.kchart{position:relative}.kchart svg{display:block;overflow:visible}
+.kchart .grid{stroke:var(--line);stroke-width:1}.kchart .ax{fill:var(--muted);font-size:11px;font-family:-apple-system,sans-serif}
+.kchart .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.kchart .area{fill:color-mix(in srgb,var(--accent) 14%,transparent)}
+.kchart .xh{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}.kchart .dot{fill:var(--accent);stroke:var(--bg);stroke-width:2}
+.ktip{position:absolute;top:4px;background:var(--pop);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 9px;font-size:12px;pointer-events:none;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.lvtable{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.lvtable th{text-align:left;font-weight:500;font-size:11px;color:var(--muted);padding:4px 8px 4px 0}
+.lvtable td{padding:6px 8px 6px 0;border-top:1px solid var(--line);white-space:nowrap}.lvtable td.bar{width:38%}.lvtable td.bar .lvbar{width:100%;min-width:70px}
+@media (max-width:600px){.lvtable td:nth-child(5),.lvtable th:nth-child(5){display:none}.lvtable td.bar{width:25%}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)}
 .kpi .k{font-size:11px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:700}
@@ -519,6 +531,55 @@ async function loadStats(editing = false) {
 
 // ------------------------------------------------------------ stats page
 function leaveViews() { flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
+// ------------------------------------------------------------ words known over time (line chart, hover for a day)
+let knownRange = store.get("knownRange", 90);
+async function loadKnownChart(range = knownRange) {
+  knownRange = range; store.set("knownRange", range);
+  const box = $("#knownBox"); if (!box) return;
+  let d;
+  try { d = await api("/api/known_history?days=" + (range || 3650)); } catch { box.innerHTML = `<p class="empty">Couldn't load.</p>`; return; }
+  const days = d.days; if (!$("#knownBox")) return;
+  const n = x => (x || 0).toLocaleString();
+  const RANGES = [[30, "1M"], [90, "3M"], [365, "1Y"], [0, "All"]];
+  const seg = `<div class="seg kr">${RANGES.map(([v, l]) => `<button data-r="${v}" class="${v === range ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  if (days.length < 2) { box.innerHTML = seg + `<p class="empty">Not enough history yet.</p>`; bindKr(); return; }
+  const first = days[0], last = days[days.length - 1], gain = last.known - first.known;
+  const W = Math.max(300, box.clientWidth || 640), H = 200, L = 44, R = 12, T = 12, B = 26;
+  const max = Math.max(10, ...days.map(x => x.known)), nice = Math.pow(10, Math.floor(Math.log10(max))) / 2, top = Math.ceil(max / nice) * nice;
+  const X = i => L + i / (days.length - 1) * (W - L - R), Y = v => T + (1 - v / top) * (H - T - B);
+  const path = days.map((x, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(x.known).toFixed(1)}`).join("");
+  const ticks = [0, top / 2, top];
+  const yrs = first.d.slice(0, 4) !== last.d.slice(0, 4);
+  const fmt = ds => new Date(ds + "T12:00").toLocaleDateString([], yrs ? {month: "short", day: "numeric", year: "numeric"} : {month: "short", day: "numeric"});
+  const xt = [0, Math.floor((days.length - 1) / 2), days.length - 1];
+  box.innerHTML = `<div class="kchead">${seg}<span class="kcsum"><b>${n(last.known)}</b> words known · <span class="${gain > 0 ? "up" : ""}">${gain >= 0 ? "+" : ""}${n(gain)}</span> since ${fmt(first.d)}</span></div>
+    <div class="kchart"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Words known per day, ${n(first.known)} to ${n(last.known)}">
+      ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="ax">${n(v)}</text>`).join("")}
+      ${xt.map(i => `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}" class="ax">${fmt(days[i].d)}</text>`).join("")}
+      <path d="${path}L${X(days.length - 1)},${Y(0)}L${X(0)},${Y(0)}Z" class="area"/>
+      <path d="${path}" class="ln"/>
+      <line class="xh" y1="${T}" y2="${H - B}" hidden/><circle class="dot" r="4" hidden/>
+      <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" class="hit"/>
+    </svg><div class="ktip" hidden></div></div>
+    ${d.has_kanji_dates ? "" : `<p class="hint">Kanji dates need AnkiConnect's getReviewsOfCards; until then the kanji count starts today.</p>`}
+    <table class="sr-only"><tr><th>Day</th><th>Known</th><th>Kanji</th><th>Words</th></tr>${days.filter((_, i) => i % 7 === 0 || i === days.length - 1).map(x => `<tr><td>${x.d}</td><td>${x.known}</td><td>${x.kanji}</td><td>${x.words}</td></tr>`).join("")}</table>`;
+  const svg = box.querySelector("svg"), tip = box.querySelector(".ktip"), xh = svg.querySelector(".xh"), dot = svg.querySelector(".dot");
+  const show = ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(days.length - 1, Math.round((sx - L) / (W - L - R) * (days.length - 1)))), x = days[i];
+    xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); dot.setAttribute("cx", X(i)); dot.setAttribute("cy", Y(x.known));
+    xh.hidden = dot.hidden = tip.hidden = false;
+    tip.innerHTML = `<b>${new Date(x.d + "T12:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${n(x.known)} known<br><span class="hint">${n(x.kanji)} kanji · ${n(x.words)} words</span>`;
+    const px = X(i) / W * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, px + 12 > r.width - 150 ? px - tip.offsetWidth - 12 : px + 12)) + "px";
+  };
+  const hide = () => { xh.hidden = dot.hidden = tip.hidden = true; };
+  svg.querySelector(".hit").addEventListener("pointermove", show);
+  svg.querySelector(".hit").addEventListener("pointerleave", hide);
+  bindKr();
+  function bindKr() { box.querySelectorAll(".kr button").forEach(b => b.onclick = () => loadKnownChart(+b.dataset.r)); }
+}
+
 async function showStats() {
   leaveViews(); history.replaceState(null, "", "#stats");
   $("#view").innerHTML = `<h2 class="title">📊 Stats</h2><p class="empty">Loading…</p>`;
@@ -544,9 +605,17 @@ async function showStats() {
         <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div><div class="d">confirm again in a week</div></div>
         <div class="kpi"><div class="k">JLPT words up to N2</div><div class="v">${n(w.upto_n2.known)}</div><div class="d">of ${n(w.upto_n2.list)} · ${pct(w.upto_n2.known, w.upto_n2.list)}%</div></div>
         <div class="kpi"><div class="k">Kanji studied</div><div class="v">${n(w.kanji_studied)}</div><div class="d">in your kanji deck</div></div></div>
-      ${["N5", "N4", "N3", "N2", "N1"].map(l => { const x = w.by_level[l]; return `<div class="mixrow"><span>${l}</span>
-         <div class="lvbar"><i class="m${l}" style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%"></i></div>
-         <span class="lvnum">${n(x.known)} / ${n(x.list)}</span></div>`; }).join("")}
+      <h3 class="sub">Words known over time</h3>
+      <div id="knownBox"><p class="empty">Loading…</p></div>
+      <h3 class="sub">JLPT words by level <span class="hint">(known · left to learn)</span></h3>
+      <table class="lvtable"><tr><th>Level</th><th></th><th>Known</th><th>Left</th><th title="Everything from N5 up to this level">Up to this level</th></tr>
+      ${(() => { let ck = 0, cl = 0; return ["N5", "N4", "N3", "N2", "N1"].map(l => { const x = w.by_level[l]; ck += x.known; cl += x.list;
+        return `<tr><td><span class="lvb${LVN[l] >= 3 ? " easy" : ""}" style="margin:0">${l}</span></td>
+         <td class="bar"><div class="lvbar" title="${pct(x.known, x.list)}% of ${l} words"><i class="m${l}" style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%"></i></div></td>
+         <td><b>${n(x.known)}</b> <span class="hint">/ ${n(x.list)} · ${pct(x.known, x.list)}%</span></td>
+         <td>${n(x.list - x.known)}</td>
+         <td><span class="hint">${n(ck)} / ${n(cl)} · ${n(cl - ck)} left</span></td></tr>`; }).join(""); })()}
+      </table>
       <div class="hint">${n(w.kanji_as_jlpt_words)} of your studied kanji are also JLPT words (雨, 朝 …) and count in the bars above${w.off_list ? ` · ${n(w.off_list)} known words/kanji aren't on the JLPT word lists` : ""}</div>
       ${w.recent.length ? `<div class="chips" style="margin-top:8px">${w.recent.map(x => `<span class="chip" title="${x.how === "learned" ? "learned through the 3 checks" : "marked known"}">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : `<p class="empty">Click a word while reading and choose Mark known or ✓ I know this.</p>`}`; })()}
     <h3 class="sub">Level of what you read</h3>
@@ -568,6 +637,7 @@ async function showStats() {
   bindWeak($("#view"), showStats);
   loadHidden();
   loadCalendar(calMonth);
+  loadKnownChart(knownRange);
 }
 
 // ---- calendar: a month at a time, ‹ › to move; click a day for what you read
@@ -641,8 +711,11 @@ const DISPLAY = [
   {key: "lineGap", label: "Line spacing", opts: [[1.9, "Tight"], [2.35, "Normal"], [2.8, "Loose"]]},
   {key: "fs", label: "Text size", opts: [16, 18, 20, 22, 24, 27, 30, 34].map(x => [x, Math.round(x / 20 * 100) + "%"])},
   {key: "theme", label: "Theme", opts: [["dark", "Dark"], ["light", "Light"]]},
+  {key: "plAutoNext", label: "After ▶ reads a sentence", opts: [[false, "Stop"], [true, "Go on to the next"]],
+   hint: "“Go on” keeps reading sentence after sentence. ⇥ Auto in the player changes it just for that time."},
 ];
-const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme})[k];
+const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
+  plAutoNext: store.get("plAutoNext", false)})[k];
 function setDisp(k, v) {
   store.set(k, v);
   if (k === "furi") furi = v; else if (k === "knownStyle") knownStyle = v; else if (k === "showCand") showCand = v;
@@ -650,6 +723,7 @@ function setDisp(k, v) {
   else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
   else if (k === "fs") { fs = v; applyZoom(); }
   else if (k === "theme") { document.documentElement.dataset.theme = v; setThemeBtn(); }
+  else if (k === "plAutoNext") player.auto = v;
 }
 function applyLineGap() { document.documentElement.style.setProperty("--lh", lineGap); }
 // a sample sentence drawn with the same code as the reader
@@ -1255,7 +1329,7 @@ function watchPosition() {
 
 // ------------------------------------------------------------ audio player: each word lights up as it's spoken;
 // back / replay / pause / next, repeat one sentence, go on by itself, slower or faster
-const player = {i: null, audio: null, loop: false, auto: store.get("plAuto", true), rate: store.get("plRate", 1)};
+const player = {i: null, audio: null, loop: false, auto: store.get("plAutoNext", false), rate: store.get("plRate", 1)};
 // follow an audio of sentence i: fetch when each word is spoken and highlight it as it plays
 function follow(a, i) {
   let marks = [];
@@ -1302,7 +1376,7 @@ function plBar() {
       <button data-p="toggle" class="primary" title="Pause / play">⏸</button>
       <button data-p="next" title="Next sentence">⏭</button>
       <button data-p="loop" title="Repeat this sentence until you turn it off">🔁</button>
-      <button data-p="auto" title="Go on to the next sentence by itself">⇥ Auto</button>
+      <button data-p="auto" title="Go on to the next sentence by itself (this time; the default is in ⚙ Settings)">⇥ Auto</button>
       <select data-p="rate" title="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
       <button data-p="close" title="Close (Esc)">✕</button>
       <span class="plh">Click a word to hear it again</span>`;
@@ -1314,7 +1388,7 @@ function plBar() {
       else if (k === "replay") plPlay(player.i);
       else if (k === "toggle") { if (a && !a.paused) a.pause(); else if (a && !a.ended) a.play(); else plPlay(player.i); }
       else if (k === "loop") player.loop = !player.loop;
-      else if (k === "auto") { player.auto = !player.auto; store.set("plAuto", player.auto); }
+      else if (k === "auto") player.auto = !player.auto;     // this time only; the default is in ⚙ Settings
       else if (k === "close") return plClose();
       plUpdate();
     });
