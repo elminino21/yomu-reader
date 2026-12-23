@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>読む Stats</title>
+<script>try{const t=JSON.parse(localStorage.getItem("theme"));if(t)document.documentElement.dataset.theme=t;}catch{}</script>
+<style>
+:root{
+  --bg:#faf7f1;--panel:#f3eee5;--fg:#26221e;--muted:#8b8176;--line:#e6ddd0;--accent:#a8502a;--known:#4b7a4b;--pop:#fffdf9;
+  --h0:#ece5d9;--h1:#f0c9ad;--h2:#e0a07a;--h3:#c8744a;--h4:#a8502a;
+  --l5:#cfe3d4;--l4:#9cc7aa;--l3:#6aa882;--l2:#3f875f;--l1:#22603f;
+  --shadow:0 6px 24px rgba(40,30,20,.14);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--line:#2d2f34;--accent:#e0905f;--known:#86b886;--pop:#24262b;
+  --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;
+  --l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;
+  --shadow:0 6px 24px rgba(0,0,0,.5);}}
+:root[data-theme="dark"]{
+  --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--line:#2d2f34;--accent:#e0905f;--known:#86b886;--pop:#24262b;
+  --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;
+  --l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;
+  --shadow:0 6px 24px rgba(0,0,0,.5);}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header h1{font:600 22px "Hiragino Mincho ProN",serif;margin:0}
+header .sp{flex:1}
+a{color:var(--accent)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--muted)}button.on{border-color:var(--accent);color:var(--accent)}
+.hint{color:var(--muted);font-size:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.tile{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 14px;cursor:pointer;display:block;width:100%}
+.tile .k{font-size:12px;color:var(--muted)}.tile .v{font-size:28px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:14px;font-weight:400;color:var(--muted)}.tile .d{font-size:12px;color:var(--muted)}
+.tile.on{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.tile .bar{height:5px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.tile .bar i{display:block;height:100%;background:var(--accent)}
+.detail{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:16px;background:color-mix(in srgb,var(--panel) 45%,var(--bg))}
+h2{font-size:17px;margin:0 0 10px}h3{font-size:13px;color:var(--muted);font-weight:600;margin:20px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.seg{display:inline-flex;gap:4px}.seg button{font-size:12px;padding:2px 9px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)}
+.kpi .k{font-size:11px;color:var(--muted)}.kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.kpi .d{font-size:11px;color:var(--muted)}
+.up{color:var(--known)}.down{color:#e8a33c}
+/* month calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:560px}
+.cal .wd{font-size:11px;color:var(--muted);text-align:center}
+.cal .cd{height:54px;border-radius:6px;background:var(--h0);padding:3px 5px;font-size:11px;position:relative;cursor:default}
+.cal .cd.out{background:none}.cal .cd .n{color:var(--muted)}.cal .cd .s{position:absolute;bottom:3px;right:5px;font-weight:700;font-size:12px;color:var(--fg)}
+.cal .cd.has{cursor:pointer}.cal .cd.today{outline:2px solid var(--accent);outline-offset:-2px}.cal .cd.sel{box-shadow:0 0 0 2px var(--fg)}
+.cal .cd.future{opacity:.45}.cal .cd .ok{position:absolute;top:2px;right:5px;font-size:11px}
+.l1{background:var(--h1)!important}.l2{background:var(--h2)!important}.l3{background:var(--h3)!important}.l4{background:var(--h4)!important}
+.l3 .s,.l4 .s,.l3 .n,.l4 .n{color:#1a1410!important}
+/* year map */
+.yearwrap{overflow-x:auto;padding-bottom:4px}
+.year{display:grid;grid-auto-flow:column;grid-template-rows:14px repeat(7,13px);gap:3px;width:max-content}
+.year .yc{width:13px;height:13px;border-radius:3px;background:var(--h0)}
+.year .yc.none{background:none}.year .yc.today{outline:2px solid var(--accent);outline-offset:-1px}
+.year .ym{font-size:10px;color:var(--muted);white-space:nowrap;height:14px}
+.legend{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);margin-top:6px}.legend i{width:12px;height:12px;border-radius:3px;background:var(--h0)}
+#dayInfo{margin-top:10px;font-size:13px}#dayInfo ul{margin:4px 0 0;padding-left:18px}
+/* charts */
+.chart{position:relative}.chart svg{display:block;overflow:visible}
+.chart .grid{stroke:var(--line)}.chart .ax{fill:var(--muted);font-size:11px}
+.chart .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}.chart .area{fill:color-mix(in srgb,var(--accent) 14%,transparent)}
+.chart .bar{fill:var(--accent)}.chart .bar.met{fill:var(--accent)}.chart .bar.low{fill:color-mix(in srgb,var(--accent) 55%,var(--bg))}
+.chart .goal{stroke:var(--muted);stroke-dasharray:4 4}.chart .xh{stroke:var(--muted);stroke-dasharray:3 3}
+.chart .dot{fill:var(--accent);stroke:var(--bg);stroke-width:2}
+#tip{position:fixed;z-index:20;background:var(--pop);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:6px 9px;font-size:12px;pointer-events:none;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:500;font-size:11px;color:var(--muted);padding:4px 8px 4px 0}
+td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
+.lvb{display:inline-block;font:700 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px solid var(--muted);color:var(--muted)}
+.pbar{height:12px;background:var(--line);border-radius:6px;overflow:hidden;min-width:70px}.pbar i{display:block;height:100%}
+.mix{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px;flex:1;min-width:0}.mix i{display:flex;align-items:center;justify-content:center;font-size:11px;font-style:normal;color:#10140f;min-width:0;overflow:hidden}
+.mixrow{display:flex;gap:10px;align-items:center;margin:6px 0}.mixrow>span{width:76px;font-size:12px;color:var(--muted);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid var(--line);border-radius:12px;padding:1px 9px;font-size:13px}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kc{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);display:flex;flex-direction:column;gap:2px}
+.kc .kk{font:32px/1.1 "Hiragino Mincho ProN",serif}.kc .kw{font-size:12px}.kc .kr{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kc .kn{font-size:11px;color:var(--muted)}.kc button{font-size:11px;padding:2px 6px;margin-top:4px;align-self:flex-start}
+.kc.done{opacity:.55}
+.cover{display:flex;flex-direction:column;gap:6px;max-width:560px}.cover .mixrow>span{width:150px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.empty{color:var(--muted)}
+@media (max-width:600px){.cal .cd{height:44px}.tile .v{font-size:24px}td.hide-s,th.hide-s{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>📊 読む Stats</h1><span class="hint" id="asof"></span><span class="sp"></span>
+    <button id="theme" title="Light / dark">☀︎</button><a href="/" id="back">← Reader</a></header>
+  <div class="tiles" id="tiles"><p class="empty">Loading…</p></div>
+  <div class="detail" id="detail" hidden></div>
+</div>
+<div id="tip" hidden></div><div class="toast" id="toast"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const n = x => (x || 0).toLocaleString();
+const api = async (p, body) => {
+  const r = await fetch(p, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.statusText); return d;
+};
+const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
+const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
+const UNIT = {sentences: "sentences", words: "words", chars: "字"};
+const LV = ["N5", "N4", "N3", "N2", "N1"];
+const fmtD = (ds, o = {month: "short", day: "numeric"}) => new Date(ds + "T12:00").toLocaleDateString([], o);
+const tip = $("#tip");
+function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + "px"; tip.style.top = Math.max(8, e.clientY - h - 10) + "px"; }
+const hideTip = () => tip.hidden = true;
+
+// theme toggle (same setting as the reader)
+const setThemeBtn = () => $("#theme").textContent = (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark" ? "☀︎" : "☾";
+$("#theme").onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const t = cur === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("theme", t); setThemeBtn(); };
+if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = "dark";
+setThemeBtn();
+
+let D = {};       // loaded data
+let tab = (location.hash.slice(1) || store.get("dashTab", "reading"));
+
+async function load() {
+  const [stats, summary, daily, known, kanji] = await Promise.all([
+    api("/api/stats"), api("/api/summary"), api("/api/daily?days=371"), api("/api/known_history?days=3650"), api("/api/kanji_meet?limit=120").catch(() => null)]);
+  D = {stats, summary, daily, known, kanji};
+  $("#asof").textContent = "updated " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  renderTiles(); renderDetail();
+}
+
+function renderTiles() {
+  const {stats: st, summary: sm, known, kanji} = D, u = st.goal.unit, now = st.today[u], tgt = st.goal.target;
+  const kd = known.days, k7 = kd.length > 7 ? kd[kd.length - 1].known - kd[kd.length - 8].known : 0;
+  const w = sm.words, a = sm.this_week, b = sm.last_week;
+  const tiles = [
+    ["reading", "Today", `${n(now)} <small>/ ${n(tgt)} ${UNIT[u]}</small>`, `${st.streak ? `🔥 ${st.streak}-day streak · ` : ""}${n(st.week[u])} this week`,
+      `<div class="bar"><i style="width:${Math.min(100, Math.round(now / tgt * 100))}%"></i></div>`],
+    ["words", "Words known", n(w.known), `${k7 >= 0 ? "+" : ""}${n(k7)} in 7 days · ${Math.round(w.upto_n2.known / w.upto_n2.list * 100)}% of N5–N2 words`, ""],
+    ["kanji", "Kanji studied", n(w.kanji_studied), kanji ? `you know ${kanji.coverage}% of the kanji in your library` : "", ""],
+    ["level", "Reading level", st.consistent_level ? "≈" + st.consistent_level : "—", "what you read most, last 30 days", ""],
+    ["grammar", "Grammar points", n(a.grammar_points), `met this week · last week ${n(b.grammar_points)}`, ""],
+  ];
+  $("#tiles").innerHTML = tiles.map(([id, k, v, d, extra]) => `<button class="tile${id === tab ? " on" : ""}" data-t="${id}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div>${extra}</button>`).join("");
+  $("#tiles").querySelectorAll(".tile").forEach(t => t.onclick = () => { tab = t.dataset.t; store.set("dashTab", tab); history.replaceState(null, "", "#" + tab); renderTiles(); renderDetail(); });
+}
+
+function renderDetail() {
+  const el = $("#detail"); el.hidden = false; hideTip();
+  ({reading: detailReading, words: detailWords, kanji: detailKanji, level: detailLevel, grammar: detailGrammar}[tab] || detailReading)(el);
+}
+
+// ------------------------------------------------ reading: calendar (month / year) + daily bars
+let calMode = store.get("calMode", "month"), calMonth = null, barRange = store.get("barRange", 30), calSel = null;
+function heat(v, tgt) { if (!v) return ""; const r = v / tgt; return r >= 1 ? "l4" : r >= .5 ? "l3" : r >= .25 ? "l2" : "l1"; }
+
+function detailReading(el) {
+  const st = D.stats, u = st.goal.unit;
+  el.innerHTML = `<h2>Reading</h2>
+    <div class="row"><div class="seg" id="calMode"><button data-m="month">Month</button><button data-m="year">Year</button></div>
+      <span id="calNav" class="row"></span></div>
+    <div id="calBox" style="margin-top:10px"></div>
+    <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>
+    <div id="dayInfo"></div>
+    <h3>Per day</h3>
+    <div class="row"><div class="seg" id="barRange">${[[14, "2W"], [30, "1M"], [90, "3M"], [365, "1Y"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div></div>
+    <div id="bars" class="chart" style="margin-top:8px"></div>
+    <h3>Totals</h3><div class="kpis" id="totals"></div>`;
+  el.querySelectorAll("#calMode button").forEach(b => { b.classList.toggle("on", b.dataset.m === calMode); b.onclick = () => { calMode = b.dataset.m; store.set("calMode", calMode); detailReading(el); }; });
+  el.querySelectorAll("#barRange button").forEach(b => { b.classList.toggle("on", +b.dataset.r === barRange); b.onclick = () => { barRange = +b.dataset.r; store.set("barRange", barRange); drawBars(); el.querySelectorAll("#barRange button").forEach(x => x.classList.toggle("on", x === b)); }; });
+  if (calMode === "year") drawYear(); else drawMonth(calMonth);
+  drawBars();
+  const days = D.daily.days.filter(x => x.sentences), all = st.total;
+  $("#totals").innerHTML = [
+    ["Sentences", all.sentences], ["Words", all.words], ["字", all.chars], ["Days read", st.days_read], ["Streak", st.streak + " 🔥"],
+    ["Best day", days.length ? Math.max(...days.map(x => x[u])) : 0],
+  ].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${typeof v === "number" ? n(v) : v}</div></div>`).join("");
+}
+
+async function drawMonth(month) {
+  const d = await api("/api/calendar" + (month ? "?month=" + month : ""));
+  calMonth = d.month;
+  const u = d.goal.unit, tgt = d.goal.target, cells = [];
+  for (let k = 0; k < d.weekday0; k++) cells.push(`<div class="cd out"></div>`);
+  for (let day = 1; day <= d.n_days; day++) {
+    const key = `${d.month}-${String(day).padStart(2, "0")}`, x = d.days[key], v = x ? x[u] : 0;
+    cells.push(`<div class="cd ${heat(v, tgt)}${x ? " has" : ""}${key === d.today ? " today" : ""}${key > d.today ? " future" : ""}${key === calSel ? " sel" : ""}" data-d="${x ? key : ""}">
+      <span class="n">${day}</span>${v >= tgt ? `<span class="ok" title="goal met">✓</span>` : ""}${v ? `<span class="s">${n(v)}</span>` : ""}</div>`);
+  }
+  $("#calNav").innerHTML = `<button id="cPrev" ${d.prev ? "" : "disabled"}>‹</button><b>${esc(d.title)}</b><button id="cNext" ${d.next ? "" : "disabled"}>›</button>
+    ${d.month !== d.today.slice(0, 7) ? `<button id="cNow">This month</button>` : ""}
+    <span class="hint">${n(d.totals.sentences)} sentences · ${d.totals.days} days${d.before.sentences ? ` · ${d.totals.sentences >= d.before.sentences ? "▲" : "▼"} vs last month (${n(d.before.sentences)})` : ""}</span>`;
+  $("#cPrev").onclick = () => drawMonth(d.prev); $("#cNext").onclick = () => d.next && drawMonth(d.next);
+  $("#cNow")?.addEventListener("click", () => drawMonth(null));
+  $("#calBox").innerHTML = `<div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<div class="wd">${w}</div>`).join("")}${cells.join("")}</div>`;
+  $("#calBox").querySelectorAll(".cd").forEach(c => {
+    const key = c.dataset.d;
+    c.onmousemove = e => { const x = d.days[key]; if (x) showTip(e, `<b>${fmtD(key, {weekday: "short", month: "short", day: "numeric"})}</b><br>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字`); };
+    c.onmouseleave = hideTip;
+    if (key) c.onclick = () => { calSel = key; drawMonth(d.month); showDay(d.days[key], key); };
+  });
+  if (calSel && d.days[calSel]) showDay(d.days[calSel], calSel);
+}
+function showDay(x, key) {
+  $("#dayInfo").innerHTML = `<b>${fmtD(key, {weekday: "long", month: "long", day: "numeric"})}</b> · ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字
+    <ul>${x.items.map(it => `<li>${it.removed ? esc(it.title) : `<a href="/#t${it.text_id}">${esc(it.title)}</a>`}${it.chapter_title ? " · " + esc(it.chapter_title) : ""} <span class="hint">${it.level && it.level !== "-" ? "≈" + esc(it.level) + " · " : ""}${n(it.sentences)} sentences</span></li>`).join("")}</ul>`;
+}
+
+function drawYear() {
+  const days = D.daily.days, u = D.stats.goal.unit, tgt = D.stats.goal.target, today = days[days.length - 1].d;
+  // columns = weeks (Mon first), last column is this week
+  const first = new Date(days[0].d + "T12:00"), lead = (first.getDay() + 6) % 7;
+  const cells = [];
+  let col = 0, lastMonth = -1;
+  const grid = [];
+  for (let k = 0; k < lead; k++) grid.push(null);
+  days.forEach(x => grid.push(x));
+  const weeks = Math.ceil(grid.length / 7);
+  let html = "";
+  for (let w = 0; w < weeks; w++) {
+    const wk = grid.slice(w * 7, w * 7 + 7);
+    const firstDay = wk.find(Boolean);
+    const m = firstDay ? new Date(firstDay.d + "T12:00").getMonth() : lastMonth;
+    html += `<div class="ym">${m !== lastMonth && firstDay ? new Date(firstDay.d + "T12:00").toLocaleDateString([], {month: "short"}) : ""}</div>`;
+    lastMonth = m;
+    for (let k = 0; k < 7; k++) {
+      const x = wk[k];
+      html += x ? `<div class="yc ${heat(x[u], tgt)}${x.d === today ? " today" : ""}" data-d="${x.d}"></div>` : `<div class="yc none"></div>`;
+    }
+  }
+  const tot = days.reduce((a, x) => a + x.sentences, 0), active = days.filter(x => x.sentences).length, met = days.filter(x => x[u] >= tgt).length;
+  $("#calNav").innerHTML = `<b>Last 12 months</b><span class="hint">${n(tot)} sentences · ${active} day${active === 1 ? "" : "s"} read · goal met on ${met} day${met === 1 ? "" : "s"}</span>`;
+  $("#calBox").innerHTML = `<div class="yearwrap"><div class="year" style="grid-template-columns:repeat(${weeks},13px)">${html}</div></div>`;
+  const by = Object.fromEntries(days.map(x => [x.d, x]));
+  $("#calBox").querySelectorAll(".yc[data-d]").forEach(c => {
+    c.onmousemove = e => { const x = by[c.dataset.d]; showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${x.sentences ? `${n(x.sentences)} sentences · ${n(x.words)} words${x[u] >= tgt ? " · ✓ goal" : ""}` : "no reading"}`); };
+    c.onmouseleave = hideTip;
+    c.onclick = () => { if (!by[c.dataset.d].sentences) return; calMode = "month"; store.set("calMode", calMode); calSel = c.dataset.d; calMonth = c.dataset.d.slice(0, 7); detailReading($("#detail")); };
+  });
+  $("#dayInfo").innerHTML = `<span class="hint">Click a day to open its month.</span>`;
+}
+
+function drawBars() {
+  const box = $("#bars"); if (!box) return;
+  const u = D.stats.goal.unit, tgt = D.stats.goal.target, days = D.daily.days.slice(-barRange);
+  const W = Math.max(300, box.clientWidth || 700), H = 190, L = 44, R = 8, T = 10, B = 24;
+  const max = Math.max(tgt * 1.1, ...days.map(x => x[u]), 1), step = Math.pow(10, Math.floor(Math.log10(max))) / 2, top = Math.ceil(max / step) * step;
+  const bw = (W - L - R) / days.length, Y = v => T + (1 - v / top) * (H - T - B);
+  const gap = bw > 6 ? 2 : bw > 3 ? 1 : 0;
+  const xt = [0, Math.floor(days.length / 2), days.length - 1];
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${UNIT[u]} read per day">
+    ${[0, top / 2, top].map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${n(v)}</text>`).join("")}
+    ${days.map((x, i) => { const v = x[u], h = Y(0) - Y(v); return v ? `<path class="bar ${v >= tgt ? "met" : "low"}" d="M${L + i * bw + gap / 2},${Y(0)}v${-Math.max(0, h - 3)}q0,-3 3,-3h${Math.max(0, bw - gap - 6)}q3,0 3,3v${Math.max(0, h - 3)}z"/>` : ""; }).join("")}
+    <line class="goal" x1="${L}" x2="${W - R}" y1="${Y(tgt)}" y2="${Y(tgt)}"/><text class="ax" x="${W - R}" y="${Y(tgt) - 4}" text-anchor="end">goal ${n(tgt)}</text>
+    ${xt.map(i => `<text class="ax" x="${L + (i + .5) * bw}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}">${fmtD(days[i].d)}</text>`).join("")}
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg>`;
+  const svg = box.querySelector("svg");
+  svg.querySelector(".hit").onmousemove = e => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - r.left) * W / r.width - L) / bw))), x = days[i];
+    showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric"})}</b><br>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字${x[u] >= tgt ? "<br>✓ goal met" : ""}`);
+  };
+  svg.querySelector(".hit").onmouseleave = hideTip;
+}
+
+// ------------------------------------------------ words: known over time + JLPT table
+let knownRange = store.get("knownRange", 90);
+function detailWords(el) {
+  const w = D.summary.words, pct = (x, y) => y ? Math.round(x / y * 100) : 0;
+  let ck = 0, cl = 0;
+  el.innerHTML = `<h2>Words you know</h2>
+    <div class="kpis"><div class="kpi"><div class="k">Words known</div><div class="v">${n(w.known)}</div><div class="d">${n(w.from_kanji)} kanji · ${n(w.marked)} marked · ${n(w.learned)} learned</div></div>
+      <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div></div>
+      <div class="kpi"><div class="k">JLPT words N5–N2</div><div class="v">${pct(w.upto_n2.known, w.upto_n2.list)}%</div><div class="d">${n(w.upto_n2.known)} of ${n(w.upto_n2.list)}</div></div></div>
+    <h3>Over time</h3>
+    <div class="seg" id="kr">${[[30, "1M"], [90, "3M"], [365, "1Y"], [0, "All"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
+    <div id="kline" class="chart" style="margin-top:8px"></div>
+    <h3>JLPT words by level</h3>
+    <table><tr><th>Level</th><th></th><th>Known</th><th>Left</th><th class="hide-s">Up to this level</th></tr>
+    ${LV.map(l => { const x = w.by_level[l]; ck += x.known; cl += x.list;
+      return `<tr><td><span class="lvb">${l}</span></td><td style="width:34%"><div class="pbar"><i style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%;background:var(--l${l[1]})"></i></div></td>
+        <td><b>${n(x.known)}</b> <span class="hint">/ ${n(x.list)} · ${pct(x.known, x.list)}%</span></td><td>${n(x.list - x.known)}</td>
+        <td class="hide-s hint">${n(ck)} / ${n(cl)} · ${n(cl - ck)} left</td></tr>`; }).join("")}</table>
+    ${w.recent.length ? `<h3>Recently added</h3><div class="chips">${w.recent.map(x => `<span class="chip">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : ""}`;
+  el.querySelectorAll("#kr button").forEach(b => { b.classList.toggle("on", +b.dataset.r === knownRange); b.onclick = () => { knownRange = +b.dataset.r; store.set("knownRange", knownRange); el.querySelectorAll("#kr button").forEach(x => x.classList.toggle("on", x === b)); drawKnown(); }; });
+  drawKnown();
+}
+function drawKnown() {
+  const box = $("#kline"); if (!box) return;
+  let days = D.known.days; if (knownRange) days = days.slice(-knownRange);
+  if (days.length < 2) { box.innerHTML = `<p class="empty">Not enough history yet.</p>`; return; }
+  const W = Math.max(300, box.clientWidth || 700), H = 200, L = 44, R = 12, T = 12, B = 24;
+  const max = Math.max(10, ...days.map(x => x.known)), step = Math.pow(10, Math.floor(Math.log10(max))) / 2, top = Math.ceil(max / step) * step;
+  const X = i => L + i / (days.length - 1) * (W - L - R), Y = v => T + (1 - v / top) * (H - T - B);
+  const path = days.map((x, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(x.known).toFixed(1)}`).join("");
+  const yrs = days[0].d.slice(0, 4) !== days[days.length - 1].d.slice(0, 4), o = yrs ? {month: "short", year: "numeric"} : {month: "short", day: "numeric"};
+  const xt = [0, Math.floor((days.length - 1) / 2), days.length - 1];
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Words known per day">
+    ${[0, top / 2, top].map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${n(v)}</text>`).join("")}
+    ${xt.map(i => `<text class="ax" x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}">${fmtD(days[i].d, o)}</text>`).join("")}
+    <path class="area" d="${path}L${X(days.length - 1)},${Y(0)}L${X(0)},${Y(0)}Z"/><path class="ln" d="${path}"/>
+    <line class="xh" y1="${T}" y2="${H - B}" visibility="hidden"/><circle class="dot" r="4" visibility="hidden"/>
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg>`;
+  const svg = box.querySelector("svg"), xh = svg.querySelector(".xh"), dot = svg.querySelector(".dot");
+  svg.querySelector(".hit").onmousemove = e => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(days.length - 1, Math.round(((e.clientX - r.left) * W / r.width - L) / (W - L - R) * (days.length - 1)))), x = days[i];
+    xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); dot.setAttribute("cx", X(i)); dot.setAttribute("cy", Y(x.known));
+    xh.setAttribute("visibility", "visible"); dot.setAttribute("visibility", "visible");
+    showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${n(x.known)} known<br><span class="hint">${n(x.kanji)} kanji · ${n(x.words)} words</span>`);
+  };
+  svg.querySelector(".hit").onmouseleave = () => { hideTip(); xh.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+}
+
+// ------------------------------------------------ kanji you meet most
+function detailKanji(el) {
+  const k = D.kanji;
+  if (!k) { el.innerHTML = `<h2>Kanji</h2><p class="empty">Couldn't load kanji data.</p>`; return; }
+  const bar = (label, v, strong) => `<div class="mixrow"><span>${label}</span><div class="pbar" style="flex:1"><i style="width:${v}%;background:${strong ? "var(--accent)" : "color-mix(in srgb,var(--accent) 45%,var(--bg))"}"></i></div><b style="width:52px;text-align:right">${v}%</b></div>`;
+  el.innerHTML = `<h2>Kanji in what you read</h2>
+    <p class="hint">Out of ${n(k.total)} kanji in your library (books, manga, articles), counting repeats.</p>
+    <div class="cover">${bar("You know now", k.coverage, true)}${Object.entries(k.if_learned).map(([m, v]) => bar(`+ the next ${m}`, v)).join("")}</div>
+    <h3>Kanji you meet most but haven't studied <span class="hint" style="text-transform:none;letter-spacing:0">(${n(k.unstudied_kinds)} in total)</span></h3>
+    <div class="kgrid">${k.kanji.map(x => `<div class="kc" data-k="${esc(x.k)}">
+      <div class="row" style="justify-content:space-between"><span class="kk">${esc(x.k)}</span><span class="kn">${n(x.n)}×${x.read ? ` · read ${n(x.read)}×` : ""}</span></div>
+      <div class="kw">${esc(x.keyword) || "&nbsp;"}</div><div class="kr" title="${esc(x.on)} · ${esc(x.kun)}">${esc(x.on)}${x.kun ? " · " + esc(x.kun) : ""}</div>
+      <button data-add title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ ${x.status === "missing" ? "Add to deck" : "Review today"}</button></div>`).join("")}</div>`;
+  el.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
+    const c = b.closest(".kc"), kk = c.dataset.k;
+    if (!confirm(`Add ${kk} to today's kanji reviews in Anki?`)) return;
+    b.disabled = true;
+    try { const r = await api("/api/kanji/add", {k: kk}); c.classList.add("done"); b.textContent = r.created ? "✓ added" : "✓ due today"; toast(`${kk} is in today's reviews`); }
+    catch (e) { b.disabled = false; toast(e.message); }
+  });
+}
+
+// ------------------------------------------------ level mix
+function detailLevel(el) {
+  const st = D.stats, sm = D.summary;
+  const mix = (label, m) => { const tot = Object.values(m || {}).reduce((a, b) => a + b, 0);
+    return `<div class="mixrow"><span>${label}</span>${tot ? `<div class="mix">${[...LV, "N1+"].filter(l => m[l]).map(l => `<i style="flex:${m[l]};background:var(--l${l === "N1+" ? 1 : l[1]})" title="${l}: ${n(m[l])} sentences (${Math.round(m[l] / tot * 100)}%)">${m[l] / tot >= .08 ? l : ""}</i>`).join("")}</div>` : `<span class="empty">no reading</span>`}</div>`; };
+  el.innerHTML = `<h2>Level of what you read</h2>
+    <p>Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span class="hint">· the hardest level that's at least a quarter of your last 30 days · goal N2</span></p>
+    ${mix("This week", sm.this_week.level_mix)}${mix("Last week", sm.last_week.level_mix)}${mix("30 days", st.level_mix_30d)}
+    <div class="legend">${LV.map(l => `<i style="background:var(--l${l[1]})"></i>${l}`).join(" ")}</div>
+    <p class="hint">A text's level is the easiest JLPT level that covers 85% of its words.</p>`;
+}
+
+// ------------------------------------------------ grammar
+function detailGrammar(el) {
+  const sm = D.summary;
+  el.innerHTML = `<h2>Grammar</h2>
+    <div class="kpis"><div class="kpi"><div class="k">Points met this week</div><div class="v">${n(sm.this_week.grammar_points)}</div><div class="d">last week ${n(sm.last_week.grammar_points)}</div></div>
+      <div class="kpi"><div class="k">🛑 Weak points</div><div class="v">${n(sm.weak_seen.length)}</div></div></div>
+    ${sm.weak_seen.length ? `<h3>🛑 Weak grammar · times met in reading (30 days)</h3><div class="chips">${sm.weak_seen.map(w => `<span class="chip">${esc(w.point)} <b>${w.n}×</b></span>`).join("")}</div>` : ""}
+    <h3>Met most (30 days)</h3>
+    <table><tr><th>Level</th><th>Point</th><th>Times</th></tr>${sm.grammar_top.map(g => `<tr><td>${g.level ? `<span class="lvb">${g.level}</span>` : ""}</td><td>${esc(g.point)}${g.weak ? " 🛑" : ""}</td><td>${g.n}×</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Mark something read to start counting.</td></tr>`}</table>`;
+}
+
+addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "reading") drawBars(); if (tab === "words") drawKnown(); }, 150); });
+addEventListener("focus", () => load().catch(() => {}));     // fresh numbers when you come back from reading
+load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't running (${esc(e.message)}).</p>`);
+</script>
+</body>
+</html>

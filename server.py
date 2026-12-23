@@ -1117,6 +1117,67 @@ def get_goal():
     return json.loads(r["value"]) if r else {"unit": "sentences", "target": 100}
 
 
+def daily_series(n=90):
+    """Sentences / words / characters read per day for the last n days (days start at 4:00)."""
+    day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
+    with db() as c:
+        rows = c.execute(f"SELECT {day} d, COUNT(*) s, COALESCE(SUM(words),0) w, COALESCE(SUM(chars),0) ch "
+                         f"FROM reads WHERE ts > ? GROUP BY d", (time.time() - (n + 2) * 86400,)).fetchall()
+    by = {r["d"]: {"sentences": r["s"], "words": r["w"], "chars": r["ch"]} for r in rows}
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
+    t0 = time.mktime(time.strptime(today, "%Y-%m-%d"))
+    days = [time.strftime("%Y-%m-%d", time.localtime(t0 - k * 86400 + 43200)) for k in range(n)][::-1]
+    zero = {"sentences": 0, "words": 0, "chars": 0}
+    return {"days": [{"d": d, **by.get(d, zero)} for d in days], "goal": get_goal()}
+
+
+_KANJI_MEET = {"key": None, "data": None}
+
+
+def kanji_meet(limit=150):
+    """Kanji in your library that you haven't studied yet, most frequent first: how often they appear
+    in everything you've imported and in what you've already read."""
+    with db() as c:
+        key = c.execute("SELECT COUNT(*), MAX(updated) FROM texts WHERE removed IS NULL").fetchone()
+        key = (tuple(key), IX.built, c.execute("SELECT COUNT(*) FROM reads").fetchone()[0])
+        if _KANJI_MEET["key"] != key:
+            lib, read = Counter(), Counter()
+            bodies = [r[0] for r in c.execute("SELECT body FROM texts WHERE removed IS NULL AND kind NOT IN ('book','manga')")]
+            bodies += [r[0] for r in c.execute("SELECT ch.body FROM chapters ch JOIN texts t ON t.id=ch.text_id WHERE t.removed IS NULL")]
+            for b in bodies:
+                lib.update(ch for ch in b if "\u4e00" <= ch <= "\u9fff")
+            # what you've read: sentences marked read (once each)
+            for tid, chap in c.execute("SELECT DISTINCT text_id, chapter FROM reads").fetchall():
+                t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
+                if not t:
+                    continue
+                body = t["body"] if t["kind"] not in MULTI else (c.execute(
+                    "SELECT body FROM chapters WHERE text_id=? AND idx=?", (tid, chap or 0)).fetchone() or [""])[0]
+                sents = split_sentences(body or "")
+                for (idx,) in c.execute("SELECT DISTINCT idx FROM reads WHERE text_id=? AND chapter IS ?", (tid, chap)):
+                    if 0 <= idx < len(sents):
+                        read.update(ch for ch in sents[idx][1] if "\u4e00" <= ch <= "\u9fff")
+            _KANJI_MEET.update(key=key, data=(lib, read))
+    lib, read = _KANJI_MEET["data"]
+    studied = {k for k, st in IX.kanji.items() if st == "studied"}
+    todo = [(k, n) for k, n in lib.most_common() if k not in studied]
+    out = []
+    for k, n in todo[:limit]:
+        try:
+            d = dict_kanji(k)
+        except Exception:      # noqa: BLE001  (no dictionary)
+            d = {"keyword": "", "on": "", "kun": ""}
+        out.append({"k": k, "n": n, "read": read.get(k, 0), "status": IX.kanji.get(k, "missing"),
+                    "keyword": d.get("keyword", ""), "on": d.get("on", ""), "kun": d.get("kun", "")})
+    covered = sum(n for k, n in lib.items() if k in studied)
+    total = sum(lib.values())
+    return {"kanji": out, "unstudied_kinds": len(todo), "studied_kinds_seen": len(set(lib) & studied),
+            "coverage": round(covered / total * 100, 1) if total else 0, "total": total,
+            # how much of the kanji you'd recognize if you learned the top 50 / 100 / 250 next
+            "if_learned": {str(m): round((covered + sum(n for _, n in todo[:m])) / total * 100, 1) if total else 0
+                           for m in (50, 100, 250, 500)}}
+
+
 def reading_stats():
     """Today / this week / all time, a 14-day history and the goal streak (days start at 4:00)."""
     goal = get_goal()
@@ -2560,6 +2621,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/open_note":
             anki("guiBrowse", query=f"nid:{int(q['nid'])}")
             return self.send(200, {"ok": True})
+        if p == "/api/daily":
+            return self.send(200, daily_series(min(730, int(q.get("days", 90)))))
+        if p == "/api/kanji_meet":
+            return self.send(200, kanji_meet(int(q.get("limit", 150))))
+        if method == "GET" and p == "/stats":
+            return self.send(200, (HERE / "stats.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/api/known_history":
             return self.send(200, known_history(int(q.get("days", 365))))
         if p == "/api/audio_marks":

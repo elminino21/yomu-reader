@@ -375,14 +375,13 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
 <div class="app">
   <aside>
     <h1 style="display:flex;align-items:center;gap:6px">読む<button id="themeBtn" title="Light / dark" style="margin-left:auto;font-size:12px;padding:1px 7px">☀︎</button><button id="sideHide" title="Hide the panel ( [ key )" style="font-size:12px;padding:1px 7px">«</button></h1>
-    <button id="statsToggle" class="linkish"></button>
-    <div id="sideStats">
+    <div id="sideStats" hidden>
       <div class="goal" id="goal"></div>
       <div class="anki" id="anki">Anki…</div>
     </div>
     <button class="primary" id="newBtn" style="width:100%">+ New text</button>
     <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
-    <div class="side-row"><button id="statsBtn" title="Weekly summary, reading log, grammar">📊 Stats</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
+    <div class="side-row"><button id="statsBtn" title="Stats dashboard (opens in its own tab)">📊 Stats ↗</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
     <div id="drop" class="drop"></div>
     <div id="inbox" class="inbox"></div>
@@ -438,16 +437,17 @@ const textCls = () => `${showUk ? "" : " nouk"} kn-${knownStyle} font-${textFont
 async function loadStatus() {
   try {
     const s = await api("/api/status"), a = s.anki;
-    $("#anki").innerHTML = a.built
-      ? `Kanji deck: <b>${a.kanji_studied}</b> kanji studied · <b>${a.known_words.toLocaleString()}</b> marked known<br><span style="color:var(--kn)">✦</span> <b>${a.learned}</b> learned · <b>${a.growing}</b> in progress (${a.confirm_needed} checks, a week apart)<br>${a.points} grammar points · synced ${esc(a.built)}<br><button id="refresh">Refresh from Anki</button>`
-      : `Anki data not loaded${a.error ? ": " + esc(a.error) : ""}<br><button id="refresh">Load from Anki</button>`;
-    $("#refresh").onclick = async e => {
+    const html = a.built
+      ? `Kanji deck: <b>${a.kanji_studied}</b> kanji studied · <b>${a.known_words.toLocaleString()}</b> marked known<br><span style="color:var(--kn)">✦</span> <b>${a.learned}</b> learned · <b>${a.growing}</b> in progress (${a.confirm_needed} checks, a week apart)<br>${a.points} grammar points · synced ${esc(a.built)}<br><button class="refresh">Refresh from Anki</button>`
+      : `Anki data not loaded${a.error ? ": " + esc(a.error) : ""}<br><button class="refresh">Load from Anki</button>`;
+    document.querySelectorAll("#anki, #ankiSet").forEach(b => b.innerHTML = html);
+    document.querySelectorAll(".refresh").forEach(b => b.onclick = async e => {
       e.target.disabled = true; e.target.textContent = "Reading Anki…";
       try { await api("/api/refresh", {}); toast("Anki data refreshed"); if (cur) await refreshText(); }
       catch (err) { toast(err.message); }
       loadStatus();
-    };
-  } catch (e) { $("#anki").textContent = "Helper not running"; }
+    });
+  } catch (e) { document.querySelectorAll("#anki, #ankiSet").forEach(b => b.textContent = "Helper not running"); }
 }
 
 let readOpen = false, readOpenManga = false;
@@ -490,17 +490,15 @@ async function loadLib() {
 let sideOn = false, statsOn = false;
 function applySide() {
   document.querySelector(".app").classList.toggle("noside", !sideOn);
-  $("#sideStats").hidden = !statsOn;
-  $("#statsToggle").textContent = statsOn ? "▾ Hide today's stats" : "▸ Today's stats";
+  // today's numbers live on 📊 Stats; the goal and Anki refresh are in ⚙ Settings
 }
 function toggleSide() { sideOn = !sideOn; if (!sideOn) statsOn = readOpen = readOpenManga = false; applySide(); if (!sideOn) loadLib(); }
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
-  if (!sideOn || e.target.closest("#sideHide, #statsToggle, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
+  if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
   if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
-$("#statsToggle").onclick = () => { statsOn = !statsOn; applySide(); };
 document.addEventListener("keydown", e => {
   if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleSide();
 });
@@ -601,7 +599,7 @@ async function showStats() {
   const card = (label, x, y) => `<div class="kpi"><div class="k">${label}</div><div class="v">${n(x)}</div><div class="d">${delta(x, y)} <span>last week ${n(y)}</span></div></div>`;
   const byDay = {}; d.log.forEach(r => (byDay[r.d] ||= []).push(r));
   $("#view").innerHTML = `
-    <h2 class="title">📊 Stats</h2>
+    <h2 class="title">📊 Stats <a href="/stats" target="yomu-stats" style="font-size:13px;font-weight:400;margin-left:8px">Open the dashboard ↗</a></h2>
     <div class="consist">Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span>· goal N2 · ${st.consistent_level ? "the hardest level that's at least a quarter of your last 30 days" : "read 50+ sentences to see it"}</span></div>
     <h3 class="sub">Calendar</h3>
     <div id="calBox"><p class="empty">Loading…</p></div>
@@ -756,6 +754,11 @@ async function showSettings() {
   const val = f => Array.isArray(f.value) ? f.value.join(", ") : (f.value ?? "");
   $("#view").innerHTML = `<div class="settings" id="settingsView">
     <h2 class="title">⚙ Settings</h2>
+    <h3>Reading</h3>
+    <div class="row"><label>Daily goal</label><form id="goalSet" class="seg"><input type="number" min="1" style="width:7em" aria-label="Daily goal">
+      <select aria-label="Unit" style="width:auto">${Object.entries(UNIT).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><button>Save</button></form>
+      <div class="hint">The calendar on 📊 Stats marks the days you reach it.</div></div>
+    <div class="row"><label>Anki</label><div class="anki" id="ankiSet">…</div></div>
     <h3>Display</h3>
     <div id="prevBox">${samplePrev()}</div>
     ${DISPLAY.map(d => `<div class="row"><label>${esc(d.label)}</label>${segs(d)}${d.hint ? `<div class="hint">${esc(d.hint)}</div>` : ""}</div>`).join("")}
@@ -768,7 +771,14 @@ async function showSettings() {
       <p style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px"><button class="primary" type="submit" style="white-space:nowrap">Save settings</button><span class="hint" style="font-size:12px;color:var(--muted);min-width:0;overflow-wrap:anywhere">Saved to <code title="${esc(srv.config_file)}">config.json</code> in the reader folder</span></p>
     </form>` : `<p class="empty">Couldn't load the reader's settings.</p>`}
   </div>`;
-  $("#view").querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+  loadStatus();
+  api("/api/stats").then(st => { const f = $("#goalSet"); if (!f) return; f.querySelector("input").value = st.goal.target; f.querySelector("select").value = st.goal.unit; });
+  $("#goalSet").onsubmit = async e => {
+    e.preventDefault();
+    await api("/api/goal", {target: +e.target.querySelector("input").value, unit: e.target.querySelector("select").value});
+    loadStats(); toast("Daily goal saved");
+  };
+  $("#view").querySelectorAll(".seg[data-k] button").forEach(b => b.onclick = () => {
     const k = b.parentElement.dataset.k, v = JSON.parse(b.dataset.v);
     setDisp(k, v);
     b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
@@ -2101,7 +2111,7 @@ document.addEventListener("keydown", e => {
 });
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
-$("#statsBtn").onclick = () => showStats();
+$("#statsBtn").onclick = () => window.open("/stats", "yomu-stats");   // the dashboard opens in its own tab
 $("#savedBtn").onclick = () => showSaved();
 $("#settingsBtn").onclick = () => showSettings();
 $("#importBtn").onclick = () => $("#fileIn").click();

@@ -33,7 +33,9 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 **Progress**
 - Mark a passage, chapter or manga page read, or pin 📍 "read up to here". Nothing is ever counted twice.
 - Your exact place is saved in every book and chapter.
-- Stats: a chart of how many words you know over time, JLPT words known and left per level,
+- 📊 Stats dashboard in its own tab: tiles for today, words, kanji, level and grammar; click one for details.
+  A month or year calendar map of your reading, sentences per day, the kanji you meet most but haven't studied
+  (with how much of your reading you'd recognize after the next 50/100/250/500), a chart of how many words you know over time, JLPT words known and left per level,
   a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
 - Finished articles leave the list after 10 days (📌 Keep stops that); your stats stay even when texts or files are deleted.
 
