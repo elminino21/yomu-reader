@@ -115,6 +115,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .grp.readall{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 .pop .say{font-size:14px;padding:0 6px;margin:0 6px 0 8px;vertical-align:middle;line-height:1.6}.pop .say.busy{opacity:.5}
 .lvb.none{color:var(--muted);border-color:var(--line);font-weight:400}
+.lib li.series{cursor:pointer}.lib li.series .t{font-weight:600}.lib li[data-in]{padding-left:22px}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -451,6 +452,7 @@ async function loadStatus() {
 }
 
 let readOpen = false, readOpenManga = false;
+const seriesOpen = new Set();     // series rows opened in the panel (folded again on reload)
 async function loadLib() {
   const items = await api("/api/texts");
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
@@ -462,7 +464,35 @@ async function loadLib() {
       : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
     return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
   };
-  const list = g => `<ul class="lib">${g.map(li).join("")}</ul>`;
+  // books from one series (無職転生 1…26, 回復術士のやり直し 1…9) fold into one row
+  const seriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-9０-９(（【\[]/)[0]?.trim() || "") : "";
+  const counts = {}; items.forEach(i => { const k = seriesKey(i); if (k.length >= 2) counts[k] = (counts[k] || 0) + 1; });
+  const volNo = t => { const m = t.match(/(\d+)(?!.*\d)/); return m ? +m[1] : 0; };
+  const list = g => {
+    const out = [], done = new Set();
+    for (const i of g) {
+      const k = seriesKey(i);
+      if (!(counts[k] >= 2)) { out.push(li(i)); continue; }
+      if (done.has(k)) continue;
+      done.add(k);
+      // main run first (the subtitle most volumes share), side stories and specials after; numbered before unnumbered
+      const sub = t => t.replace(k, "").replace(/[0-9０-９].*$/, "").replace(/[\s　]+/g, "");
+      const subN = {}; items.filter(x => seriesKey(x) === k).forEach(x => subN[sub(x.title)] = (subN[sub(x.title)] || 0) + 1);
+      // no "1" in the series but one volume without a number: that's volume 1 (回復術士のやり直し ～…～【電子特別版】)
+      const all = items.filter(x => seriesKey(x) === k), unnumbered = all.filter(x => !volNo(x.title));
+      const first = !all.some(x => volNo(x.title) === 1) && unnumbered.length === 1 ? unnumbered[0].id : null;
+      const mainN = Math.max(...Object.values(subN));
+      const rank = x => x.id === first ? [-mainN, 0, 1] : [-(subN[sub(x.title)] || 0), volNo(x.title) ? 0 : 1, volNo(x.title)];
+      const cmp = (a, b) => { const ra = rank(a), rb = rank(b); for (let j = 0; j < 3; j++) if (ra[j] !== rb[j]) return ra[j] - rb[j]; return a.title.localeCompare(b.title, "ja"); };
+      const vols = g.filter(x => seriesKey(x) === k).sort(cmp);
+      if (vols.length === 1) { out.push(li(vols[0])); continue; }
+      const open = seriesOpen.has(k), active = vols.find(v => v.status === "in_progress");
+      out.push(`<li class="series${open ? " open" : ""}" data-series="${esc(k)}"><span class="t">${open ? "▾" : "▸"} 📚 ${esc(k)}</span>
+        <span class="m">${vols.length} volumes${active ? ` · reading: ${esc(active.title.replace(k, "").replace(/^[\s　]+/, "").slice(0, 22))}` : ""}</span></li>`);
+      if (open) out.push(...vols.map(v => li(v).replace("<li ", '<li data-in="1" ')));
+    }
+    return `<ul class="lib">${out.join("")}</ul>`;
+  };
   let h = "";
   // articles & books, then 📚 Manga (in progress / unread), and everything read at the very bottom
   for (const sec of ["", "manga"]) {
@@ -478,7 +508,9 @@ async function loadLib() {
   if (read.length) h += `<div class="grp fold readall" id="readFold">${readOpen ? "▾" : "▸"} Read (${read.length})</div>` +
     (readOpen ? list(read) : "");
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
-  $("#lib").querySelectorAll("li").forEach(li => li.onclick = () => openText(+li.dataset.id));
+  $("#lib").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openText(+li.dataset.id));
+  $("#lib").querySelectorAll("li[data-series]").forEach(li => li.onclick = e => {
+    e.stopPropagation(); const k = li.dataset.series; seriesOpen.has(k) ? seriesOpen.delete(k) : seriesOpen.add(k); loadLib(); });
   const rf = $("#readFold");
   if (rf) rf.onclick = () => { readOpen = !readOpen; loadLib(); };
   loadInbox();
