@@ -116,6 +116,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .pop .say{font-size:14px;padding:0 6px;margin:0 6px 0 8px;vertical-align:middle;line-height:1.6}.pop .say.busy{opacity:.5}
 .lvb.none{color:var(--muted);border-color:var(--line);font-weight:400}
 .lib li.series{cursor:pointer}.lib li.series .t{font-weight:600}.lib li[data-in]{padding-left:22px}
+.fixscope{flex-basis:100%;font-size:11px;color:var(--muted);display:flex;gap:4px;align-items:center}.fixscope input{width:auto;margin:0}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -295,7 +296,7 @@ a{color:var(--accent)}
 .pop.kbig .kkw{font-size:22px}.pop.kbig .rd{font-size:14px}
 .pop.kbig .mn{font-size:14px}.pop.kbig .kwords li{font-size:13px}.pop.kbig .kwords .kw{font-size:18px}
 .pop.kbig .kwords .km{white-space:normal}
-.pop .fix{display:flex;gap:4px;margin-top:6px}.pop .fix input{padding:2px 6px}
+.pop .fix{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.pop .fix input{padding:2px 6px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .text.book p{text-indent:1em}.text.book p.q{text-indent:0}
@@ -1930,7 +1931,8 @@ function wordPop(wEl) {
     ${status}
     <div class="row">${buttons}</div>
     <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
-    <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button></div>
+    <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button>
+      <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
     <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
   loadDefs(p, t);
   bindSay(p, t);
@@ -1951,7 +1953,8 @@ function wordPop(wEl) {
       return;
     }
     if (a === "forgot") await api("/api/confirm", {word: t.w, forgot: true});
-    else if (a === "fix") await api("/api/reading", {surface: t.s, reading: p.querySelector("input").value});
+    else if (a === "fix") await api("/api/reading", {surface: t.s, reading: p.querySelector(".fix input").value,
+      ...(p.querySelector(".fixscope input")?.checked ? {text_id: cur.id, scope: "book"} : {})});
     else await api("/api/word", {word: t.w, state: a === "reset" ? null : a});
     if (a === "known") sparkle(wEl);
     closePop(); await refreshText(); loadStatus();

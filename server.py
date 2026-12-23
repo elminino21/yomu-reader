@@ -91,7 +91,14 @@ ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
 READING_FIXES = {"私": "わたし", "一杯": "いっぱい", "一人": "ひとり", "二人": "ふたり",
                  "店": "みせ", "一緒": "いっしょ", "大人": "おとな", "今朝": "けさ", "昨日": "きのう",
-                 "明日": "あした", "今年": "ことし", "上手": "じょうず", "下手": "へた", "部屋": "へや"}
+                 "明日": "あした", "今年": "ことし", "上手": "じょうず", "下手": "へた", "部屋": "へや",
+                 # found by checking the whole library against Jitendex (2026-12-23)
+                 "亜人": "あじん", "一列": "いちれつ", "数人": "すうにん", "数歩": "すうほ", "五男": "ごなん",
+                 "兎耳": "うさみみ", "一回": "いっかい", "世話係": "せわがかり", "間近": "まぢか", "棒きれ": "ぼうきれ",
+                 "悪鬼": "あっき", "甘えん坊": "あまえんぼう", "陣取り": "じんとり", "神子": "みこ", "名代": "みょうだい",
+                 "悪神": "あくじん", "二十八": "にじゅうはち", "余": "よ", "改": "かい", "縮地": "しゅくち",
+                 # 無職転生 names
+                 "人神": "ひとがみ", "海人": "かいじん", "七星": "ななほし"}
 # numbers never get furigana (四十, 二〇二六, 三千五百)
 NUMERALS = set("〇零一二三四五六七八九十百千万億兆0123456789０１２３４５６７８９")
 # number + counter (二人, 一度, 三日, 二十歳) is a count, not a vocabulary word.
@@ -278,8 +285,15 @@ def apply_reading_fixes(toks, manual):
             t[1] = "ずつ"        # ２回宛 / 一人宛 = ずつ "each" (old spelling); 田中様宛 stays あて
         elif s in READING_FIXES:
             t[1] = READING_FIXES[s]
-        elif s in IX.vocab:
+        elif s in IX.vocab and len(s) > 1:
+            # words from your kanji cards fix readings of compounds; a lone kanji keeps the reading from its
+            # sentence (the cards list 人=じん, 来=らい, which is wrong in あの人 / 来ます)
             t[1] = IX.vocab[s]["r"]
+        elif s == "人" and i + 1 < len(toks) and toks[i + 1][0] in ("の", "が", "は", "を", "に", "も", "と", "で", "へ") \
+                and not (out and (out[-1][0][-1:] in NUMERALS or out[-1][4] == "名詞")):
+            t[1] = "ひと"        # 人の世界 / 人が: on its own it's ひと (not 三人 / 外国人)
+        elif s == "許" and i + 1 < len(toks) and toks[i + 1][0][:1] in "さしすせそ":
+            t[1] = "ゆる"        # 許さん / 許して: the tokenizer splits off 許 and reads it きょ
         elif s == "何":
             nxt = toks[i + 1][0] if i + 1 < len(toks) else ""
             if nxt in NANI_NEXT or nxt[:1] in NANI_NEXT:
@@ -2166,6 +2180,9 @@ def speech_text(sentence):
     s = re.sub(r"[―─—]{1,}", "、", s)
     s = re.sub(r"…+|‥+", "、", s)
     s = re.sub(r"、+", "、", s)
+    # numbers written digit by digit in kanji: 一〇〇 / 二〇〇一年 / 一五枚 -> 100 / 2001年 / 15枚
+    s = re.sub(r"[〇一二三四五六七八九]{2,}(?=[" + "".join(sorted(COUNTERS)) + r"㎞％%ヵカ ]|$)|[〇一二三四五六七八九]*〇[〇一二三四五六七八九]*",
+               lambda m: m.group(0).translate(str.maketrans("〇一二三四五六七八九", "0123456789")) if len(m.group(0)) > 1 else m.group(0), s)
     # 宛 after a number or counter is ずつ (２回宛, 一人宛); VOICEVOX would say あて
     s = re.sub(r"([0-9０-９〇一二三四五六七八九十百千万" + "".join(sorted(COUNTERS)) + r"])宛", r"\1ずつ", s)
     return s.strip("、 ")
@@ -2580,6 +2597,12 @@ class H(BaseHTTPRequestHandler):
             b = self.body()
             r = hira((b.get("reading") or "").strip())
             with db() as c:
+                if b.get("text_id") and b.get("scope") == "book":     # a name in one book: 数 = かず
+                    if r:
+                        c.execute("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)", (int(b["text_id"]), b["surface"], r))
+                    else:
+                        c.execute("DELETE FROM book_readings WHERE text_id=? AND surface=?", (int(b["text_id"]), b["surface"]))
+                    return self.send(200, {"ok": True, "scope": "book"})
                 if r:
                     c.execute("INSERT OR REPLACE INTO readings(surface, reading, ts) VALUES(?,?,?)", (b["surface"], r, time.time()))
                 else:
