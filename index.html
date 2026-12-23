@@ -117,6 +117,11 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lvb.none{color:var(--muted);border-color:var(--line);font-weight:400}
 .lib li.series{cursor:pointer}.lib li.series .t{font-weight:600}.lib li[data-in]{padding-left:22px}
 .fixscope{flex-basis:100%;font-size:11px;color:var(--muted);display:flex;gap:4px;align-items:center}.fixscope input{width:auto;margin:0}
+.ankiform{display:flex;flex-direction:column;gap:7px;min-width:min(380px,80vw)}.ankiform .ah{font-weight:600}
+.ankiform label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.ankiform input,.ankiform select,.ankiform textarea{font:13px/1.4 inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.ankiform .aftext{font:16px/1.7 "Hiragino Mincho ProN",serif;background:var(--bg);border-radius:6px;padding:6px 8px}.ankiform .red{color:#e05a5a}
+.ankiform .row{display:flex;gap:6px}.pop.wide{max-width:min(440px,calc(100vw - 24px))}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -1799,6 +1804,7 @@ function sentenceMenu(i, el) {
       <button data-act="tr" title="English under the sentence (Google Translate; sends this sentence to Google)"><b>訳</b>Translate</button>
       <button data-act="pin" title="Count everything up to this sentence as read and leave a pin here"><b>📍</b>Read up to here</button>
       <button data-act="save" title="Keep this sentence in ★ Saved"><b>★</b>Save</button>
+      <button data-act="anki" title="Make a card for your sentence deck in Anki"><b>＋</b>Add to Anki</button>
       <button data-act="confused" title="Save it as hard and look at its grammar (mark points weak there)"><b>？</b>Didn't get it</button></div>`);
   p.style.padding = "4px";
   el.parentElement.classList.add("menuon");
@@ -1813,8 +1819,53 @@ function sentenceMenu(i, el) {
   };
   p.querySelector('[data-act="save"]').onclick = () => save("saved");
   p.querySelector('[data-act="pin"]').onclick = () => { closePop(); readUpTo(i); };
+  p.querySelector('[data-act="anki"]').onclick = e => { e.stopPropagation(); ankiSentence(i, el); };
   p.querySelector('[data-act="confused"]').onclick = () => save("confused");
   p.querySelector('[data-act="tr"]').onclick = e => { e.stopPropagation(); showTranslation($("#s" + i), cur.sentences[i].text); };
+}
+
+// ---- ＋ Anki: turn the sentence into a card for your sentence deck (grammar part in red, furigana, English)
+async function ankiSentence(i, el, word) {
+  const text = cur.sentences[i].text;
+  const p = placePop(el, `<div class="ankiform"><div class="ah">＋ Add to Anki <span class="hint" id="afDeck"></span></div>
+    <div class="aftext" id="afText">${esc(text)}</div>
+    <label>Grammar point <select id="afPoint"><option value="">(looking…)</option></select></label>
+    <label>Red part <input id="afHl" value="${esc(word || "")}" placeholder="the part to highlight, e.g. ずに済む"></label>
+    <label>English <textarea id="afEn" rows="3" placeholder="translating…"></textarea></label>
+    <div class="hint" id="afWarn"></div>
+    <div class="row"><button class="primary" id="afAdd">Add card</button><button id="afCancel">Cancel</button></div></div>`);
+  p.classList.add("wide");
+  { const r = el.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(scrollX + r.left, scrollX + innerWidth - p.offsetWidth - 12)) + "px"; }
+  const show = () => {
+    const hl = $("#afHl", p).value.trim();
+    $("#afText", p).innerHTML = hl && text.includes(hl) ? esc(text).replace(esc(hl), `<b class="red">${esc(hl)}</b>`) : esc(text);
+  };
+  $("#afHl", p).oninput = show; show();
+  $("#afCancel", p).onclick = closePop;
+  // in parallel: is it already in Anki? grammar points in it, English
+  api("/api/anki/sentence?text=" + encodeURIComponent(text)).then(d => {
+    if (!d.deck) { $("#afWarn", p).innerHTML = `Set the deck first: <a href="#settings">⚙ Settings → Anki</a>`; $("#afAdd", p).disabled = true; return; }
+    $("#afDeck", p).textContent = "→ " + d.deck.split("::").pop();
+    if (d.error) $("#afWarn", p).textContent = d.error;
+    else if (d.exists) { $("#afWarn", p).textContent = "This sentence is already in that deck."; $("#afAdd", p).textContent = "Add anyway"; $("#afAdd", p).dataset.force = "1"; }
+  }).catch(() => {});
+  api("/api/grammar?text=" + encodeURIComponent(text)).then(d => {
+    // longest, then hardest point first (にもかかわらず before である): usually the one worth a card
+    const LVR = {N1: 1, N2: 2, N3: 3, N4: 4, N5: 5};
+    const sel = $("#afPoint", p), ms = (d.matches || []).slice().sort((a, b) => (b.e - b.b) - (a.e - a.b) || (LVR[a.level] || 6) - (LVR[b.level] || 6));
+    sel.innerHTML = `<option value="">none</option>` + ms.map((m, k) => `<option value="${esc(m.point)}" data-b="${m.b}" data-e="${m.e}" ${k === 0 && !word ? "selected" : ""}>${esc(m.point)}${m.level ? " · " + m.level : ""}</option>`).join("");
+    const pick = () => { const o = sel.selectedOptions[0]; if (o?.dataset.b != null && o.value) { $("#afHl", p).value = text.slice(+o.dataset.b, +o.dataset.e); show(); } };
+    sel.onchange = pick; if (!word) pick();
+  }).catch(() => { $("#afPoint", p).innerHTML = `<option value="">none</option>`; });
+  translate(text).then(en => { if (!$("#afEn", p).value) $("#afEn", p).value = en; }).catch(() => { $("#afEn", p).placeholder = "Type the English (translation needs the internet)"; });
+  $("#afAdd", p).onclick = async () => {
+    const b = $("#afAdd", p); b.disabled = true; b.textContent = "Adding…";
+    try {
+      const r = await api("/api/anki/sentence", {text, english: $("#afEn", p).value, point: $("#afPoint", p).value,
+        highlight: $("#afHl", p).value, force: !!b.dataset.force});
+      closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
+    } catch (e) { b.disabled = false; b.textContent = "Add card"; $("#afWarn", p).textContent = e.message.replace(/^Anki: /, ""); }
+  };
 }
 
 // ---- translation: fetched by the browser from Google (sentence text only), shown under the paragraph
@@ -1933,8 +1984,10 @@ function wordPop(wEl) {
     <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
     <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button>
       <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
+    <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button></div>
     <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
   loadDefs(p, t);
+  p.querySelector("[data-anki]")?.addEventListener("click", e => { e.stopPropagation(); const sEl = wEl.closest(".s"); if (sEl) ankiSentence(+sEl.dataset.i, wEl, t.s); });
   bindSay(p, t);
   p.querySelector("[data-reveal]")?.addEventListener("click", e => {
     e.stopPropagation();

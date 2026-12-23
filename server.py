@@ -51,6 +51,13 @@ DEFAULT_CONFIG = {
     "dialogue_speaker": 14,      # set to 11 (玄野武宏) to voice 「…」 lines differently
     "kanji_note_type": "Japanese Kanji",
     "kanji_deck": "",            # deck where new kanji cards go (＋ Add to kanji deck); empty = off
+    # ＋ Anki on a sentence: where the card goes and which fields of the note type get what
+    "sentence_deck": "",         # empty = off
+    "sentence_note_type": "Japanese to English",
+    "sentence_field_text": "Expression",     # the sentence (grammar part in red)
+    "sentence_field_reading": "Reading",     # Anki furigana: 宿題[しゅくだい]
+    "sentence_field_meaning": "English",
+    "sentence_tags": ["reader"],
     "kanji_field": "Kanji",
     # Anki search for your sentence cards (grammar notes are read from here), e.g. "deck:Japanese"
     "sentence_scope": "",
@@ -131,6 +138,12 @@ SETTINGS = [
     ("kanji_deck", "Anki", "Deck for new kanji cards", "text", "Empty turns off ＋ Add to kanji deck", False),
     ("sentence_scope", "Anki", "Sentence cards search", "text", 'Anki search, e.g. "deck:Japanese::Sentences". Grammar points come from here', False),
     ("grammar_levels", "Anki", "Grammar levels to match", "list", "Comma-separated, e.g. N1, N2, N3", False),
+    ("sentence_deck", "Anki", "Deck for new sentence cards", "text", "＋ Anki on a sentence adds a card here. Empty turns it off", False),
+    ("sentence_note_type", "Anki", "Sentence note type", "text", "", False),
+    ("sentence_field_text", "Anki", "Field: sentence", "text", "Gets the sentence, with the grammar part in red", False),
+    ("sentence_field_reading", "Anki", "Field: reading (optional)", "text", "Gets the sentence with Anki furigana: 宿題[しゅくだい]", False),
+    ("sentence_field_meaning", "Anki", "Field: meaning", "text", "Gets the English", False),
+    ("sentence_tags", "Anki", "Tags for new sentence cards", "list", "Comma-separated. The grammar point and its level are added too", False),
     ("confirm_needed", "Known words", "Checks before a word counts as learned", "int", "For words whose kanji you've all studied", False),
     ("confirm_gap_days", "Known words", "Days between checks", "int", "", False),
     ("link_keep_days", "Library", "Remove read articles after (days)", "int", "Stats stay. 📌 Keep stops removal", False),
@@ -2152,6 +2165,70 @@ def dict_kanji(k):
     return {"on": on, "kun": kun, "keyword": means[0] if means else "", "meanings": means}
 
 
+# ---- ＋ Anki: a sentence you read becomes a card in your sentence deck (you confirm each one)
+RED = '<span style="color: rgb(170, 0, 0);">{}</span>'
+
+
+def anki_furigana(text, mreadings=None):
+    """宿題を忘れた -> ' 宿題[しゅくだい]を 忘[わす]れた' (Anki's furigana format: a space before each reading run)."""
+    out = []
+    for t in apply_reading_fixes(tokenize(text), mreadings or {}):
+        s, rd = t[0], t[1]
+        if not has_kanji(s) or not rd or all(ch in NUMERALS for ch in s):
+            out.append(s)
+            continue
+        for base, r in ruby_parts(s, rd):
+            out.append(f" {base}[{r}]" if r and has_kanji(base) else base)
+    return "".join(out).strip()
+
+
+def _search_text(text):
+    return re.sub(r'["\\*_:()]', " ", text).strip()
+
+
+def anki_sentence_exists(text):
+    deck = CFG.get("sentence_deck")
+    if not deck:
+        return []
+    core = re.sub(r"[「」『』（）()\s。、！？!?…]", "", text)
+    if len(core) < 4:
+        return []
+    return anki("findNotes", query=f'"deck:{deck}" "{_search_text(core[:40])}"')
+
+
+def anki_sentence_add(b):
+    deck, model = CFG.get("sentence_deck"), CFG.get("sentence_note_type")
+    if not deck or not model:
+        raise RuntimeError('set "Deck for new sentence cards" in ⚙ Settings → Anki')
+    text = (b.get("text") or "").strip()
+    if not text:
+        raise RuntimeError("empty sentence")
+    hl = (b.get("highlight") or "").strip()
+    shown = html.escape(text)
+    if hl and hl in text:
+        shown = html.escape(text).replace(html.escape(hl), RED.format(html.escape(hl)), 1)
+    fields = {CFG["sentence_field_text"]: shown}
+    if CFG.get("sentence_field_reading"):
+        rd = html.escape(anki_furigana(text, b.get("readings") or {}))
+        if hl and hl in text:
+            hr = html.escape(anki_furigana(hl, b.get("readings") or {}))
+            rd = rd.replace(hr, RED.format(hr), 1) if hr in rd else rd
+        fields[CFG["sentence_field_reading"]] = rd
+    if CFG.get("sentence_field_meaning"):
+        en = html.escape((b.get("english") or "").strip())
+        fields[CFG["sentence_field_meaning"]] = en
+    tags = list(CFG.get("sentence_tags") or [])
+    point = (b.get("point") or "").strip()
+    if point:
+        tags.append(re.sub(r"\s+", "_", point.split(" · ")[0]))
+        lv = IX.points.get(point, {}).get("level")
+        if lv:
+            tags.append(lv)
+    nid = anki("addNote", note={"deckName": deck, "modelName": model, "tags": tags,
+                                "options": {"allowDuplicate": bool(b.get("force"))}, "fields": fields})
+    return {"id": nid, "deck": deck, "tags": tags}
+
+
 def kanji_add(k):
     """In the deck: make its cards due today (unsuspending them), like a "review now" button.
     Not in the deck: add a new kanji note (fields Keyword/English/Onyomi/Kunyomi if your note type has them) with the dictionary's meaning and readings, due today."""
@@ -2641,6 +2718,17 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, define([q.get("d"), q.get("s"), q.get("w")], q.get("r")))
             except sqlite3.Error as ex:
                 return self.send(502, {"error": f"dictionary not readable: {ex}"})
+        if p == "/api/anki/sentence" and method == "GET":
+            try:
+                return self.send(200, {"deck": CFG.get("sentence_deck"), "exists": len(anki_sentence_exists(q.get("text", ""))),
+                                       "furigana": anki_furigana(q.get("text", ""))})
+            except Exception as ex:  # noqa: BLE001
+                return self.send(200, {"deck": CFG.get("sentence_deck"), "exists": 0, "error": f"Anki: {ex}"})
+        if p == "/api/anki/sentence" and method == "POST":
+            try:
+                return self.send(200, anki_sentence_add(self.body()))
+            except Exception as ex:  # noqa: BLE001
+                return self.send(502, {"error": str(ex)})
         if p == "/api/kanji/add" and method == "POST":
             try:
                 return self.send(200, kanji_add(self.body()["k"]))

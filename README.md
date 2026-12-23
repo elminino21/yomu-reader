@@ -59,7 +59,9 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 | 7-Zip (`7zz`) | RAR / 7z in the drop folder | ZIP still works |
 | A Yomitan-style SQLite index with Jitendex | meanings in the word pop-up | Yomitan itself still works |
 
-Anki is read-only, except for two buttons you click yourself: “＋ Add to kanji deck” and “＋ Add to today's kanji reviews”.
+Anki is read-only, except for buttons you click yourself: “＋ Add to Anki” on a sentence (a card for your sentence deck,
+with the grammar part in red, Anki furigana and the English; set the deck and fields in ⚙ Settings → Anki),
+“＋ Add to kanji deck” and “＋ Add to today's kanji reviews”.
 
 ## Start
 
