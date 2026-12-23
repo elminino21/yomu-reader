@@ -76,6 +76,8 @@ DEFAULT_CONFIG = {
     "mokuro": "",
     "dictionary_db": "",         # empty = YomiLens' copy if it exists
     "data_dir": "",              # empty = ./userdata
+    "manga_dir": "",             # where imported manga pages are kept; empty = <data>/manga
+    "books_dir": "",             # safe copies of imported book files; empty = <data>/books
 }
 
 # AnkiConnect actions this helper may call. Reading only, except the three used by the
@@ -129,6 +131,8 @@ SETTINGS = [
     ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
     ("mokuro", "Files", "mokuro command (manga OCR)", "text", "Empty = find it on PATH", True),
     ("data_dir", "Files", "Data folder", "text", "Database, audio cache, manga and books. Empty = ./userdata", True),
+    ("manga_dir", "Files", "Manga folder", "text", "Where imported manga pages are kept. Empty = inside the data folder", True),
+    ("books_dir", "Files", "Books folder", "text", "Safe copies of imported book files. Empty = inside the data folder", True),
     ("port", "Files", "Port", "int", "", True),
 ]
 
@@ -564,7 +568,8 @@ def sentence_size(text):
 
 MULTI = ("book", "manga")      # texts made of chapters (manga: a chapter is a volume)
 MOKURO = os.path.expanduser(CFG.get("mokuro") or "") or shutil.which("mokuro") or str(HERE / "tools" / "mokuro-venv" / "bin" / "mokuro")
-MANGA_DIR = DATA / "manga"
+MANGA_DIR = Path(os.path.expanduser(CFG.get("manga_dir") or str(DATA / "manga")))
+MANGA_DIR.mkdir(parents=True, exist_ok=True)
 IMG_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -650,7 +655,7 @@ def run_mokuro(folder, title=None):
 
 # ------------------------------------------------------------ drop folder (Desktop): files are handled on their own
 DROP_DIR = Path(os.path.expanduser(os.environ.get("READER_DROP") or CFG.get("drop_folder") or str(DATA / "drop")))
-BOOKS_DIR = DATA / "books"          # safe copies of imported book files
+BOOKS_DIR = Path(os.path.expanduser(CFG.get("books_dir") or str(DATA / "books")))          # safe copies of imported book files
 ARCHIVE_EXT = {".zip", ".cbz", ".rar", ".cbr", ".7z"}
 EBOOK_EXT = {".epub", ".txt", ".mobi", ".azw", ".azw3"}
 DROP = {"current": None, "recent": []}     # shown in the sidebar

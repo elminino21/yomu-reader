@@ -31,5 +31,7 @@
     "marked"
   ],
   "drop_folder": "~/Desktop/Yomu Inbox",
-  "mokuro": ""
+  "mokuro": "",
+  "manga_dir": "",
+  "books_dir": ""
 }
