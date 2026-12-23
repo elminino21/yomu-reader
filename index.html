@@ -103,6 +103,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .anki button{font-size:11px;padding:1px 6px;margin-top:4px}
 .lib{list-style:none;margin:12px 0 0;padding:0}
 .lib li{padding:8px;border-radius:6px;cursor:pointer;margin-bottom:2px}
+.grp.readall{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -421,34 +422,34 @@ async function loadStatus() {
 let readOpen = false, readOpenManga = false;
 async function loadLib() {
   const items = await api("/api/texts");
-  const groups = {in_progress: "In progress", unread: "Unread", read: "Read"};
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
+  const li = i => {
+    const pct = i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
+    const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters} · ${pct}%`
+      : i.kind === "book"
+      ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
+      : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
+    return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
+  };
+  const list = g => `<ul class="lib">${g.map(li).join("")}</ul>`;
   let h = "";
-  // articles & books first, then manga in a section of their own (each with in progress / unread / read)
-  for (const [sec, secItems] of [["", items.filter(i => i.kind !== "manga")], ["manga", items.filter(i => i.kind === "manga")]]) {
-  if (sec === "manga" && secItems.length) h += `<div class="libsec">📚 Manga <span>${secItems.length}</span></div>`;
-  for (const [k, label] of Object.entries(groups)) {
-    const g = secItems.filter(i => i.status === k);
-    if (!g.length) continue;
-    // "Read" stays folded until clicked (every time the page loads)
-    const fold = k === "read", fid = sec ? "readFold" + sec : "readFold", open = sec ? readOpenManga : readOpen;
-    h += (fold ? `<div class="grp fold" id="${fid}">${open ? "▾" : "▸"} ${label} (${g.length})</div>` : `<div class="grp">${label}</div>`) +
-         `<ul class="lib"${fold && !open ? " hidden" : ""}>` + g.map(i => {
-      const pct = i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
-      const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters} · ${pct}%`
-        : i.kind === "book"
-        ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
-        : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
-      return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
-    }).join("") + "</ul>";
+  // articles & books, then 📚 Manga (in progress / unread), and everything read at the very bottom
+  for (const sec of ["", "manga"]) {
+    const secItems = items.filter(i => (i.kind === "manga") === (sec === "manga") && i.status !== "read");
+    if (sec === "manga" && secItems.length) h += `<div class="libsec">📚 Manga <span>${items.filter(i => i.kind === "manga").length}</span></div>`;
+    for (const [k, label] of [["in_progress", "In progress"], ["unread", "Unread"]]) {
+      const g = secItems.filter(i => i.status === k);
+      if (g.length) h += `<div class="grp">${label}</div>` + list(g);
+    }
   }
-  }
+  // "Read" stays folded until clicked (every time the page loads)
+  const read = [...items.filter(i => i.status === "read" && i.kind !== "manga"), ...items.filter(i => i.status === "read" && i.kind === "manga")];
+  if (read.length) h += `<div class="grp fold readall" id="readFold">${readOpen ? "▾" : "▸"} Read (${read.length})</div>` +
+    (readOpen ? list(read) : "");
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
   $("#lib").querySelectorAll("li").forEach(li => li.onclick = () => openText(+li.dataset.id));
   const rf = $("#readFold");
   if (rf) rf.onclick = () => { readOpen = !readOpen; loadLib(); };
-  const rfm = $("#readFoldmanga");
-  if (rfm) rfm.onclick = () => { readOpenManga = !readOpenManga; loadLib(); };
   loadInbox();
   if (!dropTimer) loadDrop();
 }
