@@ -14,7 +14,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
   or send any web article with the 📥 bookmarklet.
 - Furigana only on words you don't know yet. Known words are drawn plainly, colored or underlined, your choice.
 - Kanji you haven't studied get a soft tint. Unknown JLPT words up to the level you pick get a dotted underline.
-- Click a word for its meaning and readings; mark it known, and its furigana goes away.
+- Click a word for its meaning, reading and JLPT level, and press 🔊 to hear it: a native recording from
+  JapanesePod101 like Yomitan uses, or the offline VOICEVOX voice when there is none. Mark it known and its furigana goes away.
 - Words whose kanji you've all studied are highlighted; confirm you know one 3 times, a week apart, and it counts as learned.
 - Manga: drop a ZIP/RAR/CBZ of pages and it is OCR'd with [mokuro](https://github.com/kha-white/mokuro),
   so every speech bubble can be looked up with Yomitan.

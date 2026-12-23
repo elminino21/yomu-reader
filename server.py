@@ -75,6 +75,9 @@ DEFAULT_CONFIG = {
     # mokuro command for manga OCR; empty = look it up on PATH
     "mokuro": "",
     "dictionary_db": "",         # empty = YomiLens' copy if it exists
+    # 🔊 in the word pop-up: "online" = native recordings from JapanesePod101 (like Yomitan),
+    # falling back to VOICEVOX; "voicevox" = offline voice only
+    "word_audio": "online",
     "data_dir": "",              # empty = ./userdata
     "manga_dir": "",             # where imported manga pages are kept; empty = <data>/manga
     "books_dir": "",             # safe copies of imported book files; empty = <data>/books
@@ -127,6 +130,7 @@ SETTINGS = [
     ("voicevox_url", "Audio", "VOICEVOX address", "text", "Optional local text-to-speech engine", False),
     ("speaker", "Audio", "Voice id", "int", "VOICEVOX speaker id (14 = 冥鳴ひまり)", False),
     ("dialogue_speaker", "Audio", "Voice id for 「…」 lines", "int", "Same as above for one voice", False),
+    ("word_audio", "Audio", "Word pronunciation (🔊)", "text", "online = native recordings from JapanesePod101, like Yomitan (VOICEVOX if none) · voicevox = offline only", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
     ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
     ("mokuro", "Files", "mokuro command (manga OCR)", "text", "Empty = find it on PATH", True),
@@ -2071,6 +2075,40 @@ def synth(sentence):
     return path.read_bytes()
 
 
+# JapanesePod101 answers unknown words with this "audio not available" clip (same check Yomitan uses)
+JPOD_MISSING = "ae6398b5a27bc8c0a771df6c907ade794be15518174773c58c7c7ddd17098906"
+
+
+def word_reading(word):
+    """Hiragana reading of a dictionary form (聞く -> きく)."""
+    return hira("".join(t[1] for t in tokenize(word)))
+
+
+def word_audio(word, reading=""):
+    """-> (bytes, content type, source). Cached per word in cache/audio/words."""
+    reading = hira(reading) if reading else word_reading(word)
+    d = AUDIO_CACHE / "words"
+    d.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(f"{word}|{reading}".encode()).hexdigest()[:16]
+    mp3, none = d / f"{key}.mp3", d / f"{key}.none"
+    if mp3.exists():
+        return mp3.read_bytes(), "audio/mpeg", "JapanesePod101"
+    if CFG.get("word_audio", "online") == "online" and not none.exists():
+        q = {"kana": reading} if word == reading or not re.search(r"[\u4e00-\u9fff]", word) else {"kanji": word, "kana": reading}
+        try:
+            req = urllib.request.Request("https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?" + urllib.parse.urlencode(q),
+                                         headers={"User-Agent": "yomu-reader"})
+            data = urllib.request.urlopen(req, timeout=8).read(2_000_000)
+            if data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+                if hashlib.sha256(data).hexdigest() != JPOD_MISSING:
+                    mp3.write_bytes(data)
+                    return data, "audio/mpeg", "JapanesePod101"
+                none.write_text("")      # no recording: don't ask again
+        except OSError:
+            pass                         # offline: use the local voice this time
+    return synth(reading), "audio/wav", "VOICEVOX"
+
+
 # ---------------------------------------------------------------- HTTP
 
 class H(BaseHTTPRequestHandler):
@@ -2419,6 +2457,16 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/open_note":
             anki("guiBrowse", query=f"nid:{int(q['nid'])}")
             return self.send(200, {"ok": True})
+        if p == "/api/word_audio":
+            try:
+                data, ctype, src = word_audio(q.get("w", ""), q.get("r", ""))
+            except OSError as ex:
+                return self.send(502, {"error": f"no recording and VOICEVOX not reachable: {ex}"})
+            self.send_response(200)
+            self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Audio-Source", src); self.send_header("Cache-Control", "no-store")
+            self.end_headers(); self.wfile.write(data)
+            return
         if p == "/api/audio":
             try:
                 return self.send(200, synth(q["text"]), "audio/wav")

@@ -104,6 +104,8 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lib{list-style:none;margin:12px 0 0;padding:0}
 .lib li{padding:8px;border-radius:6px;cursor:pointer;margin-bottom:2px}
 .grp.readall{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+.pop .say{font-size:14px;padding:0 6px;margin:0 6px 0 8px;vertical-align:middle;line-height:1.6}.pop .say.busy{opacity:.5}
+.lvb.none{color:var(--muted);border-color:var(--line);font-weight:400}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -1526,11 +1528,34 @@ async function loadDefs(p, t) {
   } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
+// 🔊 word pronunciation: native recording (JapanesePod101, like Yomitan) or VOICEVOX
+let wordAudio = null;
+async function sayWord(btn, word, reading) {
+  wordAudio?.pause();
+  btn.classList.add("busy");
+  try {
+    const r = await fetch(`/api/word_audio?w=${encodeURIComponent(word)}${reading ? "&r=" + encodeURIComponent(reading) : ""}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    btn.title = "Pronounce · " + (r.headers.get("X-Audio-Source") || "");
+    wordAudio = new Audio(URL.createObjectURL(await r.blob()));
+    await wordAudio.play();
+  } catch (e) { toast("No audio: " + e.message); }
+  btn.classList.remove("busy");
+}
+const sayBtn = `<button class="say" data-say title="Pronounce (dictionary form)">🔊</button>`;
+const wordLv = t => t.lv ? lvBadge(t.lv, true) : `<span class="lvb none" title="This word isn't on the JLPT word lists">no JLPT level</span>`;
+function bindSay(p, t) {
+  // dictionary form (聞く, not 聞い): the reading is worked out by the helper unless the word is kana
+  const w = t.kana ? (t.d || t.s) : (t.d || t.w || t.s);
+  p.querySelector("[data-say]")?.addEventListener("click", e => { e.stopPropagation(); sayWord(e.currentTarget, w, t.kana ? w : ""); });
+}
+
 function wordPop(wEl) {
   const t = tokenFor(wEl);
   if (t.kana) {
-    const p = placePop(wEl, `<div class="big">${esc(t.s)}${lvBadge(t.lv, true)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
+    const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
       <div class="defs"><div class="empty">Looking up…</div></div>`);
+    bindSay(p, t);
     return loadDefs(p, t);
   }
   const kanjiWord = ["candidate", "check", "growing"].includes(t.st) || t.conf;
@@ -1553,7 +1578,7 @@ function wordPop(wEl) {
   // furigana hidden in the text -> hide the answer here too until asked: recall first
   const recall = t.known && furi !== "all";
   const p = placePop(wEl, `
-    <div class="big">${esc(t.s)}${lvBadge(t.lv, true)}</div>
+    <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
     <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
     ${recall ? `<div class="row"><button data-reveal>Show reading & meaning</button></div>` : ""}
     ${status}
@@ -1562,6 +1587,7 @@ function wordPop(wEl) {
     <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button></div>
     <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
   loadDefs(p, t);
+  bindSay(p, t);
   p.querySelector("[data-reveal]")?.addEventListener("click", e => {
     e.stopPropagation();
     p.querySelectorAll(".rd, .defs, .fix").forEach(x => x.hidden = false); e.target.parentElement.hidden = true;
