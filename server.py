@@ -2057,22 +2057,71 @@ def speech_text(sentence):
     return s.strip("、 ")
 
 
-def synth(sentence):
+def _voice(sentence):
     is_dialogue = sentence.startswith(("「", "『"))
     spk = CFG["dialogue_speaker"] if is_dialogue else CFG["speaker"]
     text = speech_text(sentence)
     AUDIO_CACHE.mkdir(parents=True, exist_ok=True)
-    path = AUDIO_CACHE / f"{hashlib.sha1(f'{spk}:{text}'.encode()).hexdigest()[:16]}.wav"
+    return spk, text, AUDIO_CACHE / f"{hashlib.sha1(f'{spk}:{text}'.encode()).hexdigest()[:16]}"
+
+
+def audio_query(spk, text, key):
+    """VOICEVOX's plan for the sentence (sounds + their lengths), cached next to the wav."""
+    f = key.with_suffix(".json")
+    if f.exists():
+        return f.read_bytes()
+    q = urllib.request.urlopen(urllib.request.Request(
+        f"{CFG['voicevox_url']}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": spk}), data=b"",
+        method="POST"), timeout=60).read()
+    f.write_bytes(q)
+    return q
+
+
+def synth(sentence):
+    spk, text, key = _voice(sentence)
+    path = key.with_suffix(".wav")
     if not path.exists():
         base = CFG["voicevox_url"]
-        q = urllib.request.urlopen(urllib.request.Request(
-            f"{base}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": spk}), data=b"",
-            method="POST"), timeout=60).read()
+        q = audio_query(spk, text, key)
         wav = urllib.request.urlopen(urllib.request.Request(
             f"{base}/synthesis?speaker={spk}", data=q, method="POST",
             headers={"Content-Type": "application/json"}), timeout=120).read()
         path.write_bytes(wav)
     return path.read_bytes()
+
+
+_SMALL = set("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
+
+
+def _moras(kana):
+    return sum(1 for ch in kana if ch not in _SMALL and ch not in "・ 　")
+
+
+def audio_marks(sentence):
+    """When each word is spoken: [{b, e, t0, t1}] with b/e = character offsets in the sentence and
+    t0/t1 = seconds into the audio. Built from VOICEVOX's sound lengths, word by word."""
+    spk, text, key = _voice(sentence)
+    q = json.loads(audio_query(spk, text, key))
+    speed = q.get("speedScale") or 1
+    t, times = q.get("prePhonemeLength", 0.1), []
+    for ap in q["accent_phrases"]:
+        for m in ap["moras"]:
+            d = (m.get("consonant_length") or 0) + (m.get("vowel_length") or 0)
+            times.append((t, t + d)); t += d
+        if ap.get("pause_mora"):
+            t += ap["pause_mora"].get("vowel_length") or 0
+    words = [(tk[5], tk[6], _moras(tk[1])) for tk in tokenize(sentence)
+             if tk[4] not in ("補助記号", "空白") and re.search(r"[\u3040-\u30ff\u4e00-\u9fff0-9０-９a-zA-Z]", tk[0])]
+    total, M = sum(w[2] for w in words), len(times)
+    if not total or not M:
+        return {"marks": [], "duration": t / speed}
+    out, cum = [], 0
+    for b, e, n in words:
+        i0, i1 = round(cum * M / total), round((cum + n) * M / total)
+        cum += n
+        if i1 > i0:
+            out.append({"b": b, "e": e, "t0": round(times[i0][0] / speed, 3), "t1": round(times[i1 - 1][1] / speed, 3)})
+    return {"marks": out, "duration": round((t + q.get("postPhonemeLength", 0.1)) / speed, 3)}
 
 
 # JapanesePod101 answers unknown words with this "audio not available" clip (same check Yomitan uses)
@@ -2457,6 +2506,11 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/open_note":
             anki("guiBrowse", query=f"nid:{int(q['nid'])}")
             return self.send(200, {"ok": True})
+        if p == "/api/audio_marks":
+            try:
+                return self.send(200, audio_marks(q["text"]))
+            except OSError as ex:
+                return self.send(502, {"error": f"VOICEVOX not reachable: {ex}"})
         if p == "/api/word_audio":
             try:
                 data, ctype, src = word_audio(q.get("w", ""), q.get("r", ""))

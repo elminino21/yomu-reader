@@ -147,6 +147,14 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s{border-radius:3px;transition:background .2s}
 .s.readmark{}
 .s.playing{background:var(--hl)}
+.speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+#player{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;
+  background:var(--pop);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px 10px;max-width:calc(100vw - 32px)}
+#player button{font-size:15px;padding:3px 10px;min-width:38px}#player button.on{border-color:var(--accent);color:var(--accent)}
+#player button:disabled{opacity:.35}#player .pli{font-size:12px;color:var(--muted);min-width:4.5em;text-align:center}
+body:has(#player) main{padding-bottom:120px}
+#player .plh{flex-basis:100%;text-align:center;font-size:11px;color:var(--muted)}
+#player select{font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 4px}
 ruby rt{font-size:.5em;color:var(--muted);font-family:"Hiragino Sans",sans-serif}
 .w{cursor:pointer;border-radius:2px}
 .w:hover{background:var(--line)}
@@ -510,7 +518,7 @@ async function loadStats(editing = false) {
 }
 
 // ------------------------------------------------------------ stats page
-function leaveViews() { flushPos(); cur = null; inNHK = false; closePop(); stopShadow(); }
+function leaveViews() { flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
 async function showStats() {
   leaveViews(); history.replaceState(null, "", "#stats");
   $("#view").innerHTML = `<h2 class="title">📊 Stats</h2><p class="empty">Loading…</p>`;
@@ -746,6 +754,7 @@ function stopShadow() {
 }
 function startShadow() {
   if (shadow) return stopShadow();
+  plClose();
   const ss = [...document.querySelectorAll(".s")];
   const first = ss.find(el => el.getBoundingClientRect().bottom > 80);
   shadow = {i: first ? +first.dataset.i : 0, stop: false};
@@ -757,7 +766,7 @@ function startShadow() {
     document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
     el?.classList.add("playing"); el?.scrollIntoView({block: "center", behavior: "smooth"});
     const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
-    shadow.audio = a;
+    shadow.audio = a; follow(a, i);
     a.onended = () => { if (!shadow) return; shadow.i++; shadow.timer = setTimeout(step, Math.max(1500, a.duration * 1100)); };
     a.onerror = () => { toast("VOICEVOX not reachable"); stopShadow(); };
     a.play().catch(() => stopShadow());
@@ -915,7 +924,7 @@ function showNew() {
 
 // ------------------------------------------------------------ reading view
 function wordHTML(t) {
-  if (!t.w) return esc(t.s);
+  if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   const kanjiSpan = ch => {
     const st = t.k[ch];
@@ -1244,22 +1253,132 @@ function watchPosition() {
   onscroll = () => { clearTimeout(posTimer); posTimer = setTimeout(() => savePos(), 600); };
 }
 
-// ------------------------------------------------------------ audio
-let audio = null, playingBtn = null;
-async function play(i, btn) {
-  if (audio) { audio.pause(); document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing")); }
-  if (playingBtn === btn) { playingBtn = null; btn.textContent = "▶"; return; }
-  if (playingBtn) playingBtn.textContent = "▶";
-  const s = cur.sentences[i];
-  playingBtn = btn; btn.textContent = "…";
-  audio = new Audio("/api/audio?text=" + encodeURIComponent(s.text));
-  audio.oncanplay = () => { btn.textContent = "■"; $("#s" + i).classList.add("playing"); };
-  audio.onended = audio.onerror = () => {
-    if (audio.error) toast("VOICEVOX not reachable. Start it: ~/Applications/voicevox_engine/run");
-    btn.textContent = "▶"; $("#s" + i)?.classList.remove("playing"); playingBtn = null;
+// ------------------------------------------------------------ audio player: each word lights up as it's spoken;
+// back / replay / pause / next, repeat one sentence, go on by itself, slower or faster
+const player = {i: null, audio: null, loop: false, auto: store.get("plAuto", true), rate: store.get("plRate", 1)};
+// follow an audio of sentence i: fetch when each word is spoken and highlight it as it plays
+function follow(a, i) {
+  let marks = [];
+  a.marks = api("/api/audio_marks?text=" + encodeURIComponent(cur.sentences[i].text)).then(d => marks = d.marks || []).catch(() => []);
+  const el = $("#s" + i);
+  const spans = el ? [...el.querySelectorAll(".w, .p")] : [];
+  let last = null;
+  const clear = () => spans.forEach(x => x.classList.remove("speaking"));
+  const tick = () => {
+    if (a.paused || a.ended) return;
+    const t = a.currentTime;
+    let m = null;
+    for (const x of marks) { if (x.t0 <= t + 0.03) m = x; else break; }
+    if (m && t > m.t1 + 0.35) m = null;       // in a pause between words
+    if (m && player.slice && player.audio === a && m.t0 >= player.slice - 0.05) m = last;   // replaying one word: not the next
+    if (m !== last) {
+      clear();
+      if (m) spans.forEach(x => { if (+x.dataset.b < m.e && +x.dataset.e > m.b) x.classList.add("speaking"); });
+      last = m;
+    }
+    requestAnimationFrame(tick);
   };
-  audio.play().catch(() => {});
+  a.addEventListener("play", () => requestAnimationFrame(tick));
+  a.addEventListener("ended", clear);
+  a.addEventListener("pause", () => { clear(); last = null; });
+  return clear;
 }
+function plStopAudio() {
+  if (player.audio) { const a = player.audio; a.onended = null; a.pause(); player.clear?.(); a.ready?.then(() => URL.revokeObjectURL(a.src)); }
+  player.audio = null;
+  document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+  document.querySelectorAll(".speaking").forEach(e => e.classList.remove("speaking"));
+}
+function plClose() {
+  plStopAudio(); player.i = null; $("#player")?.remove();
+}
+function plBar() {
+  let b = $("#player");
+  if (!b) {
+    b = document.createElement("div"); b.id = "player";
+    b.innerHTML = `<span class="pli"></span>
+      <button data-p="prev" title="Previous sentence">⏮</button>
+      <button data-p="replay" title="Play this sentence again">↺</button>
+      <button data-p="toggle" class="primary" title="Pause / play">⏸</button>
+      <button data-p="next" title="Next sentence">⏭</button>
+      <button data-p="loop" title="Repeat this sentence until you turn it off">🔁</button>
+      <button data-p="auto" title="Go on to the next sentence by itself">⇥ Auto</button>
+      <select data-p="rate" title="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
+      <button data-p="close" title="Close (Esc)">✕</button>
+      <span class="plh">Click a word to hear it again</span>`;
+    document.body.appendChild(b);
+    b.querySelectorAll("button").forEach(x => x.onclick = () => {
+      const k = x.dataset.p, a = player.audio;
+      if (k === "prev") plPlay(Math.max(0, player.i - 1));
+      else if (k === "next") plPlay(player.i + 1);
+      else if (k === "replay") plPlay(player.i);
+      else if (k === "toggle") { if (a && !a.paused) a.pause(); else if (a && !a.ended) a.play(); else plPlay(player.i); }
+      else if (k === "loop") player.loop = !player.loop;
+      else if (k === "auto") { player.auto = !player.auto; store.set("plAuto", player.auto); }
+      else if (k === "close") return plClose();
+      plUpdate();
+    });
+    b.querySelector("select").onchange = e => {
+      player.rate = +e.target.value; store.set("plRate", player.rate);
+      if (player.audio) player.audio.playbackRate = player.rate;
+    };
+  }
+  return b;
+}
+function plUpdate() {
+  const b = $("#player"); if (!b || !cur) return;
+  const a = player.audio, playing = a && !a.paused && !a.ended;
+  b.querySelector(".pli").textContent = `${player.i + 1} / ${cur.sentences.length}`;
+  b.querySelector('[data-p="toggle"]').textContent = playing ? "⏸" : "▶";
+  b.querySelector('[data-p="loop"]').classList.toggle("on", player.loop);
+  b.querySelector('[data-p="auto"]').classList.toggle("on", player.auto);
+  b.querySelector('[data-p="prev"]').disabled = player.i <= 0;
+  b.querySelector('[data-p="next"]').disabled = player.i >= cur.sentences.length - 1;
+  b.querySelector("select").value = String(player.rate);
+}
+// replay one word as it was spoken in its sentence (click a word while the player is open)
+async function plWord(wEl) {
+  const sEl = wEl.closest(".s"); if (!sEl) return;
+  const i = +sEl.dataset.i, b = +wEl.dataset.b, e = +wEl.dataset.e;
+  if (player.i !== i || !player.audio) plPlay(i, true);
+  const a = player.audio;
+  const marks = await a.marks; await a.ready.catch(() => {});
+  const hit = marks.filter(m => m.b < e && m.e > b);
+  if (!hit.length || player.audio !== a) return;
+  const t0 = Math.max(0, Math.min(...hit.map(m => m.t0)) - 0.03), t1 = Math.max(...hit.map(m => m.t1)) + 0.04;
+  clearTimeout(player.timer); a.pause();
+  player.slice = t1; a.currentTime = t0;
+  const stop = () => { if (player.audio !== a || player.slice !== t1) return; if (a.currentTime >= t1) { player.slice = null; a.pause(); setTimeout(flashWord, 40); } else requestAnimationFrame(stop); };
+  const flashWord = () => { wEl.classList.add("speaking"); setTimeout(() => wEl.classList.remove("speaking"), 900); };
+  a.play().then(() => requestAnimationFrame(stop)).catch(() => {});
+}
+function plPlay(i, quiet = false) {
+  if (!cur) return plClose();
+  if (i >= cur.sentences.length) { plStopAudio(); plUpdate(); return; }
+  stopShadow(); plStopAudio(); closePop();
+  player.i = i; plBar();
+  const el = $("#s" + i);
+  el?.classList.add("playing");
+  if (el) { const r = el.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
+  // loaded into memory first, so a word in the middle can be replayed (seeking needs that)
+  const a = new Audio();
+  a.ready = fetch("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text))
+    .then(r => { if (!r.ok) throw new Error(); return r.blob(); })
+    .then(bl => { a.src = URL.createObjectURL(bl); a.playbackRate = player.rate; a.preservesPitch = true; });
+  player.audio = a; player.clear = follow(a, i);
+  a.onplay = a.onpause = plUpdate;
+  a.onended = () => {
+    plUpdate();
+    if (player.slice) { player.slice = null; return; }
+    if (player.loop) player.timer = setTimeout(() => player.audio === a && plPlay(i), 700);
+    else if (player.auto && i < cur.sentences.length - 1) player.timer = setTimeout(() => player.audio === a && plPlay(i + 1), 450);
+    else el?.classList.remove("playing");
+  };
+  a.ready.then(() => { if (!quiet && player.audio === a) return a.play(); })
+    .catch(() => { if (player.audio === a) { toast("VOICEVOX not reachable. Start the VOICEVOX engine"); plUpdate(); } });
+  plUpdate();
+}
+function play(i) { plPlay(i); }
 
 // ------------------------------------------------------------ grammar
 let gOpen = null;
@@ -1775,11 +1894,11 @@ document.addEventListener("click", e => {
   const kj = e.target.closest(".kj");
   if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
   const w = e.target.closest(".w");
-  if (w && !getSelection().toString()) return wordPop(w);
+  if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s")) plWord(w); return wordPop(w); }
   closePop();
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closePop(); closeGrammar(); stopShadow(); }
+  if (e.key === "Escape") { if (!document.querySelector(".pop")) plClose(); closePop(); closeGrammar(); stopShadow(); }
   if (!cur || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (cur.kind === "manga") {
     if (e.key === "ArrowLeft") { e.preventDefault(); mangaGo(mPage + 1); }

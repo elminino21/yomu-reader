@@ -24,6 +24,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 - ◦ menu on each sentence: play it aloud ([VOICEVOX](https://voicevox.hiroshiba.jp/), offline), show its grammar points, or translate it in a pop-up.
 - Grammar points come from your own Anki sentence cards (for example Bunpro-style notes), with meaning and explanation.
   Points you already know can be hidden with 🙈.
+- Audio player: each word lights up as it is spoken. Go back, replay, pause, skip ahead, 🔁 repeat one sentence,
+  go on by itself, or slow it down (0.6×–1.3×). Click any word to hear just that word again, as it was said in the sentence.
 - 🗣 Shadowing mode: plays each sentence, pauses for you to repeat, then goes on.
 
 **Progress**
