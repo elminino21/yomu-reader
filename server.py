@@ -274,6 +274,8 @@ def apply_reading_fixes(toks, manual):
         s = t[0]
         if s in manual:
             t[1] = manual[s]
+        elif s == "宛" and out and (out[-1][0][-1:] in NUMERALS or out[-1][0][-1:] in COUNTERS or out[-1][0] in ("一人", "二人")):
+            t[1] = "ずつ"        # ２回宛 / 一人宛 = ずつ "each" (old spelling); 田中様宛 stays あて
         elif s in READING_FIXES:
             t[1] = READING_FIXES[s]
         elif s in IX.vocab:
@@ -2164,6 +2166,8 @@ def speech_text(sentence):
     s = re.sub(r"[―─—]{1,}", "、", s)
     s = re.sub(r"…+|‥+", "、", s)
     s = re.sub(r"、+", "、", s)
+    # 宛 after a number or counter is ずつ (２回宛, 一人宛); VOICEVOX would say あて
+    s = re.sub(r"([0-9０-９〇一二三四五六七八九十百千万" + "".join(sorted(COUNTERS)) + r"])宛", r"\1ずつ", s)
     return s.strip("、 ")
 
 
