@@ -53,6 +53,12 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .mwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:18px;align-items:start}
 .wrap:has(.mwrap){max-width:1320px}
 .mstage{min-width:0;container-type:inline-size}
+.mview{position:relative;overflow:hidden;width:fit-content;max-width:100%;margin:0 auto;border-radius:4px;touch-action:pan-y}
+.mview.zoomed{cursor:grab;touch-action:none}.mview.dragging{cursor:grabbing}.mview.dragging .mb{pointer-events:none}
+.mpage.anim{transition:transform .28s ease}.mview .mpage{transform-origin:0 0}
+.mzbar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:5;display:flex;gap:4px;align-items:center;background:color-mix(in srgb,var(--pop) 88%,transparent);
+  border:1px solid var(--line);border-radius:10px;padding:4px 6px;opacity:.35;transition:opacity .2s;white-space:nowrap}
+.mview:hover .mzbar,.mzbar:focus-within{opacity:1}.mzbar button{font-size:12px;padding:2px 8px}#zPct{font-size:11px;color:var(--muted);min-width:3.2em;text-align:center}
 .mpage{position:relative;margin:0 auto;height:min(calc((100vh - 150px) * var(--mz,1)), calc(100cqw * var(--ar)));user-select:text}
 .mpage img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px;user-select:none;-webkit-user-drag:none}
 .mb{position:absolute;z-index:2;color:transparent;font-size:calc(var(--fs) * var(--s,1) * 1px);line-height:1.15;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;border-radius:4px;cursor:text}
@@ -1100,10 +1106,16 @@ function renderManga() {
     ${readBanner()}
     <div class="mwrap">
       <div class="mstage">
-        <div class="mpage" id="mpage" style="aspect-ratio:${pg.w}/${pg.h};--ar:${pg.h / pg.w}">
+        <div class="mview" id="mview"><div class="mpage" id="mpage" style="aspect-ratio:${pg.w}/${pg.h};--ar:${pg.h / pg.w}">
           <img src="${pg.img}" alt="page ${mPage + 1}" draggable="false">
           ${pg.blocks.map(b => `<div class="mb${b.v ? " v" : ""}" data-k="${b.k}" style="left:${b.box[0] / pg.w * 100}%;top:${b.box[1] / pg.h * 100}%;width:${(b.box[2] - b.box[0]) / pg.w * 100}%;height:${(b.box[3] - b.box[1]) / pg.h * 100}%;--fs:${b.fs}">${b.lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>`).join("")}
         </div>
+        <div class="mzbar" title="Zoom: pinch or ⌘/Ctrl + scroll · drag to move · double-click to zoom in or back out">
+          <button id="bPrev" title="Previous bubble (↑)">◀ bubble</button>
+          <button id="zOut2" title="Zoom out">−</button><span id="zPct">100%</span><button id="zIn2" title="Zoom in">＋</button>
+          <button id="zFit" title="Whole page">⤢</button>
+          <button id="bNext" class="primary" title="Zoom to the next bubble, in reading order (↓)">bubble ▶</button>
+        </div></div>
         <div class="mnav">
           <button id="mNext" ${mPage >= n - 1 ? "disabled" : ""} title="Next page (← key)">← next</button>
           <span class="mpg">${mPage + 1} / ${n}${pageRead ? ` · <span class="done">✓ read</span>` : ""}</span>
@@ -1119,6 +1131,7 @@ function renderManga() {
       </div>
     </div>`;
   applyMangaZoom();
+  bindPageZoom();
   $("#mNext").onclick = () => mangaGo(mPage + 1);
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
   $("#mRead").onclick = mangaPageRead;
@@ -1140,6 +1153,79 @@ function renderManga() {
   if (d.pages[mPage + 1]) { const im = new Image(); im.src = d.pages[mPage + 1].img; }
   onscroll = null;
 }
+// ---- zoom into the page: pinch / ⌘-scroll / buttons, drag to move, or follow the bubbles one by one
+const pz = {z: 1, x: 0, y: 0, b: -1};   // scale, offset (px), current bubble index on this page
+function pzApply(anim) {
+  const v = $("#mview"), el = $("#mpage"); if (!v || !el) return;
+  const W = el.offsetWidth, H = el.offsetHeight;
+  pz.z = Math.min(5, Math.max(1, pz.z));
+  pz.x = Math.min(0, Math.max(W - W * pz.z, pz.x)); pz.y = Math.min(0, Math.max(H - H * pz.z, pz.y));
+  el.classList.toggle("anim", !!anim);
+  el.style.transform = pz.z === 1 ? "" : `translate(${pz.x}px,${pz.y}px) scale(${pz.z})`;
+  v.classList.toggle("zoomed", pz.z > 1.01);
+  const t = $("#zPct"); if (t) t.textContent = Math.round(pz.z * 100) + "%";
+}
+function pzAt(z, cx, cy, anim) {        // zoom to z keeping the point (cx, cy) of the view still
+  const px = (cx - pz.x) / pz.z, py = (cy - pz.y) / pz.z;
+  pz.z = Math.min(5, Math.max(1, z)); pz.x = cx - px * pz.z; pz.y = cy - py * pz.z;
+  pzApply(anim);
+}
+function pzReset(anim) { pz.z = 1; pz.x = pz.y = 0; pz.b = -1; document.querySelectorAll(".mb.hl, .mtext p.hl").forEach(e => e.classList.remove("hl")); pzApply(anim); }
+function pzBubble(dir) {
+  const pg = cur.pages[mPage], bl = pg.blocks; if (!bl.length) return;
+  const nb = pz.b + dir;
+  if (nb >= bl.length) { pzReset(true); return toast("Last bubble on this page · ← for the next page"); }
+  if (nb < 0) return pzReset(true);
+  pz.b = nb;
+  const b = bl[nb], el = $("#mpage"), W = el.offsetWidth, H = el.offsetHeight;
+  const x0 = b.box[0] / pg.w * W, y0 = b.box[1] / pg.h * H, bw = (b.box[2] - b.box[0]) / pg.w * W, bh = (b.box[3] - b.box[1]) / pg.h * H;
+  // fit the bubble with some of the drawing around it
+  pz.z = Math.min(3.2, Math.max(1.6, Math.min(W / (bw * 2.4), H / (bh * 1.9))));
+  pz.x = W / 2 - (x0 + bw / 2) * pz.z; pz.y = H / 2 - (y0 + bh / 2) * pz.z;
+  pzApply(true);
+  document.querySelectorAll(".mb.hl, .mtext p.hl").forEach(e => e.classList.remove("hl"));
+  $(`.mtext p[data-k="${b.k}"]`)?.classList.add("hl");
+  $(`.mtext p[data-k="${b.k}"]`)?.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+function bindPageZoom() {
+  const v = $("#mview"); if (!v) return;
+  if (pz.keep && pz.z > 1) { const z = pz.z; pz.x = pz.y = 0; pz.b = -1; pz.z = z;  // new page, same zoom: start at the top right
+    const el = $("#mpage"); pz.x = el.offsetWidth - el.offsetWidth * z; }
+  else { pz.z = 1; pz.x = pz.y = 0; pz.b = -1; }
+  pz.keep = false;
+  pzApply();
+  const rel = e => { const r = v.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  v.addEventListener("wheel", e => {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); const [cx, cy] = rel(e); pzAt(pz.z * Math.exp(-e.deltaY * 0.005), cx, cy); }
+    else if (pz.z > 1.01) { e.preventDefault(); pz.x -= e.deltaX; pz.y -= e.deltaY; pzApply(); }
+  }, {passive: false});
+  let drag = null;
+  v.addEventListener("pointerdown", e => {
+    if (pz.z <= 1.01 || e.button !== 0) return;
+    drag = {x: e.clientX, y: e.clientY, ox: pz.x, oy: pz.y, moved: false};
+  });
+  addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (!drag.moved) { drag.moved = true; v.setPointerCapture?.(e.pointerId); v.classList.add("dragging"); getSelection().removeAllRanges(); }
+    pz.x = drag.ox + dx; pz.y = drag.oy + dy; pzApply();
+  });
+  addEventListener("pointerup", () => { if (drag?.moved) { v.classList.remove("dragging"); v.dataset.justDragged = "1"; setTimeout(() => delete v.dataset.justDragged, 50); } drag = null; });
+  v.addEventListener("click", e => { if (v.dataset.justDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  v.addEventListener("dblclick", e => {
+    if (e.target.closest(".mzbar")) return;
+    e.preventDefault(); getSelection().removeAllRanges();
+    if (pz.z > 1.05) pzReset(true); else { const [cx, cy] = rel(e); pzAt(2.5, cx, cy, true); }
+  });
+  const mid = () => { const el = $("#mpage"); return [el.offsetWidth / 2, el.offsetHeight / 2]; };
+  $("#zIn2").onclick = () => pzAt(pz.z * 1.4, ...mid(), true);
+  $("#zOut2").onclick = () => pzAt(pz.z / 1.4, ...mid(), true);
+  $("#zFit").onclick = () => pzReset(true);
+  $("#bNext").onclick = () => pzBubble(1);
+  $("#bPrev").onclick = () => pzBubble(-1);
+}
+
 let mZoom = store.get("mZoom", 1);
 function applyMangaZoom() {
   const el = $("#mpage"); if (!el) return;
@@ -1151,7 +1237,7 @@ addEventListener("resize", () => { if (cur && cur.kind === "manga") applyMangaZo
 function mangaGo(p) {
   if (!cur || p < 0 || p >= cur.pages.length) return;
   closePop(); closeGrammar();
-  mPage = p; renderManga(); scrollTo(0, 0);
+  pz.keep = pz.z > 1.01; mPage = p; renderManga(); scrollTo(0, 0);
   api(`/api/texts/${cur.id}/position`, {position: p, chapter: cur.chapter || 0}).then(loadLib);
 }
 // count this page (sentences not counted yet, or all of them once per page when rereading), then turn
@@ -1978,6 +2064,11 @@ document.addEventListener("keydown", e => {
     if (e.key === "ArrowLeft") { e.preventDefault(); mangaGo(mPage + 1); }
     if (e.key === "ArrowRight") { e.preventDefault(); mangaGo(mPage - 1); }
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); mangaPageRead(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); pzBubble(1); }
+    if (e.key === "ArrowUp") { e.preventDefault(); pzBubble(-1); }
+    if (e.key === "+" || e.key === "=") { const el = $("#mpage"); pzAt(pz.z * 1.4, el.offsetWidth / 2, el.offsetHeight / 2, true); }
+    if (e.key === "-" || e.key === "_") { const el = $("#mpage"); pzAt(pz.z / 1.4, el.offsetWidth / 2, el.offsetHeight / 2, true); }
+    if (e.key === "0") pzReset(true);
     return;
   }
   if (e.key === "+" || e.key === "=") zoom(+1);

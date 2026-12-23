@@ -19,6 +19,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 - Words whose kanji you've all studied are highlighted; confirm you know one 3 times, a week apart, and it counts as learned.
 - Manga: drop a ZIP/RAR/CBZ of pages and it is OCR'd with [mokuro](https://github.com/kha-white/mokuro),
   so every speech bubble can be looked up with Yomitan.
+  Zoom into the page (pinch, ⌘/Ctrl-scroll, double-click), drag to move around, or press ↓ / “bubble ▶”
+  to follow the page bubble by bubble in reading order.
 
 **Understanding**
 - ◦ menu on each sentence: play it aloud ([VOICEVOX](https://voicevox.hiroshiba.jp/), offline), show its grammar points, or translate it in a pop-up.
