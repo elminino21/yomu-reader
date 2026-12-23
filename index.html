@@ -50,7 +50,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lib .rm{display:block;font-size:11px;color:var(--faint, var(--muted))}
 .endread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:36px 0 8px;padding:18px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
 .endread .done{color:var(--kn)}
-.mwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:18px;align-items:start}
+.mwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,var(--mcol,380px));gap:18px;align-items:start}
 .wrap:has(.mwrap){max-width:1320px}
 .mstage{min-width:0;container-type:inline-size}
 .mview{position:relative;overflow:hidden;width:fit-content;max-width:100%;margin:0 auto;border-radius:4px;touch-action:pan-y}
@@ -67,7 +67,10 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .mb:hover,.mb.hl{color:#111;background:rgba(255,255,255,.96);box-shadow:0 0 0 2px var(--accent);z-index:3}
 .mnav{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:8px;flex-wrap:wrap}
 .mnav .mpg{font-size:13px;color:var(--muted);min-width:7em;text-align:center}.mnav .done{color:var(--kn)}
-.mtext{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:calc(var(--fs-reading,20px) * .9);border-left:1px solid var(--line);padding-left:14px}
+.mtext{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;border-left:1px solid var(--line);padding-left:14px}
+.mtext.text{font-size:var(--mfs,18px)}
+.mwrap{--mcol:max(380px, calc(var(--mfs,18px) * 19))}
+.mtsize{display:flex;align-items:center;gap:4px;margin-bottom:6px;font:12px -apple-system,sans-serif;color:var(--muted)}.mtsize button{font-size:12px;padding:1px 8px}
 .mtext p{margin:.3em 0 .7em;padding:2px 4px;border-radius:6px}.mtext p.hl{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .mtext .hint{font:11px/1.45 -apple-system,sans-serif;margin-bottom:8px}
 @media (max-width:900px){.mwrap{grid-template-columns:1fr}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
@@ -1126,12 +1129,16 @@ function renderManga() {
           <span class="zoom" title="Page size"><button id="mzOut">−</button><button id="mzIn">＋</button></span></div>
       </div>
       <div class="mtext text${textCls()}" id="text">
+        <div class="mtsize">Text size <button id="mfsOut" title="Smaller">A−</button><span id="mfsVal"></span><button id="mfsIn" title="Bigger">A+</button></div>
         <div class="hint">Text on this page · hover a bubble to see it there, or use the words below (click = meaning, ◦ = audio · grammar · translate · 📍)</div>
         ${pg.blocks.map(b => byBlock[b.k] ? `<p data-k="${b.k}">${byBlock[b.k].map(sentenceHTML).join("")}</p>` : "").join("") || `<p class="empty">No text found on this page.</p>`}
       </div>
     </div>`;
   applyMangaZoom();
   bindPageZoom();
+  applyMfs();
+  $("#mfsIn").onclick = () => setMfs(+1);
+  $("#mfsOut").onclick = () => setMfs(-1);
   $("#mNext").onclick = () => mangaGo(mPage + 1);
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
   $("#mRead").onclick = mangaPageRead;
@@ -1224,6 +1231,21 @@ function bindPageZoom() {
   $("#zFit").onclick = () => pzReset(true);
   $("#bNext").onclick = () => pzBubble(1);
   $("#bPrev").onclick = () => pzBubble(-1);
+}
+
+// size of the text beside the manga page (its own setting, apart from the reader's text size)
+const MFS = [14, 16, 18, 20, 22, 25, 28, 32, 36, 42];
+let mFs = store.get("mFs", 18);
+function applyMfs() {
+  document.querySelector(".mwrap")?.style.setProperty("--mfs", mFs + "px");
+  const v = $("#mfsVal"); if (v) v.textContent = Math.round(mFs / 18 * 100) + "%";
+  const i = MFS.indexOf(mFs);
+  if ($("#mfsOut")) $("#mfsOut").disabled = i <= 0;
+  if ($("#mfsIn")) $("#mfsIn").disabled = i >= MFS.length - 1;
+}
+function setMfs(dir) {
+  const i = MFS.indexOf(mFs), j = Math.min(MFS.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir));
+  mFs = MFS[j]; store.set("mFs", mFs); applyMfs(); closePop();
 }
 
 let mZoom = store.get("mZoom", 1);
