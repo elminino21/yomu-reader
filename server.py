@@ -2282,6 +2282,11 @@ class H(BaseHTTPRequestHandler):
                         n_ch, chars = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM chapters WHERE text_id=?",
                                                 (r["id"],)).fetchone()
                         extra = {"chapters": n_ch, "chapter": r["chapter"], "author": r["author"]}
+                        if r["kind"] == "manga":       # the page you're on in the current volume, and its length
+                            pos = c.execute("SELECT idx FROM positions WHERE text_id=? AND chapter=?", (r["id"], r["chapter"] or 0)).fetchone()
+                            extra["page"] = pos[0] if pos else 0
+                            extra["pages"] = c.execute("SELECT COUNT(*) FROM manga_pages WHERE text_id=? AND vol=?",
+                                                       (r["id"], r["chapter"] or 0)).fetchone()[0]
                     else:
                         st = text_stats(c, r["id"], len(split_sentences(r["body"])))
                         chars, extra = len(re.sub(r"\s", "", r["body"])), {}

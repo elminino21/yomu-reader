@@ -453,7 +453,7 @@ async function loadLib() {
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
   const li = i => {
     const pct = i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
-    const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters} · ${pct}%`
+    const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters}${i.pages ? ` · p.${i.page + 1}/${i.pages}` : ""} · ${pct}%`
       : i.kind === "book"
       ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
       : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
@@ -1334,7 +1334,9 @@ function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
 async function goChapter(ch) {
   if (!cur || ch < 0 || ch >= cur.chapters.length) return;
   await openText(cur.id, false, ch);   // each chapter keeps its own place
-  savePos(true);                       // and the book now reopens on this chapter
+  if (cur.kind === "manga")            // the series now reopens on this volume, at its page
+    api(`/api/texts/${cur.id}/position`, {position: mPage, chapter: ch}).then(loadLib);
+  else savePos(true);                  // and the book now reopens on this chapter
 }
 
 async function openText(id, keep, ch) {
@@ -1346,7 +1348,8 @@ async function openText(id, keep, ch) {
   const y = scrollY;
   renderText();
   if (keep) scrollTo(0, y);
-  else if (cur.kind === "manga") { mPage = cur.position || 0; mRecount.clear(); renderManga(); scrollTo(0, 0); }
+  else if (cur.kind === "manga") { mPage = cur.position || 0; mRecount.clear(); renderManga(); scrollTo(0, 0);
+    if (mPage > 0) toast(`Back on page ${mPage + 1}, where you left off`); }
   else if (cur.position > 0 && $("#s" + cur.position)) {
     const el = $("#s" + cur.position);
     scrollToSentence(el, cur.offset || 0);
