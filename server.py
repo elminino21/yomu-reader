@@ -429,7 +429,10 @@ class AnkiIndex:
             if not k:
                 continue
             nid = n["noteId"]
-            kanji[k] = "studied" if nid in studied else ("suspended" if nid in susp else "new")
+            st = "studied" if nid in studied else ("suspended" if nid in susp else "new")
+            # the same kanji on two notes: the one you've studied wins
+            if {"studied": 2, "suspended": 1, "new": 0}[st] >= {"studied": 2, "suspended": 1, "new": 0}.get(kanji.get(k), -1):
+                kanji[k] = st
             if nid in studied:
                 card_k.update({cid: k for cid in n.get("cards", [])})
             try:
@@ -2770,6 +2773,19 @@ class H(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
+def anki_autosync(every=1800):
+    """Re-read Anki every 30 minutes (and once soon after start), so kanji you start studying count
+    without pressing Refresh. Quietly skipped while Anki is closed."""
+    time.sleep(60)
+    while True:
+        try:
+            anki("version")
+            IX.build(); IX.error = None
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(every)
+
+
 def main():
     init_db()
     if not IX.load():
@@ -2778,6 +2794,7 @@ def main():
         except Exception as ex:  # noqa: BLE001
             IX.error = str(ex)
             print("Anki not reachable; furigana/grammar data empty until you press Refresh:", ex)
+    threading.Thread(target=anki_autosync, daemon=True).start()
     port = int(os.environ.get("READER_PORT") or CFG["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
