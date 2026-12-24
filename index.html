@@ -144,6 +144,9 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .wc .ww{font:17px "Hiragino Mincho ProN",serif}.wc .wr{font-size:10px;color:var(--muted)}.wc .wl{font-size:9px;color:var(--muted)}
 .wc.cand{border-color:var(--kn-faint)}.wc.on{background:color-mix(in srgb,var(--known) 22%,transparent);border-color:var(--known)}
 .wcheck .row{display:flex;gap:6px;flex-wrap:wrap}
+.kjlpt{display:inline-block;font:700 12px/1.5 -apple-system,sans-serif;padding:0 8px;margin:0 4px;border-radius:10px;
+  color:var(--bg);background:var(--accent);vertical-align:1px;letter-spacing:.02em}
+.kjlpt.lv5,.kjlpt.lv4{background:var(--known)}.kjlpt.lv3{background:#d3a648;color:#1a1410}.kjlpt.lv2{background:var(--accent)}.kjlpt.lv1{background:#d9605a}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -2206,7 +2209,7 @@ function renderKanji(p, d, kEl) {
         ${kanjiBig && (d.strokes || []).length ? `<div class="k-stroke-bar"><button id="kprev" title="Previous stroke">‹</button><button id="kplay" title="Play stroke order">▶</button><button id="knext" title="Next stroke">›</button><button id="knum" title="Stroke numbers">#</button></div>` : ""}</div>
       <div class="kinfo">
         <div class="kkw">${esc(d.keyword || "")}</div>
-        <div class="why ${d.status === "studied" ? "k" : ""}">${label}${d.jlpt ? ` · JLPT ${esc(d.jlpt.replace(/^N?/, "N"))}` : ""}${d.nstrokes ? ` · ${esc(d.nstrokes)} strokes` : ""}</div>
+        <div class="why ${d.status === "studied" ? "k" : ""}">${label}${d.jlpt ? ` <span class="kjlpt lv${esc(d.jlpt.replace(/^N?/, ""))}" title="JLPT level of this kanji">JLPT ${esc(d.jlpt.replace(/^N?/, "N"))}</span>` : ""}${d.nstrokes ? ` · ${esc(d.nstrokes)} strokes` : ""}</div>
         ${d.on || d.kun ? `<div class="rd">音 ${esc(d.on || "–")}<br>訓 ${esc(d.kun || "–")}</div>` : ""}
       </div>
       <button class="kexp" title="${kanjiBig ? "Smaller" : "Expand"}">${kanjiBig ? "⤡" : "⤢"}</button>
