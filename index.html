@@ -369,6 +369,29 @@ p > .ctl:first-child .b:first-child{margin-left:0}
 .gpanel{font:14px/1.6 -apple-system,"Hiragino Sans",sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:-.3em 0 1.2em}
 .gpanel .head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .gpanel .head .sp{flex:1}
+/* ⤢ big grammar view */
+.gx-back{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:85;display:flex;justify-content:center;align-items:flex-start;padding:28px 18px;overflow:auto}
+.gx{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:1100px;width:100%;padding:22px 26px 30px;position:relative;font:15px/1.65 -apple-system,"Hiragino Sans",sans-serif}
+.gx .gxhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}.gx .gxhead b{font-size:18px}.gx .gxhead .sp{flex:1}
+.gx .gxsent{font:30px/2.3 "Hiragino Mincho ProN",serif;padding:14px 18px;background:var(--bg);border-radius:10px;margin-bottom:8px}
+.gx .gxsent mark{color:inherit;border-radius:4px;padding:0 1px;transition:box-shadow .2s, background .2s}
+.gx .gxsent mark.glow{box-shadow:0 0 0 2px var(--gc),0 0 18px var(--gc)}
+.gx .gxsent mark.dim{opacity:.5}
+.gx .legend{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.gx .legend button{font-size:14px;padding:4px 12px;border-radius:999px;border:1px solid var(--gc);background:color-mix(in srgb,var(--gc) 22%,transparent)}
+.gx .legend button.on{background:color-mix(in srgb,var(--gc) 45%,transparent)}
+.gx .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:16px}
+.gx .gcard{border:1px solid var(--line);border-left:6px solid var(--gc);border-radius:10px;padding:14px 16px;background:var(--bg);scroll-margin-top:20px}
+.gx .gcard.flash{box-shadow:0 0 0 2px var(--gc)}
+.gx .gcard h4{margin:0;font:600 22px "Hiragino Mincho ProN",serif;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gx .gcard .gmean{font-size:15px;margin:4px 0 8px}
+.gx .gcard .gsec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:12px 0 4px}
+.gx .gcard .ex{font:17px/1.8 "Hiragino Mincho ProN",serif;margin:6px 0;padding:6px 10px;border-radius:6px;background:var(--panel)}
+.gx .gcard .ex small{display:block;font:12.5px/1.5 -apple-system,sans-serif;color:var(--muted)}
+.gx .gcard .ex mark.gp{background:color-mix(in srgb,var(--gc) 40%,transparent);color:inherit;border-radius:3px}
+.gx .gcard .rel{display:flex;flex-wrap:wrap;gap:6px}.gx .gcard .rel button{font-size:13px}
+.gx .gcard .relbox .gcard{margin-top:10px;border-left-style:dashed}
+.gx .gcard .explain{font-size:14px}
 .gpanel .src{font:18px/1.9 "Hiragino Mincho ProN",serif;margin-bottom:8px}
 .gm{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:6px;cursor:pointer}
 .gm:hover,.gm.on{background:var(--bg)}
@@ -2415,12 +2438,13 @@ async function fillGrammar(i, panel, showHidden) {
   const hiddenRow = hiddenHere.length ? `<div class="ghidden">${showHidden
       ? `<span class="hint">Hidden here:</span>${hiddenHere.map(p => `<button data-show="${esc(p)}" title="Show it again">${esc(p)} ↺</button>`).join("")}`
       : `<a href="#" class="showhid" title="Points you hid with 🙈 that also match here: click to see them and bring one back">${hiddenHere.length} hidden point${hiddenHere.length > 1 ? "s" : ""} in this sentence</a>`}</div>` : "";
-  panel.innerHTML = `<div class="head"><b>Grammar in this sentence</b><span class="hint">from your Anki sentence decks</span><span class="sp"></span><button class="x">Close</button></div>
+  panel.innerHTML = `<div class="head"><b>Grammar in this sentence</b><span class="hint">from your Anki sentence decks</span><span class="sp"></span>${matches.length ? `<button class="gxbtn" title="Open it big: the sentence with each pattern lit up, every explanation and your Anki examples at once">⤢ Expand</button>` : ""}<button class="x">Close</button></div>
     ${panel.closest("#dock") ? `<div class="src">${esc(s.text)}</div>` : ""}
     ${list || `<div class="empty">${hiddenHere.length ? "Nothing new here: everything that matched is hidden." : "No grammar points from your decks matched this sentence."}</div>`}
     ${hiddenRow}
     <div class="detail" hidden></div>`;
   panel.querySelector(".x").onclick = closeGrammar;
+  panel.querySelector(".gxbtn")?.addEventListener("click", e => { e.stopPropagation(); expandGrammar(i); });
   // 🙈 hides the point shown in that row (the selected alternative, if any)
   panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => {
     e.stopPropagation();
@@ -2447,6 +2471,87 @@ async function fillGrammar(i, panel, showHidden) {
     highlightSentence(i, matches, mi);
     showPoint(panel.querySelector(".detail"), matches[mi].point);
   });
+}
+
+
+// ------------------------------------------------------------ ⤢ big grammar view: the sentence large with every pattern
+// in its own soft colour, and each point's explanation, Anki examples and related points open at once
+const GCOL = ["#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#f97316", "#06b6d4", "#84cc16", "#ef4444", "#14b8a6"];
+async function expandGrammar(i) {
+  const s = cur.sentences[i];
+  const {matches} = await api("/api/grammar?text=" + encodeURIComponent(s.text));
+  const groups = [];
+  matches.forEach((m, mi) => { const key = JSON.stringify(m.spans); let g = groups.find(x => x.key === key); if (!g) groups.push(g = {key, items: []}); g.items.push(mi); });
+  groups.forEach(g => g.items.sort((a, b) => matches[b].notes - matches[a].notes));
+  const pts = groups.map((g, gi) => ({...matches[g.items[0]], col: GCOL[gi % GCOL.length], gi, alts: g.items.slice(1).map(x => matches[x])}));
+  // which group colours each character (shorter patterns win where they overlap, so they stay visible)
+  const cover = new Map();
+  [...pts].sort((a, b) => b.spans.reduce((n, [x, y]) => n + y - x, 0) - a.spans.reduce((n, [x, y]) => n + y - x, 0))
+    .forEach(p => p.spans.forEach(([b, e]) => { for (let c = b; c < e; c++) cover.set(c, p.gi); }));
+  const sentHTML = s.toks.map(t => {
+    const b = t.b ?? null, e = t.e ?? (b != null ? b + t.s.length : null);
+    if (b == null) return wordHTML(t);
+    if (t.w) { const g = cover.get(b); return g == null ? wordHTML(t) : `<mark data-g="${g}" style="--gc:${pts[g].col};background:color-mix(in srgb,${pts[g].col} 30%,transparent)">${wordHTML(t)}</mark>`; }
+    let out = "";
+    [...t.s].forEach((ch, k) => { const g = cover.get(b + k); out += g == null ? esc(ch) : `<mark data-g="${g}" style="--gc:${pts[g].col};background:color-mix(in srgb,${pts[g].col} 30%,transparent)">${esc(ch)}</mark>`; });
+    return out;
+  }).join("").replace(/<\/mark><mark data-g="(\d+)" style="[^"]*">/g, (m0, g, off, str) => {
+    // merge neighbours of the same colour into one highlight
+    const prev = str.slice(0, off).match(/<mark data-g="(\d+)"[^>]*>(?![\s\S]*<mark)/);
+    return prev && prev[1] === g ? "" : m0;
+  });
+  const back = document.createElement("div"); back.className = "gx-back";
+  back.innerHTML = `<div class="gx"><div class="gxhead"><b>文 Grammar in this sentence</b><span class="hint">${pts.length} pattern${pts.length > 1 ? "s" : ""} from your Anki decks · click one to light it up</span><span class="sp"></span><button class="x" title="Close (Esc)">✕ Close</button></div>
+    <div class="gxsent text${textCls()}">${sentHTML}</div>
+    <div class="legend">${pts.map(p => `<button data-g="${p.gi}" style="--gc:${p.col}">${p.level ? `<b>${p.level}</b> ` : ""}${esc(p.point)}</button>`).join("")}</div>
+    <div class="cards">${pts.map(p => `<div class="gcard" id="gxc${p.gi}" style="--gc:${p.col}"><div class="empty">Loading ${esc(p.point)}…</div></div>`).join("")}</div></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); removeEventListener("keydown", onKey, true); };
+  const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  addEventListener("keydown", onKey, true);
+  back.onclick = e => { if (e.target === back || e.target.closest(".gxhead .x")) close(); };
+  const light = gi => {
+    back.querySelectorAll(".gxsent mark").forEach(m => { m.classList.toggle("glow", +m.dataset.g === gi); m.classList.toggle("dim", gi != null && +m.dataset.g !== gi); });
+    back.querySelectorAll(".legend button").forEach(b => b.classList.toggle("on", +b.dataset.g === gi));
+  };
+  back.querySelectorAll(".legend button, .gxsent mark").forEach(b => b.onclick = e => {
+    if (b.closest(".gxsent") && e.target.closest(".w")) return;     // a word in the sentence: its usual popup
+    const gi = +b.dataset.g, card = back.querySelector("#gxc" + gi);
+    light(gi); card.scrollIntoView({block: "nearest", behavior: "smooth"});
+    card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 900);
+  });
+  // each point's full card
+  const exHTML = x => { let out = "", pos = 0; for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; } return out + esc(x.jp.slice(pos)); };
+  const cardHTML = (d, alts = []) => `
+    <h4>${d.level ? `<span class="lv">${d.level}</span>` : ""}${esc(d.point)}<span class="sp" style="flex:1"></span>${weakButton(d.point, d.weak)}</h4>
+    ${d.meaning ? `<div class="gmean">${esc(d.meaning)}</div>` : ""}
+    <div class="hint">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} of its Anki cards reviewed</div>
+    ${alts.length ? `<div class="hint">Same words could also be: ${alts.map(a => esc(a.point)).join(", ")}</div>` : ""}
+    ${d.explain ? `<div class="gsec">How it works</div><div class="explain">${d.explain}</div>` : ""}
+    ${d.examples.length ? `<div class="gsec">Examples from your Anki cards</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)} · <a href="#" data-nid="${x.nid}">open in Anki</a></small></div>`).join("") : ""}
+    ${d.related.length ? `<div class="gsec">Related grammar in your deck</div><div class="rel">${d.related.map(r => `<button data-rp="${esc(r.point)}" title="${esc(r.meaning || "")}">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div><div class="relbox"></div>` : ""}`;
+  const bindCard = (box, point) => {
+    box.querySelectorAll(".explain").forEach(x => styleExplain(x, point));
+    bindWeak(box, () => fill(box, point));
+    box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
+    box.querySelectorAll(":scope > .rel button[data-rp]").forEach(b => b.onclick = async () => {
+      const rb = box.querySelector(":scope > .relbox"), rp = b.dataset.rp;
+      const open = rb.querySelector(`[data-point="${CSS.escape(rp)}"]`);
+      if (open) { open.remove(); b.classList.remove("on"); return; }
+      b.classList.add("on");
+      const sub = document.createElement("div"); sub.className = "gcard"; sub.dataset.point = rp; sub.innerHTML = `<div class="empty">Loading ${esc(rp)}…</div>`;
+      rb.appendChild(sub);
+      const d = await api("/api/grammar/point?point=" + encodeURIComponent(rp)).catch(() => null);
+      if (!d) { sub.innerHTML = `<div class="empty">Couldn't load ${esc(rp)}</div>`; return; }
+      sub.innerHTML = cardHTML(d); bindCard(sub, rp);
+    });
+  };
+  const fill = async (box, point, alts) => {
+    const d = await api("/api/grammar/point?point=" + encodeURIComponent(point)).catch(() => null);
+    if (!d) { box.innerHTML = `<div class="empty">Couldn't load ${esc(point)} (is Anki running?)</div>`; return; }
+    box.innerHTML = cardHTML(d, alts); bindCard(box, point);
+  };
+  pts.forEach(p => fill(back.querySelector("#gxc" + p.gi), p.point, p.alts));
 }
 
 // ---- 🤖 Ask AI: a tutor for one sentence (understand it, grammar, translation, examples, try your own; speak 🎤 or type)
