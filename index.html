@@ -51,9 +51,9 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .endread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:36px 0 8px;padding:18px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
 .endread .done{color:var(--kn)}
 /* manga: the page has its own size (Page − / ＋), the text beside it takes whatever room is left */
-.mwrap{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.mwrap{display:flex;flex-wrap:nowrap;gap:18px;align-items:flex-start}
 .wrap:has(.mwrap){max-width:none;padding-left:clamp(12px,2vw,28px);padding-right:clamp(12px,2vw,28px)}
-.mstage{flex:0 0 auto;max-width:100%;width:calc((100vh - 150px) * var(--mz,1) / var(--ar,1.42))}
+.mstage{flex:0 1 auto;min-width:0;max-width:100%;width:calc((100vh - 150px) * var(--mz,1) / var(--ar,1.42))}
 .mview{position:relative;overflow:hidden;width:fit-content;max-width:100%;margin:0 auto;border-radius:4px;touch-action:pan-y}
 .mview.zoomed{cursor:grab;touch-action:none}.mview.dragging{cursor:grabbing}.mview.dragging .mb{pointer-events:none}
 .mpage.anim{transition:transform .28s ease}.mview .mpage{transform-origin:0 0}
@@ -72,11 +72,13 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .mtext{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;border-left:1px solid var(--line);padding-left:14px}
 .mtext.text{font-size:var(--mfs,18px)}
 .mwrap{--mcol:max(340px, calc(var(--mfs,18px) * 19))}
-.mwrap .mtext{flex:1 1 var(--mcol);min-width:280px}
+/* the text always sits beside the page: it takes the room that's left (at least 300px); bigger text wraps
+   inside its column, it never pushes the page smaller */
+.mwrap .mtext{flex:1 1 300px;min-width:300px}
 .mtsize{display:flex;align-items:center;gap:4px;margin-bottom:6px;font:12px -apple-system,sans-serif;color:var(--muted)}.mtsize button{font-size:12px;padding:1px 8px}
 .mtext p{margin:.3em 0 .7em;padding:2px 4px;border-radius:6px}.mtext p.hl{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .mtext .hint{font:11px/1.45 -apple-system,sans-serif;margin-bottom:8px}
-@media (max-width:900px){.mstage{width:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
+@media (max-width:900px){.mwrap{flex-wrap:wrap}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
 .readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
 .readbanner.re{border-color:var(--line);background:var(--panel);color:var(--muted)}
