@@ -189,6 +189,20 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s.readmark{}
 .s.playing{background:var(--hl)}
 .speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+.aipanel .aiacts{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 10px}.aipanel .aiacts button{font-size:12px;padding:3px 9px}
+.aipanel .aiacts button.on{border-color:var(--accent);color:var(--accent)}
+.aipanel .conv{position:relative;display:flex;flex-direction:column;gap:10px;max-height:min(60vh,640px);overflow:auto;padding-right:2px}
+#dock:has(.aipanel){overflow:hidden}#dock .aipanel{display:flex;flex-direction:column;max-height:calc(100vh - 26px)}#dock .aipanel .conv{flex:1 1 auto;min-height:60px;max-height:none}
+.aipanel .msg{line-height:1.65;font-size:14px}.aipanel .msg.user{align-self:flex-end;max-width:88%;background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:10px 10px 2px 10px;padding:6px 10px}
+.aipanel .msg.ai{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.aipanel .msg.ai h5{margin:.6em 0 .2em;font-size:13px;color:var(--accent)}.aipanel .msg.ai h5:first-child{margin-top:0}
+.aipanel .msg.ai p{margin:.35em 0}.aipanel .msg.ai ul{margin:.3em 0;padding-left:1.2em}.aipanel .msg.ai li{margin:.2em 0}
+.aipanel .msg .tag{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.aipanel .msg.err{color:#e5484d}.aipanel .think{color:var(--muted);font-size:13px}
+.aipanel .ask{display:flex;gap:6px;align-items:flex-end;margin-top:10px}
+.aipanel .ask textarea{flex:1;min-height:38px;max-height:160px;resize:vertical;font:15px/1.5 "Hiragino Sans",sans-serif;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.aipanel .ask button{height:38px}.aipanel .mic.rec{border-color:#e5484d;color:#e5484d;animation:audiopulse 1.2s infinite}
+.aipanel .askhint{font-size:11px;color:var(--muted);margin-top:4px}
 #dock{position:fixed;top:12px;z-index:30;max-height:calc(100vh - 24px);overflow:auto;display:none;font-size:13px}
 #dock.on{display:block}#dock .gpanel{margin:0}#dock .gpanel .head{flex-wrap:wrap}#dock .gpanel .head .hint{flex-basis:100%;order:3}#dock .gpanel .src{font-size:16px;line-height:1.8}
 #dock .gm{flex-wrap:wrap;row-gap:2px}#dock .gm .pt{white-space:nowrap}#dock .gm .mn{flex:1 1 140px;min-width:0}
@@ -1907,6 +1921,7 @@ function play(i) { plPlay(i); }
 let gOpen = null;
 function closeGrammar() {
   document.querySelectorAll(".gpanel").forEach(e => e.remove());
+  document.querySelectorAll(".s.resumed").forEach(e => e.classList.remove("resumed"));
   document.querySelectorAll(".ctl.on, .gram.on").forEach(e => e.classList.remove("on"));
   if (gOpen !== null && cur) {
     const s = cur.sentences[gOpen], el = $("#s" + gOpen);
@@ -2024,6 +2039,120 @@ async function fillGrammar(i, panel, showHidden) {
   });
 }
 
+// ---- 🤖 Ask AI: a tutor for one sentence (understand it, grammar, translation, examples, try your own; speak 🎤 or type)
+let aiOK = false, aiWhy = "";
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+api("/api/ai/status").then(r => { aiOK = r.ok; aiWhy = r.why || ""; }).catch(() => {});
+const aiConv = {};   // conversation per sentence, kept while the page is open
+const AI_ACTS = [["understand", "💡 Understand it", "What it really says here, chunk by chunk"],
+  ["grammar", "文 Grammar in context", "The grammar patterns and why they're used here"],
+  ["translate", "訳 Natural translation", "A natural English version, then a closer one with notes"],
+  ["example", "＋ One more example", "A new sentence with the same grammar"],
+  ["own", "✍ Try my own", "Say or type your own Japanese sentence and get feedback"]];
+const AI_LABEL = {understand: "💡 Understand it", grammar: "文 Grammar in context", translate: "訳 Natural translation", example: "＋ One more example"};
+function mdLite(t) {
+  const lines = esc(t).split("\n"), out = []; let ul = false;
+  const inl = x => x.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  for (const l of lines) {
+    const m = l.match(/^\s*[-*•]\s+(.*)/);
+    if (m) { if (!ul) { out.push("<ul>"); ul = true; } out.push(`<li>${inl(m[1])}</li>`); continue; }
+    if (ul) { out.push("</ul>"); ul = false; }
+    const h = l.match(/^#{1,6}\s+(.*)/);
+    if (h) out.push(`<h5>${inl(h[1])}</h5>`);
+    else if (l.trim()) out.push(`<p>${inl(l)}</p>`);
+  }
+  if (ul) out.push("</ul>");
+  return out.join("");
+}
+function openAI(i, mode) {
+  closeGrammar(); closePop();
+  const s = cur.sentences[i], key = `${cur.id}:${cur.chapter || 0}:${i}`;
+  const conv = aiConv[key] ||= {msgs: [], own: false};
+  const panel = document.createElement("div");
+  panel.className = "gpanel aipanel";
+  if (docked) { const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; }
+  else $("#s" + i).closest("p").after(panel);
+  $("#s" + i).classList.add("resumed");
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="x">Close</button></div>
+    <div class="src">${esc(s.text)}</div>
+    <div class="aiacts">${AI_ACTS.map(([k, l, t]) => `<button data-m="${k}" title="${t}">${l}</button>`).join("")}
+      <button data-hard title="Keep it in ★ Saved as a hard sentence">★ Mark hard</button></div>
+    <div class="conv"></div>
+    <div class="ask"><textarea rows="1" placeholder="Ask anything about it… (English or Japanese)"></textarea>
+      ${SR ? `<button class="mic" title="Speak Japanese: what you say is written in the box, so you can fix it before sending (Chrome sends the audio to Google to recognize it)">🎤</button>` : ""}
+      <button class="primary send" title="Send (Enter · Shift+Enter for a new line)">Send</button></div>
+    <div class="askhint"></div>`;
+  const convEl = $(".conv", panel), ta = $("textarea", panel), hint = $(".askhint", panel), sendB = $(".send", panel);
+  const setOwn = on => {
+    conv.own = on;
+    $$(".aiacts [data-m]", panel).forEach(b => b.classList.toggle("on", on && b.dataset.m === "own"));
+    ta.placeholder = on ? "Your own sentence in Japanese: 🎤 say it or type it" : "Ask anything about it… (English or Japanese)";
+    sendB.textContent = on ? "Check" : "Send";
+    hint.textContent = on ? "Make a sentence like this one (same grammar or words). It's fine if it's broken: the tutor works out what you meant." : "";
+    if (on) ta.focus();
+  };
+  const draw = () => {
+    convEl.innerHTML = conv.msgs.map(m => m.role === "user" ? `<div class="msg user">${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}${esc(m.text)}</div>`
+      : m.role === "err" ? `<div class="msg err">${esc(m.text)}</div>` : `<div class="msg ai">${mdLite(m.text)}</div>`).join("")
+      + (conv.busy ? `<div class="think"><span class="plspin"></span> thinking… (about 5–15 s)</div>` : "");
+    const last = convEl.lastElementChild;   // a new answer: show its start; otherwise the bottom
+    if (last) convEl.scrollTop = last.classList.contains("ai") ? last.offsetTop - 4 : convEl.scrollHeight;
+  };
+  const ask = async (m, extra = {}, userText, tag) => {
+    if (conv.busy) return;
+    if (userText) conv.msgs.push({role: "user", text: userText, tag});
+    else conv.msgs.push({role: "user", text: AI_LABEL[m] || m, tag: ""});
+    conv.busy = true; draw();
+    const history = conv.msgs.slice(0, -1).filter(x => x.role !== "err").map(x => ({role: x.role, text: x.text}));
+    try {
+      const r = await api("/api/ai", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, mode: m, history, ...extra});
+      conv.msgs.push(r.error ? {role: "err", text: "⚠ " + r.error} : {role: "ai", text: r.answer});
+    } catch (e) { conv.msgs.push({role: "err", text: "⚠ " + e.message}); }
+    conv.busy = false;
+    if (panel.isConnected) draw();
+  };
+  $(".x", panel).onclick = closeGrammar;
+  $$(".aiacts [data-m]", panel).forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    if (b.dataset.m === "own") return setOwn(!conv.own);
+    setOwn(false); ask(b.dataset.m);
+  });
+  $("[data-hard]", panel).onclick = async e => {
+    e.stopPropagation();
+    await api("/api/saved", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, text: s.text, reason: "confused"});
+    toast("★ Saved as hard");
+  };
+  const send = () => {
+    const t = ta.value.trim(); if (!t || conv.busy) return;
+    ta.value = "";
+    if (conv.own) ask("own", {attempt: t}, t, "✍ my sentence");
+    else ask("chat", {question: t}, t);
+  };
+  sendB.onclick = e => { e.stopPropagation(); send(); };
+  ta.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  ta.onclick = e => e.stopPropagation();
+  // 🎤 speech → text (Japanese); the words land in the box so you can fix them
+  const mic = $(".mic", panel);
+  if (mic) {
+    let rec = null;
+    mic.onclick = e => {
+      e.stopPropagation();
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = true;
+      const before = ta.value ? ta.value.replace(/\s*$/, "") : "";
+      rec.onresult = ev => { let t = ""; for (const r of ev.results) t += r[0].transcript; ta.value = before + t; };
+      rec.onerror = ev => { toast(ev.error === "not-allowed" ? "Microphone blocked: allow it for this page (address bar)" : "🎤 " + ev.error); };
+      rec.onend = () => { rec = null; mic.classList.remove("rec"); mic.textContent = "🎤"; hint.textContent = conv.own ? "Fix anything it misheard, then Check." : ""; ta.focus(); };
+      rec.start(); mic.classList.add("rec"); mic.textContent = "■";
+      hint.textContent = "Listening… speak Japanese, then press ■ (or pause).";
+    };
+  }
+  panel.onclick = e => e.stopPropagation();
+  setOwn(conv.own); draw();
+  if (mode && !conv.msgs.length) ask(mode);
+}
+
 // ---- weak grammar (sent to the grammar_pause add-on in Anki) ----
 let weakNow = {};
 const weakButton = (point, st) => st === "weak" ? `<button class="weakbtn on" data-weak="${esc(point)}" data-op="unweak" title="Stop prioritizing in Anki">🛑 Weak · undo</button>`
@@ -2103,16 +2232,22 @@ function sentenceMenu(i, el) {
       <button data-act="pin" title="Count everything up to this sentence as read and leave a pin here"><b>📍</b>Read up to here</button>
       <button data-act="save" title="Keep this sentence in ★ Saved"><b>★</b>Save</button>
       <button data-act="anki" title="Make a card for your sentence deck in Anki"><b>＋</b>Add to Anki</button>
-      <button data-act="confused" title="Save it as hard and look at its grammar (mark points weak there)"><b>？</b>Didn't get it</button></div>`);
+      <button data-act="confused" title="Save it as hard (★ Saved) and get help understanding it"><b>？</b>Didn't get it</button>
+      <button data-act="ai" title="Talk about this sentence with the AI tutor: what it really says, grammar, examples, try your own (you can speak Japanese 🎤)"><b>🤖</b>Ask AI</button></div>`);
   p.style.padding = "4px";
   el.parentElement.classList.add("menuon");
   p.querySelector('[data-act="play"]').onclick = e => play(i, p.querySelector(".pl"));
   p.querySelector('[data-act="gram"]').onclick = () => { closePop(); openGrammar(i, el); };
+  const aiB = p.querySelector('[data-act="ai"]');
+  if (!aiOK) { aiB.disabled = true; aiB.title = aiWhy || "Ask AI isn't available"; }
+  aiB.onclick = () => { closePop(); openAI(i, "understand"); };
   const save = async reason => {
     const s = cur.sentences[i];
     await api("/api/saved", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, text: s.text, reason});
     closePop();
-    if (reason === "confused") { toast("Saved as hard · mark the grammar you're weak on"); openGrammar(i, el); }
+    if (reason === "confused") {
+      if (aiOK) { toast("★ Saved as hard · the tutor explains it below"); openAI(i, "understand"); }
+      else { toast("Saved as hard · mark the grammar you're weak on"); openGrammar(i, el); } }
     else toast("★ Saved");
   };
   p.querySelector('[data-act="save"]').onclick = () => save("saved");

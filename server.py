@@ -45,6 +45,9 @@ DICT_DB = Path(os.path.expanduser(_user_cfg.get("dictionary_db") or str(_YOMILEN
 
 DEFAULT_CONFIG = {
     "port": 8790,
+    "ai_backend": "claude-cli",
+    "ai_model": "sonnet",
+    "drop_stale_days": 365,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
     "speaker": 14,               # 冥鳴ひまり
@@ -150,6 +153,9 @@ SETTINGS = [
     ("sentence_audio_field", "Anki", "Field for the sentence audio", "text", "VOICEVOX reads the sentence and the sound goes at the end of this field. Empty = no audio", False),
     ("confirm_needed", "Known words", "Checks before a word counts as learned", "int", "For words whose kanji you've all studied", False),
     ("confirm_gap_days", "Known words", "Days between checks", "int", "", False),
+    ("drop_stale_days", "Library", "Dropped books become \"No longer interested\" after (days)", "int", "They stay in the list, just grouped apart", False),
+    ("ai_backend", "AI tutor", "AI tutor", "text", "claude-cli = the Claude Code command on this Mac (your account) · off = hide Ask AI", False),
+    ("ai_model", "AI tutor", "Model", "text", "sonnet (good and quick) · opus (best, slower) · haiku (fastest)", False),
     ("link_keep_days", "Library", "Remove read articles after (days)", "int", "Stats stay. 📌 Keep stops removal", False),
     ("voicevox_url", "Audio", "VOICEVOX address", "text", "Optional local text-to-speech engine", False),
     ("speaker", "Audio", "Voice id", "int", "VOICEVOX speaker id (14 = 冥鳴ひまり)", False),
@@ -593,7 +599,7 @@ def init_db():
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(texts)")}
         for col, ddl in (("kind", "TEXT DEFAULT 'text'"), ("chapter", "INTEGER DEFAULT 0"), ("author", "TEXT"), ("level", "TEXT"),
-                         ("removed", "REAL"), ("kept", "INTEGER DEFAULT 0")):
+                         ("removed", "REAL"), ("kept", "INTEGER DEFAULT 0"), ("dropped", "REAL"), ("reread_from", "REAL")):
             if col not in cols:
                 c.execute(f"ALTER TABLE texts ADD COLUMN {col} {ddl}")
         rcols = {r[1] for r in c.execute("PRAGMA table_info(reads)")}
@@ -1718,6 +1724,7 @@ def text_payload(tid, ch=None):
     nm = names_for(tid)
     return {"id": tid, "keep_days": CFG["link_keep_days"], "kind": t["kind"], "title": t["title"], "source": t["source"], "status": t["status"], "level": t["level"],
             "position": saved[0] if saved else (t["position"] if same_ch else 0), "offset": saved[1] if saved else 0, "pin": pin[0] if pin else None, "pin_hi": pin[1] if pin else None,
+            "rereading": bool(t["reread_from"] and fin[0] and (fin[1] or 0) < t["reread_from"]), "dropped": t["status"] == "dropped",
             "finished_n": fin[0], "finished_at": fin[1], "kept": bool(t["kept"]), "is_link": is_link(t["source"]), "stats": stats, **extra,
             "sentences": [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
                            "toks": render_sentence(s, manual, mread, conf, nm)} for i, (p, s) in enumerate(sents)]}
@@ -1727,6 +1734,104 @@ def last_pin(c, tid):
     """The 📍 placed most recently in this text, in any chapter / volume."""
     r = c.execute("SELECT chapter, idx FROM pins WHERE text_id=? ORDER BY ts DESC LIMIT 1", (tid,)).fetchone()
     return {"chapter": r[0], "idx": r[1]} if r else None
+
+
+
+# ---------------------------------------------------------------- AI tutor (Ask AI on a sentence)
+AI_SYSTEM = """You are a warm, patient Japanese tutor inside a reading app. The learner speaks English, reads at about
+JLPT N3 and is studying N2/N1 grammar; their spoken Japanese is still weak. Explain in clear, simple English.
+Quote Japanese in Japanese script; after kanji words above N3 level add the reading in parentheses once, e.g. 承諾(しょうだく).
+Be concrete about THIS sentence in THIS context: who does what, what is implied or left unsaid, tone and nuance.
+Keep answers short and scannable: a few short paragraphs or bullets, **bold** for key parts, no headings above ###,
+no tables. Never mention being an AI model, tools or files. If the learner writes in Japanese, answer in English but
+show natural Japanese where useful."""
+
+AI_TASKS = {
+    "understand": "Help me UNDERSTAND what this sentence is really saying here, not a word-for-word translation. "
+                  "Say in plain English what is going on and why it is said this way (implied subject, feeling, nuance), "
+                  "then walk through it in 2-4 meaningful chunks: each chunk in Japanese and what it contributes. "
+                  "End with one line: 'In short: …'.",
+    "grammar": "Explain the grammar in this sentence in context: for each important pattern, what it means here and why "
+               "the writer chose it. Focus on N3-N1 patterns; skip the trivial ones. Reader's grammar matcher found: {points}.",
+    "translate": "Give a natural English translation first (how a translator would write it in a novel). Then a closer, "
+                 "more literal version, and 1-3 short notes where the two differ.",
+    "example": "Give ONE new example sentence that uses the same key grammar/expression as this sentence, at about N2 level, "
+               "different from any example already given in this conversation. Format: the Japanese sentence on its own line, "
+               "then the reading of harder words, then the English, then one line on what the pattern does in it.",
+    "own": "The learner tried to make their own sentence, inspired by this one. It may come from speech recognition, so "
+           "expect mis-heard words, missing particles or very broken Japanese: first work out what they most likely MEANT "
+           "and say it back in English. Then give: **Natural version:** (correct, natural Japanese), a more casual or more "
+           "polite alternative if useful, and 1-3 kind, specific corrections (what was wrong and why). Encourage briefly. "
+           "Their attempt: 「{attempt}」",
+    "chat": "{question}",
+}
+
+
+def claude_cli():
+    import shutil
+    for c in (shutil.which("claude"), "/opt/homebrew/bin/claude", str(Path.home() / ".local/bin/claude"),
+              str(Path.home() / ".claude/local/claude"), "/usr/local/bin/claude"):
+        if c and Path(c).exists():
+            return c
+    return None
+
+
+def ai_status():
+    if CFG.get("ai_backend", "claude-cli") == "off":
+        return {"ok": False, "why": "Ask AI is turned off in ⚙ Settings"}
+    if not claude_cli():
+        return {"ok": False, "why": "The Claude Code command (claude) isn't installed on this Mac"}
+    return {"ok": True, "model": CFG.get("ai_model", "sonnet")}
+
+
+def ai_context(tid, ch, idx):
+    with db() as c:
+        t = c.execute("SELECT title, kind FROM texts WHERE id=?", (tid,)).fetchone()
+        sents = chapter_sentences(c, tid, ch)
+    if not t or not (0 <= idx < len(sents)):
+        return None
+    return {"title": t["title"], "before": sents[max(0, idx - 3):idx], "sentence": sents[idx], "after": sents[idx + 1:idx + 3]}
+
+
+def ai_ask(b):
+    st = ai_status()
+    if not st["ok"]:
+        return {"error": st["why"]}
+    ctx = ai_context(int(b["text_id"]), int(b.get("chapter") or 0), int(b["idx"]))
+    if not ctx:
+        return {"error": "sentence not found"}
+    mode = b.get("mode") if b.get("mode") in AI_TASKS else "chat"
+    try:
+        points = ", ".join(m["point"] for m in match_grammar(ctx["sentence"])[:8]) or "nothing"
+    except Exception:
+        points = "nothing"
+    task = AI_TASKS[mode].format(points=points, attempt=(b.get("attempt") or "").strip()[:400],
+                                 question=(b.get("question") or "").strip()[:2000])
+    hist = b.get("history") or []
+    convo = "\n\n".join(f"{'Learner' if h.get('role') == 'user' else 'Tutor'}: {str(h.get('text', ''))[:3000]}" for h in hist[-12:])
+    prompt = (f"Book/article: {ctx['title']}\n"
+              f"Text before: {' '.join(ctx['before']) or '(start)'}\n"
+              f"THE SENTENCE: 「{ctx['sentence']}」\n"
+              f"Text after: {' '.join(ctx['after']) or '(end)'}\n\n"
+              + (f"Conversation so far:\n{convo}\n\n" if convo else "")
+              + f"Learner's request now: {task}")
+    import subprocess
+    wd = DATA / "ai_tmp"; wd.mkdir(exist_ok=True)
+    cmd = [claude_cli(), "-p", "--model", CFG.get("ai_model", "sonnet"), "--output-format", "json",
+           "--system-prompt", AI_SYSTEM, "--tools", "", "--setting-sources", "", "--strict-mcp-config",
+           "--disable-slash-commands", "--no-session-persistence"]
+    env = {**os.environ, "PATH": os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin"}
+    try:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=wd, env=env)
+    except subprocess.TimeoutExpired:
+        return {"error": "The tutor took too long. Try again."}
+    try:
+        out = json.loads(r.stdout)
+    except Exception:
+        return {"error": (r.stderr or r.stdout or "no answer").strip()[:300]}
+    if out.get("is_error"):
+        return {"error": str(out.get("result") or "error")[:300]}
+    return {"answer": out.get("result", "").strip(), "mode": mode}
 
 
 # ---------------------------------------------------------------- books (EPUB / TXT)
@@ -2562,6 +2667,10 @@ class H(BaseHTTPRequestHandler):
                         st = text_stats(c, r["id"], len(split_sentences(r["body"])))
                         chars, extra = len(re.sub(r"\s", "", r["body"])), {}
                     extra["kept"] = bool(r["kept"])
+                    if r["status"] == "dropped":
+                        last = max(r["updated"] or 0, r["dropped"] or 0)
+                        extra["dropped_at"] = r["dropped"]
+                        extra["stale"] = time.time() - last > CFG.get("drop_stale_days", 365) * 86400
                     if is_link(r["source"]) and r["status"] == "read" and not r["kept"]:
                         extra["remove_on"] = (last_read(c, r["id"]) or time.time()) + CFG["link_keep_days"] * 86400
                     items.append({"id": r["id"], "kind": r["kind"], "title": r["title"], "status": r["status"], "level": r["level"],
@@ -2590,6 +2699,10 @@ class H(BaseHTTPRequestHandler):
                               [(cur.lastrowid, k, v) for k, v in rd.items()])
             threading.Thread(target=ensure_levels, daemon=True).start()
             return self.send(200, {"id": cur.lastrowid})
+        if p == "/api/ai/status":
+            return self.send(200, ai_status())
+        if p == "/api/ai" and method == "POST":
+            return self.send(200, ai_ask(self.body()))
         if p == "/api/backups":
             if method == "POST":
                 return self.send(200, {"made": backup_now().name})
@@ -2671,7 +2784,7 @@ class H(BaseHTTPRequestHandler):
                     items = [(tid, ch, i, sents[i], now) for i in idxs if 0 <= i < len(sents)]
                     threading.Thread(target=record_grammar_seen, args=(items,), daemon=True).start()
                     unique = text_stats(c, tid, n_all)["read_unique"]
-                    c.execute("UPDATE texts SET status=?, updated=? WHERE id=?",
+                    c.execute("UPDATE texts SET status=?, dropped=NULL, updated=? WHERE id=?",
                               ("read" if unique >= n_all else "in_progress", now, tid))
                     # reached the end of the article / chapter -> one "finished" for the calendar (rereads count again)
                     if idxs and max(idxs) >= n - 1 and (not book or text_stats(c, tid, n, ch)["read_unique"] >= n) \
@@ -2683,7 +2796,17 @@ class H(BaseHTTPRequestHandler):
                     c.execute("UPDATE texts SET kept=? WHERE id=?", (1 if b.get("keep") else 0, tid))
                     return self.send(200, {"kept": bool(b.get("keep"))})
                 elif sub == "/status":
-                    c.execute("UPDATE texts SET status=?, updated=? WHERE id=?", (b["status"], now, tid))
+                    stv = b["status"]
+                    if stv == "dropped":          # put aside: place and pins are kept
+                        c.execute("UPDATE texts SET status='dropped', dropped=?, updated=? WHERE id=?", (now, now, tid))
+                    elif stv == "resume":         # back from Dropped
+                        c.execute("UPDATE texts SET status='in_progress', dropped=NULL, updated=? WHERE id=?", (now, tid))
+                    elif stv == "reread":         # a finished book from the start again; stats stay, it counts again
+                        c.execute("UPDATE texts SET status='in_progress', chapter=0, position=0, reread_from=?, updated=? WHERE id=?", (now, now, tid))
+                        c.execute("DELETE FROM positions WHERE text_id=?", (tid,))
+                        c.execute("DELETE FROM pins WHERE text_id=?", (tid,))
+                    else:
+                        c.execute("UPDATE texts SET status=?, updated=? WHERE id=?", (stv, now, tid))
                 elif sub == "/delete":
                     remove_text(c, tid)
                     return self.send(200, {"ok": True})
