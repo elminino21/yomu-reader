@@ -72,6 +72,18 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .subline{min-height:3.2em;text-align:center;font-size:var(--subfs,26px);line-height:2.2;margin:10px 0 4px;padding:4px 8px;border-radius:8px}
 .subline .prev{display:block;font-size:.6em;opacity:.45;line-height:1.6}
 .subline.none{color:var(--muted);font-size:14px}
+#fsExit{display:none}
+#pStage:fullscreen{background:#000;display:flex;align-items:center;justify-content:center}
+#pStage:fullscreen #pBox{width:100%;height:100%}
+#pStage:fullscreen video{width:100%;height:100vh;max-height:none;border-radius:0}
+#pStage:fullscreen .subline{position:absolute;left:50%;transform:translateX(-50%);bottom:9vh;margin:0;width:max-content;max-width:92vw;
+  background:rgba(0,0,0,.6);color:#fff;text-shadow:0 1px 3px #000;font-size:calc(var(--subfs,26px) * 1.4);line-height:2.1;padding:2px 18px}
+#pStage:fullscreen .subline.none:not(:has(button)){display:none}
+#pStage:fullscreen .subline .prev{display:none}
+#pStage:fullscreen #fsExit{display:block;position:absolute;top:14px;right:14px;opacity:.35;background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:8px;font-size:20px;padding:4px 10px}
+#pStage:fullscreen #fsExit:hover{opacity:1}
+#pStage:fullscreen .pop{z-index:10}
+#pStage:fullscreen #toast{z-index:11}
 .subbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
 .subbar select{max-width:280px}.subbar .off{min-width:4.5em;text-align:center;color:var(--fg)}
 .sublist{max-height:40vh;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:15px}
@@ -2294,7 +2306,7 @@ function renderWatch() {
     body = Object.keys(seasons).sort((a, b) => a - b).map(sn => `${Object.keys(seasons).length > 1 || +sn > 1 ? `<div class="wsec">${+sn ? "Season " + sn : "Extras"}</div>` : ""}
       <div class="wgrid">${seasons[sn].map(e => `<div class="wcard${W.sel.has(e.id) ? " sel" : ""}" data-ep="${e.id}" title="${esc(e.file)}">
         ${W.selecting ? `<input type="checkbox" class="ck" ${W.sel.has(e.id) ? "checked" : ""}>` : ""}
-        ${e.archived ? `<span class="badge" title="Inside an archive: unpacked when you play it">📦</span>` : ""}
+        ${e.archived ? `<span class="badge" title="Inside an archive: unpacked when you play it">📦</span>` : ""}${e.remote ? `<span class="badge" title="Stored on ${esc(e.remote)}: copied to this Mac when you play it">📡</span>` : ""}
         <div class="th" style="background-image:url(/media/thumb/${e.id})">${e.archived ? "📦" : ""}</div>
         <div class="bd"><div class="tt">${e.episode != null ? esc(e.title) : esc(e.series)}</div>
         <div class="mt">${e.dur ? fmtT(e.dur) : ""}${done(e) ? " · ✓ watched" : e.pos > 5 ? ` · at ${fmtT(e.pos)}` : ""}${e.watched > 60 ? ` · ${Math.round(e.watched / 60)} min` : ""}</div>
@@ -2369,8 +2381,9 @@ async function playMedia(id, autoplay) {
     <div class="ptop"><button id="pBack" title="Back to the episodes">← ${esc(e.series)}</button>
       <span class="tt">${e.episode != null ? esc(e.title) : ""}</span>
       <button id="pPrev" ${e.prev ? "" : "disabled"} title="Previous episode">⏮</button><button id="pNext" ${e.next ? "" : "disabled"} title="Next episode">⏭</button></div>
-    <div id="pBox">${e.ready ? `<video id="vid" controls preload="metadata" src="/media/v/${id}"></video>` : `<div class="pstate" id="pState">📦 Unpacking this episode from ${esc(e.archive || "the archive")}…</div>`}</div>
+    <div id="pStage"><div id="pBox">${e.ready ? vidTag(id) : `<div class="pstate" id="pState">${prepMsg(e)}</div>`}</div>
     <div id="subLine" class="subline none text">${e.subs.length ? "Loading subtitles…" : "No subtitles found for this episode."}</div>
+    <button id="fsExit" title="Leave full screen (F or Esc)">✕</button></div>
     <div class="subbar">
       <span>Subtitles</span><select id="subSel" title="Pick which subtitles to show">${e.subs.map(x => `<option value="${esc(x.key)}">${x.ja ? "🇯🇵 " : ""}${esc(x.label)}</option>`).join("")}<option value="">(none)</option></select>
       <button id="subAtt" title="Attach a subtitle file (.srt, .ass, .vtt) for this episode">📎 Attach</button><input type="file" id="subFile" accept=".srt,.ass,.ssa,.vtt,.txt" hidden>
@@ -2380,7 +2393,8 @@ async function playMedia(id, autoplay) {
       <span class="sp"></span>
       <button id="subRep" title="Hear the current line again (S)">↺ Line</button>
       <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
-      <button id="subList" title="All lines; click one to jump there">☰ All lines</button></div>
+      <button id="subList" title="All lines; click one to jump there">☰ All lines</button>
+      <button id="pFs" title="Full screen with the subtitles on the picture (F, or double-click the video)">⛶ Full screen</button></div>
     <div id="cueList" class="sublist" hidden></div></div>`;
   applySubFs();
   $("#pBack").onclick = () => showWatch(e.series);
@@ -2392,6 +2406,7 @@ async function playMedia(id, autoplay) {
   $("#subRep").onclick = replayLine;
   $("#sfIn").onclick = () => { store.set("subFs", Math.min(44, subFs() + 2)); applySubFs(); };
   $("#sfOut").onclick = () => { store.set("subFs", Math.max(16, subFs() - 2)); applySubFs(); };
+  $("#pFs").onclick = toggleFs; $("#fsExit").onclick = toggleFs;
   $("#subList").onclick = () => { const l = $("#cueList"); l.hidden = !l.hidden; if (!l.hidden) drawCueList(); };
   $("#subAtt").onclick = () => $("#subFile").click();
   $("#subFile").onchange = async ev => {
@@ -2407,6 +2422,20 @@ async function playMedia(id, autoplay) {
   document.addEventListener("keydown", pvKeys, true);
   if (e.ready) bindVideo(autoplay); else waitReady(id, autoplay);
 }
+const vidTag = id => `<video id="vid" controls controlslist="nofullscreen" preload="metadata" src="/media/v/${id}"></video>`;
+function toggleFs() {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  $("#pStage")?.requestFullscreen().catch(err => toast("Full screen didn't work: " + err.message));
+}
+document.addEventListener("fullscreenchange", () => {
+  closePop();
+  const t = $("#toast"), fs = document.fullscreenElement;
+  if (t) (fs || document.body).appendChild(t);
+});
+document.addEventListener("dblclick", e => { if (e.target.id === "vid") { e.preventDefault(); toggleFs(); } });
+const prepMsg = e => e.remote
+  ? `📡 Copying this episode from ${e.remote}…${e.progress != null ? " " + Math.round(e.progress * 100) + "%" : ""} It starts by itself (about a minute).`
+  : `📦 Unpacking this episode from ${e.archive || "the archive"}…`;
 const subFs = () => store.get("subFs", 26);
 function applySubFs() { document.documentElement.style.setProperty("--subfs", subFs() + "px"); }
 const fmtOff = o => (o > 0 ? "+" : "") + o.toFixed(1) + "s";
@@ -2414,9 +2443,10 @@ async function waitReady(id, autoplay) {
   while (PV && PV.id === id) {
     const info = await api("/api/media/" + id);
     if (!PV || PV.id !== id) return;
-    if (info.ready) { PV.info = info; $("#pBox").innerHTML = `<video id="vid" controls preload="metadata" src="/media/v/${id}"></video>`;
+    if (info.ready) { PV.info = info; $("#pBox").innerHTML = vidTag(id);
       if (!PV.cues.length && $("#subSel").value) loadCues($("#subSel").value); return bindVideo(autoplay); }
-    if (String(info.state).startsWith("error")) { $("#pState").textContent = "Couldn't unpack it: " + info.state; return; }
+    if (String(info.state).startsWith("error")) { $("#pState").textContent = (info.remote ? "Couldn't copy it from " + info.remote : "Couldn't unpack it") + ": " + info.state.replace(/^error: /, ""); return; }
+    const ps = $("#pState"); if (ps) ps.textContent = prepMsg(info);
     await new Promise(r => setTimeout(r, 1500));
   }
 }
@@ -2534,6 +2564,7 @@ function pvKeys(e) {
   else if (e.key === "d" || e.key === "D") { e.preventDefault(); jump(1); }
   else if (e.key === "ArrowLeft" && document.activeElement !== v) { e.preventDefault(); v.currentTime -= 5; }
   else if (e.key === "ArrowRight" && document.activeElement !== v) { e.preventDefault(); v.currentTime += 5; }
+  else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFs(); }
 }
 
 // ---- weak grammar (sent to the grammar_pause add-on in Anki) ----
@@ -2711,8 +2742,16 @@ function placePop(el, html) {
   closePop();
   pop = document.createElement("div");
   pop.className = "pop"; pop.innerHTML = html;
-  document.body.appendChild(pop);
+  const fs = document.fullscreenElement;
+  (fs || document.body).appendChild(pop);
   const r = el.getBoundingClientRect();
+  if (fs) {                                   // full-screen video: fixed, and above the subtitle when there's no room below
+    pop.style.position = "fixed";
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 12)) + "px";
+    pop.style.top = "auto"; pop.style.bottom = (innerHeight - r.top + 8) + "px";   // grows upward as the entry loads
+    pop.style.maxHeight = (r.top - 16) + "px"; pop.style.overflow = "auto";
+    return pop;
+  }
   const left = Math.min(scrollX + r.left, scrollX + innerWidth - pop.offsetWidth - 12);
   pop.style.left = Math.max(8, left) + "px";
   pop.style.top = (scrollY + r.bottom + 6) + "px";

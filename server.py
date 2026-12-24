@@ -16,6 +16,7 @@ import os
 import html
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sqlite3
@@ -51,6 +52,7 @@ DEFAULT_CONFIG = {
     "drop_stale_days": 365,
     "scan_new_books": "on",
     "media_dirs": [],
+    "media_remote": [],
     "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
@@ -167,6 +169,7 @@ SETTINGS = [
     ("word_audio", "Audio", "Word pronunciation (🔊)", "text", "online = native recordings from JapanesePod101, like Yomitan (VOICEVOX if none) · voicevox = offline only", False),
     ("scan_new_books", "Files", "Look for new books", "text", "on = import what lands in the drop folder and list new e-books in Downloads · off = only what you add yourself (Import file…)", False),
     ("media_dirs", "Watch", "Video folders", "list", "Comma-separated folders with anime, dramas and movies (e.g. ~/Movies/Japanese). Played where they are, nothing is copied", False),
+    ("media_remote", "Watch", "Folders on other computers", "list", "host:/folder over SSH (e.g. mypi:/srv/anime). An episode is copied to a temporary cache when you play it, the next one while you watch", False),
     ("media_idle_minutes", "Watch", "Clean up unpacked episodes after (minutes idle)", "int", "Episodes inside ZIP/RAR/7z are unpacked to a temporary copy to play; it's removed after this long without watching", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
     ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
@@ -1782,6 +1785,34 @@ def media_dirs():
     return out
 
 
+def media_remotes():
+    out = []
+    for d in CFG.get("media_remote") or []:
+        m = re.fullmatch(r"([\w.-]+):(/.+?)/?", str(d).strip())
+        if m:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def _rem(path):
+    """'mypi:/srv/anime/x.mkv' -> ('mypi', '/srv/anime/x.mkv'); a local path -> None."""
+    m = re.match(r"^([\w.-]+):(/.*)$", str(path))
+    return (m.group(1), m.group(2)) if m else None
+
+
+def ssh_run(host, cmd, timeout=60, **kw):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, cmd], timeout=timeout, **kw)
+
+
+def _remote_find(host, root, exts, extra=""):
+    """(size, path) of the files under root with these extensions."""
+    names = " -o ".join(f"-iname '*{e}'" for e in sorted(exts))
+    r = ssh_run(host, f"find {shlex.quote(root)} {extra} -type f \\( {names} \\) -printf '%s\\t%p\\n'", capture_output=True, text=True)
+    if r.returncode not in (0, 1):
+        raise OSError(r.stderr.strip() or "ssh failed")
+    return [(int(a), b) for a, b in (ln.split("\t", 1) for ln in r.stdout.splitlines() if "\t" in ln)]
+
+
 _TAGS = re.compile(r"\[[^\]]*\]|\([^)]*(?:1080|720|2160|480|x26[45]|HEVC|AAC|FLAC|BD|WEB)[^)]*\)|【[^】]*】", re.I)
 
 
@@ -1875,10 +1906,29 @@ def scan_media():
                         c.execute("INSERT INTO media(path, member, series, season, episode, title, size, added) VALUES(?,?,?,?,?,?,?,?)",
                                   (str(f), member, series, season, ep, title, size, time.time()))
                         added += 1
+        offline = []
+        for host, root in media_remotes():
+            try:
+                found = _remote_find(host, root, VIDEO_EXT)
+            except Exception:
+                offline.append(host)
+                seen |= {k for k in known if k[0].startswith(f"{host}:{root}/")}   # unreachable: keep them as they are
+                continue
+            for size, rp in found:
+                rel = Path(rp).relative_to(root).parts[:-1]
+                if any(x.startswith(".") or x.lower() in MEDIA_SKIP_DIRS for x in rel) or Path(rp).name.startswith("."):
+                    continue
+                key = (f"{host}:{rp}", ""); seen.add(key)
+                if key in known:
+                    c.execute("UPDATE media SET missing=0 WHERE id=?", (known[key],)); continue
+                series, season, ep, title = parse_episode(Path(rp).name, list(rel))
+                c.execute("INSERT INTO media(path, member, series, season, episode, title, size, added) VALUES(?,?,?,?,?,?,?,?)",
+                          (key[0], "", series, season, ep, title, size, time.time()))
+                added += 1
         for key, mid in known.items():
             if key not in seen:
                 c.execute("UPDATE media SET missing=1 WHERE id=?", (mid,))
-    return {"added": added, "total": len(seen)}
+    return {"added": added, "total": len(seen), "offline": offline}
 
 
 def media_row(c, mid):
@@ -1887,27 +1937,48 @@ def media_row(c, mid):
 
 def media_file(r):
     """The file to play: the video itself, or its unpacked copy (None while it isn't ready)."""
-    if not r["member"]:
+    if not r["member"] and not _rem(r["path"]):
         return Path(r["path"])
-    f = MEDIA_CACHE / f"{r['id']}{Path(r['member']).suffix.lower()}"
+    f = MEDIA_CACHE / f"{r['id']}{Path(r['member'] or r['path']).suffix.lower()}"
     return f if f.exists() else None
 
 
+def _trim_cache(keep):
+    """Keep the cache small while watching: only the episodes in `keep` and running jobs stay."""
+    if not MEDIA_CACHE.exists():
+        return
+    busy = {k for k, v in MEDIA_JOBS.items() if v in ("extracting", "copying")}
+    for f in MEDIA_CACHE.iterdir():
+        try:
+            fid = int(f.name.split(".", 1)[0])
+        except ValueError:
+            continue
+        if fid not in keep and fid not in busy:
+            f.unlink(missing_ok=True); MEDIA_JOBS.pop(fid, None)
+
+
 def media_prepare(mid):
-    """Unpack an episode that sits inside an archive (in the background)."""
+    """Unpack an episode that sits inside an archive, or copy one from another computer (in the background)."""
     with db() as c:
         r = media_row(c, mid)
-    if not r or not r["member"] or media_file(r) or MEDIA_JOBS.get(mid) == "extracting":
+    rem = _rem(r["path"]) if r else None
+    if not r or not (r["member"] or rem) or media_file(r) or MEDIA_JOBS.get(mid) in ("extracting", "copying"):
         return
-    MEDIA_JOBS[mid] = "extracting"
+    _trim_cache({mid, MEDIA_LAST.get("id")})
+    MEDIA_JOBS[mid] = "copying" if rem else "extracting"
 
     def run():
         MEDIA_CACHE.mkdir(parents=True, exist_ok=True)
-        out = MEDIA_CACHE / f"{mid}{Path(r['member']).suffix.lower()}"
+        out = MEDIA_CACHE / f"{mid}{Path(r['member'] or r['path']).suffix.lower()}"
         part = out.with_name(out.name + ".part")
         try:
             with open(part, "wb") as fh:
-                subprocess.run(["7zz", "e", "-so", r["path"], r["member"]], stdout=fh, stderr=subprocess.DEVNULL, check=True, timeout=3600)
+                if rem:
+                    ssh_run(rem[0], f"cat -- {shlex.quote(rem[1])}", timeout=7200, stdout=fh, stderr=subprocess.DEVNULL, check=True)
+                else:
+                    subprocess.run(["7zz", "e", "-so", r["path"], r["member"]], stdout=fh, stderr=subprocess.DEVNULL, check=True, timeout=3600)
+            if rem and r["size"] and part.stat().st_size != r["size"]:
+                raise OSError("the copy is incomplete")
             part.rename(out); MEDIA_JOBS[mid] = "ready"
         except Exception as ex:  # noqa: BLE001
             part.unlink(missing_ok=True); MEDIA_JOBS[mid] = f"error: {ex}"
@@ -1986,12 +2057,21 @@ def media_sub_sources(r, f, probe):
         lang = (tags.get("language") or "").lower()
         out.append({"key": f"emb:{st['index']}", "label": f"In the file: {tags.get('title') or lang or 'track ' + str(st['index'])}",
                     "lang": lang, "ja": lang in ("jpn", "ja", "jp") or bool(re.search(r"日本|japanese|jpn", tags.get("title") or "", re.I))})
-    base = Path(r["member"] or r["path"])
-    vdir = Path(r["path"]).parent
+    rem = _rem(r["path"])
+    base = Path(r["member"] or (rem[1] if rem else r["path"]))
+    vdir = Path(rem[1] if rem else r["path"]).parent
     stem = base.stem
     _s, _se, ep, _t = parse_episode(base.name, [])
-    for d in [vdir] + [vdir / x for x in ("Subs", "subs", "Subtitles", "subtitles", "Japanese", "ja", "jpn") if (vdir / x).is_dir()]:
-        for sf in sorted(d.iterdir()) if d.is_dir() else []:
+    subdirs = ("Subs", "subs", "Subtitles", "subtitles", "Japanese", "ja", "jpn")
+    if rem:
+        try:
+            cands = [Path(pth) for _sz, pth in _remote_find(rem[0], str(vdir), SUB_EXT, "-maxdepth 2")]
+        except Exception:
+            cands = []
+        cands = sorted(x for x in cands if x.parent == vdir or (x.parent.parent == vdir and x.parent.name in subdirs))
+    else:
+        cands = [sf for d in [vdir] + [vdir / x for x in subdirs if (vdir / x).is_dir()] for sf in (sorted(d.iterdir()) if d.is_dir() else [])]
+    for sf in cands:
             if sf.suffix.lower() not in SUB_EXT or sf.name.startswith("."):
                 continue
             same = sf.name.startswith(stem)
@@ -2000,7 +2080,7 @@ def media_sub_sources(r, f, probe):
                 same = sep == ep
             if same:
                 ja = bool(re.search(r"(?i)[._\-\s\[(](ja|jp|jpn|japanese)[._\-\s\])]|日本語", sf.name))
-                out.append({"key": f"file:{sf}", "label": f"File: {sf.name}", "ja": ja})
+                out.append({"key": f"file:{rem[0] + ':' if rem else ''}{sf}", "label": f"File: {sf.name}", "ja": ja})
     up = MEDIA_SUBS / f"{r['id']}.upload"
     for x in sorted(MEDIA_SUBS.glob(f"{r['id']}.upload.*")) if MEDIA_SUBS.exists() else []:
         out.append({"key": f"up:{x.name}", "label": f"Attached: {x.name.split('.upload.', 1)[1]}", "ja": True})
@@ -2020,7 +2100,14 @@ def media_load_sub(r, f, key):
         pth = MEDIA_SUBS / key[3:]
     else:
         return None, "unknown source"
-    data = pth.read_bytes()
+    rem = _rem(key[5:]) if key.startswith("file:") else None
+    if rem:
+        res = ssh_run(rem[0], f"cat -- {shlex.quote(rem[1])}", capture_output=True)
+        if res.returncode:
+            return None, "couldn't read the subtitles from " + rem[0]
+        data, pth = res.stdout, Path(rem[1])
+    else:
+        data = pth.read_bytes()
     for enc in ("utf-8-sig", "utf-16", "cp932", "utf-8"):
         try:
             raw = data.decode(enc); break
@@ -2041,7 +2128,9 @@ def media_info(mid):
         pos = c.execute("SELECT pos FROM media_pos WHERE id=?", (mid,)).fetchone()
         sub = c.execute("SELECT src, offset FROM media_sub WHERE id=?", (mid,)).fetchone()
         watched = c.execute("SELECT COALESCE(SUM(seconds),0) FROM watch WHERE media_id=?", (mid,)).fetchone()[0]
-    if r["member"]:
+    rem = _rem(r["path"])
+    MEDIA_LAST["id"] = mid
+    if r["member"] or rem:
         media_prepare(mid)
     f = media_file(r)
     probe = media_probe(f) if f else {}
@@ -2054,10 +2143,19 @@ def media_info(mid):
     MEDIA_LAST["ts"] = time.time()
     return {"id": mid, "series": r["series"], "season": r["season"], "episode": r["episode"], "title": r["title"],
             "name": Path(r["member"] or r["path"]).name, "archive": Path(r["path"]).name if r["member"] else None,
-            "ready": bool(f), "state": MEDIA_JOBS.get(mid, "ready" if f else "waiting"), "dur": dur,
+            "ready": bool(f), "state": MEDIA_JOBS.get(mid, "ready" if f else "waiting"), "dur": dur, "remote": rem[0] if rem else None,
+            "progress": _progress(r),
             "pos": pos[0] if pos else 0, "prev": prev_id, "next": next_id, "watched": watched,
             "audio": [{"lang": (a.get("tags") or {}).get("language"), "codec": a.get("codec_name")} for a in auds],
             "subs": srcs, "sub": sub[0] if sub else None, "offset": sub[1] if sub else 0}
+
+
+def _progress(r):
+    part = MEDIA_CACHE / f"{r['id']}{Path(r['member'] or r['path']).suffix.lower()}.part"
+    try:
+        return round(part.stat().st_size / r["size"], 3) if r["size"] and part.exists() else None
+    except OSError:
+        return None
 
 
 def media_cleanup_loop():
@@ -2065,7 +2163,7 @@ def media_cleanup_loop():
         time.sleep(60)
         try:
             idle = float(CFG.get("media_idle_minutes", 30)) * 60
-            if MEDIA_CACHE.exists() and time.time() - MEDIA_LAST["ts"] > idle and "extracting" not in MEDIA_JOBS.values():
+            if MEDIA_CACHE.exists() and time.time() - MEDIA_LAST["ts"] > idle and not {"extracting", "copying"} & set(MEDIA_JOBS.values()):
                 for f in MEDIA_CACHE.iterdir():
                     if not f.name.endswith(".part"):
                         f.unlink(missing_ok=True)
@@ -2101,6 +2199,16 @@ def media_delete_plan(ids):
         files, episodes, extra = {}, [], []
         for r in rows:
             episodes.append(f"{r['series']} {r['title']}")
+            rem = _rem(r["path"])
+            if rem:
+                rp = Path(rem[1])
+                try:
+                    for sz, x in _remote_find(rem[0], str(rp.parent), SUB_EXT | {rp.suffix.lower()}, "-maxdepth 1"):
+                        if x == rem[1] or (Path(x).name.startswith(rp.stem) and Path(x).suffix.lower() in SUB_EXT):
+                            files[f"{rem[0]}:{x}"] = sz
+                except Exception:
+                    files[r["path"]] = r["size"] or 0
+                continue
             p = Path(r["path"])
             if p.exists():
                 files[str(p)] = p.stat().st_size
@@ -2114,7 +2222,7 @@ def media_delete_plan(ids):
                 for sf in p.parent.glob(glob_escape(p.stem) + "*"):
                     if sf.suffix.lower() in SUB_EXT:
                         files[str(sf)] = sf.stat().st_size
-    return {"files": [{"path": k.replace(str(Path.home()), "~"), "size": v} for k, v in files.items()],
+    return {"files": [{"path": k.replace(str(Path.home()), "~").replace(":/srv/", ": /srv/"), "size": v} for k, v in files.items()],
             "episodes": episodes, "also_removed": extra, "total": sum(files.values()), "_paths": list(files)}
 
 
@@ -2127,6 +2235,10 @@ def media_delete(ids):
     trash = Path.home() / ".Trash"
     home_dev = Path.home().stat().st_dev
     for pth in plan["_paths"]:
+        rem = _rem(pth)
+        if rem:
+            ssh_run(rem[0], f"rm -f -- {shlex.quote(rem[1])}", timeout=60)
+            continue
         p = Path(pth)
         if not p.exists():
             continue
@@ -3187,7 +3299,7 @@ class H(BaseHTTPRequestHandler):
                                     FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0
                                     ORDER BY m.series, m.season, m.episode, m.title""").fetchall()
             return self.send(200, {"dirs": [str(d).replace(str(Path.home()), "~") for d in media_dirs()],
-                                   "items": [{**dict(r), "path": None, "file": Path(r["path"]).name} for r in rows]})
+                                   "items": [{**dict(r), "path": None, "file": Path(r["path"]).name, "remote": (_rem(r["path"]) or [None])[0]} for r in rows]})
         if p == "/api/media/delete" and method == "POST":
             b = self.body()
             ids = [int(i) for i in b.get("ids") or []]
