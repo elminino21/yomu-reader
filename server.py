@@ -114,7 +114,7 @@ NUMERALS = set("〇零一二三四五六七八九十百千万億兆0123456789０
 # number + counter (二人, 一度, 三日, 二十歳) is a count, not a vocabulary word.
 # Real words that only look like one stay words:
 NOT_COUNTERS = {"一番", "一部", "一体", "一方", "一生", "一面", "一時", "一応", "一流", "一般", "一緒", "一同",
-                "一人前", "一言", "一気", "一斉", "一致", "一種", "一層", "一旦", "一切", "一向", "一段", "一見",
+                "一人前", "何等", "一言", "一気", "一斉", "一致", "一種", "一層", "一旦", "一切", "一向", "一段", "一見",
                 "十分", "二重", "一瞬", "万一", "一律", "一味", "一行", "一家", "一目", "一心", "一年生"}
 COUNTERS = set("人つ個本枚冊台匹頭羽杯回度階歳才日月年時分秒週円倍番件軒着足通名組点位等歩")
 # 何 before these is なに, otherwise the tokenizer's choice stands
@@ -1468,10 +1468,12 @@ def is_counter(surface):
     """二人, 一度, 三日間, 二十歳… : numerals followed by a counter."""
     if surface in NOT_COUNTERS:
         return False
-    k = 0
+    k = 1 if surface[:1] == "何" else 0   # 何人, 何回, 何度, 何十 … ask "how many": same as a number
     while k < len(surface) and surface[k] in NUMERALS:
         k += 1
     rest = surface[k:]
+    if surface[:1] == "何" and k > 1 and not rest:
+        return True   # 何十, 何百
     if not k or not rest:
         return False
     if rest[0] in COUNTERS and len(rest) <= 2 and (len(rest) == 1 or rest[1] in "間目ずつ"):
@@ -1591,7 +1593,7 @@ def render_sentence(text, manual, mreadings, confirms=None, names=None):
         if has_kanji(s):
             item.update(word_state(norm, s, manual, confirms))
             prev = out[-1]["s"] if out else ""
-            if (s == "十分" and hira(rd) == "じっぷん") or (len(s) <= 2 and all(c in COUNTERS for c in s) and prev and all(c in NUMERALS for c in prev)):
+            if (s == "十分" and hira(rd) == "じっぷん") or (len(s) <= 2 and all(c in COUNTERS for c in s) and prev and all(c in NUMERALS or (j == 0 and c == "何") for j, c in enumerate(prev))):
                 # 10 minutes / 五 + 分 split by the tokenizer: a number + counter, not a word
                 ok = all(IX.kanji.get(c) == "studied" for c in s if c not in NUMERALS)
                 item.update({"known": ok, "st": "known" if ok else "unknown", "counter": True,
