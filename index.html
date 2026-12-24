@@ -195,6 +195,9 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 #player button:disabled{opacity:.35}#player .pli{font-size:12px;color:var(--muted);min-width:4.5em;text-align:center}
 body:has(#player) main{padding-bottom:120px}
 #player .plh{flex-basis:100%;text-align:center;font-size:11px;color:var(--muted)}
+#player .plspin{display:inline-block;width:10px;height:10px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:plspin .8s linear infinite;vertical-align:-1px;margin-right:4px}
+@keyframes plspin{to{transform:rotate(360deg)}}#player.loading .pli{color:var(--accent);min-width:10em}
+.s.audioload{animation:audiopulse 1.2s ease-in-out infinite}@keyframes audiopulse{50%{background:color-mix(in srgb,var(--accent) 14%,transparent)}}
 #player select{font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 4px}
 ruby rt{font-size:.5em;color:var(--muted);font-family:"Hiragino Sans",sans-serif}
 .w{cursor:pointer;border-radius:2px}
@@ -1633,8 +1636,8 @@ function follow(a, i) {
 }
 function plStopAudio() {
   if (player.audio) { const a = player.audio; a.onended = null; a.pause(); player.clear?.(); a.ready?.then(() => URL.revokeObjectURL(a.src)); }
-  player.audio = null;
-  document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+  player.audio = null; player.loading = false;
+  document.querySelectorAll(".s.playing, .s.audioload").forEach(e => e.classList.remove("playing", "audioload"));
   document.querySelectorAll(".speaking").forEach(e => e.classList.remove("speaking"));
 }
 function plClose() {
@@ -1676,8 +1679,9 @@ function plBar() {
 function plUpdate() {
   const b = $("#player"); if (!b || !cur) return;
   const a = player.audio, playing = a && !a.paused && !a.ended;
-  b.querySelector(".pli").textContent = `${player.i + 1} / ${cur.sentences.length}`;
-  b.querySelector('[data-p="toggle"]').textContent = playing ? "⏸" : "▶";
+  b.querySelector(".pli").innerHTML = player.loading ? `<span class="plspin"></span> making the audio…` : `${player.i + 1} / ${cur.sentences.length}`;
+  b.classList.toggle("loading", !!player.loading);
+  b.querySelector('[data-p="toggle"]').textContent = player.loading ? "…" : playing ? "⏸" : "▶";
   b.querySelector('[data-p="loop"]').classList.toggle("on", player.loop);
   b.querySelector('[data-p="auto"]').classList.toggle("on", player.auto);
   b.querySelector('[data-p="prev"]').disabled = player.i <= 0;
@@ -1710,9 +1714,13 @@ function plPlay(i, quiet = false) {
   if (el) { const r = el.getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
   // loaded into memory first, so a word in the middle can be replayed (seeking needs that)
   const a = new Audio();
+  player.loading = true; el?.classList.add("audioload");
   a.ready = fetch("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text))
     .then(r => { if (!r.ok) throw new Error(); return r.blob(); })
-    .then(bl => { a.src = URL.createObjectURL(bl); a.playbackRate = player.rate; a.preservesPitch = true; });
+    .then(bl => { a.src = URL.createObjectURL(bl); a.playbackRate = player.rate; a.preservesPitch = true; })
+    .finally(() => { if (player.audio === a) { player.loading = false; el?.classList.remove("audioload"); plUpdate(); } });
+  // get the next sentence ready in the background, so ⏭ / Auto don't wait
+  a.ready.then(() => { const nx = cur?.sentences[i + 1]; if (nx && player.audio === a) fetch("/api/audio?text=" + encodeURIComponent(nx.text)).catch(() => {}); }).catch(() => {});
   player.audio = a; player.clear = follow(a, i);
   a.onplay = a.onpause = plUpdate;
   a.onended = () => {
