@@ -17,6 +17,7 @@ import html
 import json
 import re
 import shutil
+import subprocess
 import sqlite3
 import threading
 import time
@@ -30,7 +31,7 @@ from sudachipy import Dictionary, SplitMode
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
-CONFIG_FILE = HERE / "config.json"
+CONFIG_FILE = Path(os.environ.get("YOMU_CONFIG") or HERE / "config.json")   # YOMU_CONFIG: a test copy
 _user_cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8")) if CONFIG_FILE.exists() else {}
 DATA = Path(os.path.expanduser(os.environ.get("YOMU_DATA") or _user_cfg.get("data_dir") or str(HERE / "userdata")))
 DATA.mkdir(parents=True, exist_ok=True)
@@ -49,6 +50,8 @@ DEFAULT_CONFIG = {
     "ai_model": "sonnet",
     "drop_stale_days": 365,
     "scan_new_books": "on",
+    "media_dirs": [],
+    "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
     "speaker": 14,               # 冥鳴ひまり
@@ -163,6 +166,8 @@ SETTINGS = [
     ("dialogue_speaker", "Audio", "Voice id for 「…」 lines", "int", "Same as above for one voice", False),
     ("word_audio", "Audio", "Word pronunciation (🔊)", "text", "online = native recordings from JapanesePod101, like Yomitan (VOICEVOX if none) · voicevox = offline only", False),
     ("scan_new_books", "Files", "Look for new books", "text", "on = import what lands in the drop folder and list new e-books in Downloads · off = only what you add yourself (Import file…)", False),
+    ("media_dirs", "Watch", "Video folders", "list", "Comma-separated folders with anime, dramas and movies (e.g. ~/Movies/Japanese). Played where they are, nothing is copied", False),
+    ("media_idle_minutes", "Watch", "Clean up unpacked episodes after (minutes idle)", "int", "Episodes inside ZIP/RAR/7z are unpacked to a temporary copy to play; it's removed after this long without watching", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
     ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
     ("mokuro", "Files", "mokuro command (manga OCR)", "text", "Empty = find it on PATH", True),
@@ -652,6 +657,8 @@ def init_db():
     threading.Thread(target=ensure_levels, daemon=True).start()
     threading.Thread(target=backfill_grammar_seen, daemon=True).start()
     threading.Thread(target=drop_watcher, daemon=True).start()
+    media_db_init()
+    threading.Thread(target=media_cleanup_loop, daemon=True).start()
 
 
 def sentence_size(text):
@@ -1742,6 +1749,418 @@ def last_pin(c, tid):
 
 
 
+
+# ---------------------------------------------------------------- 🎬 media: anime, dramas, movies — played where they are
+VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts"}
+ARCH_EXT = {".zip", ".rar", ".7z"}
+SUB_EXT = {".srt", ".ass", ".ssa", ".vtt"}
+MEDIA_CACHE = DATA / "media_cache"
+MEDIA_THUMBS = DATA / "media_thumbs"
+MEDIA_SUBS = DATA / "media_subs"
+MEDIA_JOBS = {}            # media id -> "extracting" | "ready" | "error: …"
+MEDIA_LAST = {"ts": 0.0}   # last time something was watched (for the idle clean-up)
+MEDIA_LOCK = threading.Lock()
+
+
+def media_db_init():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS media(id INTEGER PRIMARY KEY, path TEXT, member TEXT DEFAULT '', series TEXT, season INTEGER,
+            episode REAL, title TEXT, size INTEGER, dur REAL, added REAL, missing INTEGER DEFAULT 0, UNIQUE(path, member));
+        CREATE TABLE IF NOT EXISTS media_pos(id INTEGER PRIMARY KEY, pos REAL, dur REAL, ts REAL);
+        CREATE TABLE IF NOT EXISTS watch(media_id INTEGER, day TEXT, seconds REAL, PRIMARY KEY(media_id, day));
+        CREATE TABLE IF NOT EXISTS media_sub(id INTEGER PRIMARY KEY, src TEXT, offset REAL DEFAULT 0);
+        """)
+
+
+def media_dirs():
+    out = []
+    for d in CFG.get("media_dirs") or []:
+        pth = Path(os.path.expanduser(str(d).strip()))
+        if str(d).strip() and pth.is_dir():
+            out.append(pth)
+    return out
+
+
+_TAGS = re.compile(r"\[[^\]]*\]|\([^)]*(?:1080|720|2160|480|x26[45]|HEVC|AAC|FLAC|BD|WEB)[^)]*\)|【[^】]*】", re.I)
+
+
+def _clean_series(t):
+    t = _TAGS.sub(" ", t)
+    t = re.sub(r"[._]+", " ", t)
+    t = re.sub(r"\b(1080p|720p|2160p|480p|x26[45]|HEVC|AVC|AAC|FLAC|BluRay|BDRip|WEB-?DL|WEBRip|10bit|8bit|Dual Audio)\b.*$", "", t, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip(" -–_~")
+
+
+def parse_episode(name, parents):
+    """'[Grp] Show - 03 [1080p].mkv', 'Show S02E05', 'ドラマ 第3話' -> (series, season, episode or None, title)."""
+    stem = Path(name).stem
+    raw = _TAGS.sub(" ", stem)
+    season = ep = None
+    series = ""
+    m = re.search(r"[Ss](\d{1,2})[ ._-]?[Ee](\d{1,3}(?:\.5)?)", raw)
+    mb = re.search(r"\[(\d{1,3}(?:\.5)?)(?:v\d)?\]", stem)          # [VCB-Studio] Show [06][1080p]
+    if not m and mb:
+        ep = float(mb.group(1)); series = stem[:mb.start()]
+    elif m:
+        season, ep = int(m.group(1)), float(m.group(2)); series = raw[:m.start()]
+    else:
+        for pat in (r"第\s*(\d{1,3})\s*[話回]", r"(?:^|[\s._-])(?:EP?|Episode)[\s._]?(\d{1,3}(?:\.5)?)(?!\d)",
+                    r"\s[-–]\s(\d{1,3}(?:\.5)?)(?:v\d)?(?=\s|$)", r"(?:^|\s)(\d{2,3})(?:v\d)?(?=\s*$)"):
+            m = re.search(pat, raw, re.I)
+            if m:
+                ep = float(m.group(1)); series = raw[:m.start()]
+                break
+    folder = next((x for x in reversed(parents) if not re.fullmatch(r"(?i)(season|s)\s*\d+|第\s*\d+\s*期|specials?|extras?", x.strip())), "")
+    for x in [stem] + list(reversed(parents)):
+        sm = re.search(r"(?i)(?:season\s*|(?<![a-z])s)(\d{1,2})(?![\de])|第\s*(\d{1,2})\s*期|(\d)(?:nd|rd|th)\s*season", x)
+        if season is None and sm and not re.search(r"[Ss]\d{1,2}[Ee]\d", x):
+            season = int(next(g for g in sm.groups() if g))
+            break
+    if ep is None:                     # a movie or a one-off: its own title
+        t = _clean_series(stem) or stem
+        return t, None, None, t
+    series = _clean_series(series) or _clean_series(folder) or _clean_series(stem)
+    return series, season or 1, ep, f"{'S%d ' % season if season and season > 1 else ''}E{ep:g}"
+
+
+def _archive_videos(arch):
+    try:
+        r = subprocess.run(["7zz", "l", "-slt", "-ba", str(arch)], capture_output=True, text=True, timeout=60)
+    except Exception:
+        return []
+    out, cur_p, cur_s = [], None, 0
+    for line in r.stdout.splitlines() + [""]:
+        if line.startswith("Path = "):
+            cur_p = line[7:]
+        elif line.startswith("Size = "):
+            cur_s = int(line[7:] or 0)
+        elif not line.strip() and cur_p:
+            if Path(cur_p).suffix.lower() in VIDEO_EXT:
+                out.append((cur_p, cur_s))
+            cur_p, cur_s = None, 0
+    return out
+
+
+def scan_media():
+    seen, added = set(), 0
+    with db() as c:
+        known = {(r[0], r[1]): r[2] for r in c.execute("SELECT path, member, id FROM media")}
+        for root in media_dirs():
+            for dp, dns, fns in os.walk(root):
+                dns[:] = [d for d in dns if not d.startswith(".")]
+                rel = Path(dp).relative_to(root).parts
+                for fn in fns:
+                    if fn.startswith("."):
+                        continue
+                    f = Path(dp) / fn; ext = f.suffix.lower()
+                    items = []
+                    if ext in VIDEO_EXT:
+                        items = [("", f.stat().st_size, fn, list(rel))]
+                    elif ext in ARCH_EXT:
+                        vids = _archive_videos(f)
+                        items = [(m, sz, Path(m).name, list(rel) + [f.stem] + list(Path(m).parts[:-1])) for m, sz in vids]
+                    for member, size, name, parents in items:
+                        key = (str(f), member); seen.add(key)
+                        if key in known:
+                            c.execute("UPDATE media SET missing=0 WHERE id=?", (known[key],)); continue
+                        series, season, ep, title = parse_episode(name, parents)
+                        c.execute("INSERT INTO media(path, member, series, season, episode, title, size, added) VALUES(?,?,?,?,?,?,?,?)",
+                                  (str(f), member, series, season, ep, title, size, time.time()))
+                        added += 1
+        for key, mid in known.items():
+            if key not in seen:
+                c.execute("UPDATE media SET missing=1 WHERE id=?", (mid,))
+    return {"added": added, "total": len(seen)}
+
+
+def media_row(c, mid):
+    return c.execute("SELECT * FROM media WHERE id=?", (mid,)).fetchone()
+
+
+def media_file(r):
+    """The file to play: the video itself, or its unpacked copy (None while it isn't ready)."""
+    if not r["member"]:
+        return Path(r["path"])
+    f = MEDIA_CACHE / f"{r['id']}{Path(r['member']).suffix.lower()}"
+    return f if f.exists() else None
+
+
+def media_prepare(mid):
+    """Unpack an episode that sits inside an archive (in the background)."""
+    with db() as c:
+        r = media_row(c, mid)
+    if not r or not r["member"] or media_file(r) or MEDIA_JOBS.get(mid) == "extracting":
+        return
+    MEDIA_JOBS[mid] = "extracting"
+
+    def run():
+        MEDIA_CACHE.mkdir(parents=True, exist_ok=True)
+        out = MEDIA_CACHE / f"{mid}{Path(r['member']).suffix.lower()}"
+        part = out.with_name(out.name + ".part")
+        try:
+            with open(part, "wb") as fh:
+                subprocess.run(["7zz", "e", "-so", r["path"], r["member"]], stdout=fh, stderr=subprocess.DEVNULL, check=True, timeout=3600)
+            part.rename(out); MEDIA_JOBS[mid] = "ready"
+        except Exception as ex:  # noqa: BLE001
+            part.unlink(missing_ok=True); MEDIA_JOBS[mid] = f"error: {ex}"
+    threading.Thread(target=run, daemon=True).start()
+
+
+def media_neighbors(c, r):
+    eps = c.execute("SELECT id, season, episode FROM media WHERE series=? AND episode IS NOT NULL AND missing=0 ORDER BY season, episode, id",
+                    (r["series"],)).fetchall()
+    ids = [e["id"] for e in eps]
+    if r["id"] not in ids:
+        return None, None
+    k = ids.index(r["id"])
+    return (ids[k - 1] if k > 0 else None), (ids[k + 1] if k + 1 < len(ids) else None)
+
+
+def media_probe(f):
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=index,codec_type,codec_name:stream_tags=language,title",
+                            "-of", "json", str(f)], capture_output=True, text=True, timeout=30)
+        return json.loads(r.stdout or "{}")
+    except Exception:
+        return {}
+
+
+def _is_ja(text):
+    kana = len(re.findall(r"[぀-ヿ]", text))
+    return kana >= 20 and kana / max(1, len(re.sub(r"\s", "", text))) > 0.15
+
+
+def parse_subs(raw, kind):
+    """SRT / ASS / VTT -> [{t0, t1, text}] (sorted; ASS drawing and override tags removed)."""
+    cues = []
+    ts = lambda h, m, s_, f: int(h) * 3600 + int(m) * 60 + int(s_) + float("0." + f)
+    if kind in ("ass", "ssa"):
+        fmt = None
+        for line in raw.splitlines():
+            if line.startswith("Format:") and fmt is None and "Text" in line and "Start" in line:
+                fmt = [x.strip() for x in line[7:].split(",")]
+            elif line.startswith("Dialogue:") and fmt:
+                parts = line[9:].split(",", len(fmt) - 1)
+                d = dict(zip(fmt, [x.strip() for x in parts]))
+                txt = d.get("Text", "")
+                if re.search(r"\\p[1-9]", txt):
+                    continue                       # vector drawing, not words
+                txt = re.sub(r"\{[^}]*\}", "", txt).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").strip()
+                m0 = re.match(r"(\d+):(\d+):(\d+)\.(\d+)", d.get("Start", "")); m1 = re.match(r"(\d+):(\d+):(\d+)\.(\d+)", d.get("End", ""))
+                if txt and m0 and m1:
+                    cues.append({"t0": ts(*m0.groups()), "t1": ts(*m1.groups()), "text": txt})
+    else:
+        for blk in re.split(r"\n\s*\n", raw.replace("\r", "")):
+            m = re.search(r"(?:(\d+):)?(\d+):(\d+)[,.](\d+)\s*-->\s*(?:(\d+):)?(\d+):(\d+)[,.](\d+)", blk)
+            if not m:
+                continue
+            g = m.groups()
+            t0 = ts(g[0] or 0, g[1], g[2], g[3]); t1 = ts(g[4] or 0, g[5], g[6], g[7])
+            txt = re.sub(r"<[^>]+>", "", blk[m.end():]).strip()
+            if txt:
+                cues.append({"t0": t0, "t1": t1, "text": txt})
+    cues.sort(key=lambda x: (x["t0"], x["t1"]))
+    out = []
+    for q in cues:                                    # same line repeated (karaoke / signs): keep one
+        if out and q["text"] == out[-1]["text"] and q["t0"] <= out[-1]["t1"] + 0.05:
+            out[-1]["t1"] = max(out[-1]["t1"], q["t1"]); continue
+        out.append(q)
+    return out
+
+
+def media_sub_sources(r, f, probe):
+    """Japanese subtitle candidates: tracks inside the file, files next to it, ones you attached."""
+    out = []
+    for st in (probe or {}).get("streams", []):
+        if st.get("codec_type") != "subtitle" or st.get("codec_name") in ("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"):
+            continue
+        tags = st.get("tags") or {}
+        lang = (tags.get("language") or "").lower()
+        out.append({"key": f"emb:{st['index']}", "label": f"In the file: {tags.get('title') or lang or 'track ' + str(st['index'])}",
+                    "lang": lang, "ja": lang in ("jpn", "ja", "jp") or bool(re.search(r"日本|japanese|jpn", tags.get("title") or "", re.I))})
+    base = Path(r["member"] or r["path"])
+    vdir = Path(r["path"]).parent
+    stem = base.stem
+    _s, _se, ep, _t = parse_episode(base.name, [])
+    for d in [vdir] + [vdir / x for x in ("Subs", "subs", "Subtitles", "subtitles", "Japanese", "ja", "jpn") if (vdir / x).is_dir()]:
+        for sf in sorted(d.iterdir()) if d.is_dir() else []:
+            if sf.suffix.lower() not in SUB_EXT or sf.name.startswith("."):
+                continue
+            same = sf.name.startswith(stem)
+            if not same and ep is not None:
+                _a, _b, sep, _c = parse_episode(sf.name, [])
+                same = sep == ep
+            if same:
+                ja = bool(re.search(r"(?i)[._\-\s\[(](ja|jp|jpn|japanese)[._\-\s\])]|日本語", sf.name))
+                out.append({"key": f"file:{sf}", "label": f"File: {sf.name}", "ja": ja})
+    up = MEDIA_SUBS / f"{r['id']}.upload"
+    for x in sorted(MEDIA_SUBS.glob(f"{r['id']}.upload.*")) if MEDIA_SUBS.exists() else []:
+        out.append({"key": f"up:{x.name}", "label": f"Attached: {x.name.split('.upload.', 1)[1]}", "ja": True})
+    return out
+
+
+def media_load_sub(r, f, key):
+    if key.startswith("emb:"):
+        if not f:
+            return None, "the episode is still being unpacked"
+        idx = key[4:]
+        res = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-map", f"0:{idx}", "-f", "ass", "-"], capture_output=True, timeout=120)
+        return parse_subs(res.stdout.decode("utf-8", "ignore"), "ass"), None
+    if key.startswith("file:"):
+        pth = Path(key[5:])
+    elif key.startswith("up:"):
+        pth = MEDIA_SUBS / key[3:]
+    else:
+        return None, "unknown source"
+    data = pth.read_bytes()
+    for enc in ("utf-8-sig", "utf-16", "cp932", "utf-8"):
+        try:
+            raw = data.decode(enc); break
+        except UnicodeDecodeError:
+            continue
+    ext = pth.suffix.lower().lstrip(".")
+    if pth.name.count(".upload.") and ext not in ("srt", "ass", "ssa", "vtt"):
+        ext = "srt"
+    return parse_subs(raw, "ass" if ext in ("ass", "ssa") else "srt"), None
+
+
+def media_info(mid):
+    with db() as c:
+        r = media_row(c, mid)
+        if not r:
+            return None
+        prev_id, next_id = media_neighbors(c, r)
+        pos = c.execute("SELECT pos FROM media_pos WHERE id=?", (mid,)).fetchone()
+        sub = c.execute("SELECT src, offset FROM media_sub WHERE id=?", (mid,)).fetchone()
+        watched = c.execute("SELECT COALESCE(SUM(seconds),0) FROM watch WHERE media_id=?", (mid,)).fetchone()[0]
+    if r["member"]:
+        media_prepare(mid)
+    f = media_file(r)
+    probe = media_probe(f) if f else {}
+    dur = float((probe.get("format") or {}).get("duration") or r["dur"] or 0)
+    if dur and not r["dur"]:
+        with db() as c:
+            c.execute("UPDATE media SET dur=? WHERE id=?", (dur, mid))
+    srcs = media_sub_sources(r, f, probe)
+    auds = [st for st in probe.get("streams", []) if st.get("codec_type") == "audio"]
+    MEDIA_LAST["ts"] = time.time()
+    return {"id": mid, "series": r["series"], "season": r["season"], "episode": r["episode"], "title": r["title"],
+            "name": Path(r["member"] or r["path"]).name, "archive": Path(r["path"]).name if r["member"] else None,
+            "ready": bool(f), "state": MEDIA_JOBS.get(mid, "ready" if f else "waiting"), "dur": dur,
+            "pos": pos[0] if pos else 0, "prev": prev_id, "next": next_id, "watched": watched,
+            "audio": [{"lang": (a.get("tags") or {}).get("language"), "codec": a.get("codec_name")} for a in auds],
+            "subs": srcs, "sub": sub[0] if sub else None, "offset": sub[1] if sub else 0}
+
+
+def media_cleanup_loop():
+    while True:
+        time.sleep(60)
+        try:
+            idle = float(CFG.get("media_idle_minutes", 30)) * 60
+            if MEDIA_CACHE.exists() and time.time() - MEDIA_LAST["ts"] > idle and "extracting" not in MEDIA_JOBS.values():
+                for f in MEDIA_CACHE.iterdir():
+                    if not f.name.endswith(".part"):
+                        f.unlink(missing_ok=True)
+                MEDIA_JOBS.clear()
+        except Exception:
+            pass
+
+
+def media_thumb(mid):
+    MEDIA_THUMBS.mkdir(parents=True, exist_ok=True)
+    out = MEDIA_THUMBS / f"{mid}.jpg"
+    if out.exists():
+        return out
+    with db() as c:
+        r = media_row(c, mid)
+    f = media_file(r) if r else None
+    if not f:
+        return None
+    try:
+        d = float(media_probe(f).get("format", {}).get("duration") or 0)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(max(5, d * 0.12)), "-i", str(f), "-frames:v", "1",
+                        "-vf", "scale=360:-2", "-q:v", "5", str(out)], timeout=60, capture_output=True)
+    except Exception:
+        return None
+    return out if out.exists() else None
+
+
+def media_delete_plan(ids):
+    """Exactly what Delete removes: the video files (or whole archives) and subtitle files next to them."""
+    with db() as c:
+        rows = [media_row(c, int(i)) for i in ids]
+        rows = [r for r in rows if r]
+        files, episodes, extra = {}, [], []
+        for r in rows:
+            episodes.append(f"{r['series']} {r['title']}")
+            p = Path(r["path"])
+            if p.exists():
+                files[str(p)] = p.stat().st_size
+            if r["member"]:
+                for o in c.execute("SELECT id, series, title FROM media WHERE path=? AND member!='' AND id NOT IN (%s)" % ",".join("?" * len(rows)),
+                                   (r["path"], *[x["id"] for x in rows])):
+                    t = f"{o['series']} {o['title']} (same archive)"
+                    if t not in extra:
+                        extra.append(t)
+            else:
+                for sf in p.parent.glob(glob_escape(p.stem) + "*"):
+                    if sf.suffix.lower() in SUB_EXT:
+                        files[str(sf)] = sf.stat().st_size
+    return {"files": [{"path": k.replace(str(Path.home()), "~"), "size": v} for k, v in files.items()],
+            "episodes": episodes, "also_removed": extra, "total": sum(files.values()), "_paths": list(files)}
+
+
+def glob_escape(t):
+    return re.sub(r"([\[\]*?])", r"[\1]", t)
+
+
+def media_delete(ids):
+    plan = media_delete_plan(ids)
+    trash = Path.home() / ".Trash"
+    home_dev = Path.home().stat().st_dev
+    for pth in plan["_paths"]:
+        p = Path(pth)
+        if not p.exists():
+            continue
+        if p.stat().st_dev == home_dev and trash.is_dir():
+            dest = trash / p.name
+            if dest.exists():
+                dest = trash / f"{p.stem} {time.strftime('%H%M%S')}{p.suffix}"
+            shutil.move(str(p), str(dest))
+        else:
+            p.unlink()
+    with db() as c:
+        gone = set()
+        for i in ids:
+            r = media_row(c, int(i))
+            if r:
+                gone.add(r["id"])
+                if r["member"]:
+                    gone |= {x[0] for x in c.execute("SELECT id FROM media WHERE path=?", (r["path"],))}
+        for g in gone:
+            for t in ("media", "media_pos", "media_sub"):
+                c.execute(f"DELETE FROM {t} WHERE id=?", (g,))
+            for f in list(MEDIA_CACHE.glob(f"{g}.*")) + list(MEDIA_THUMBS.glob(f"{g}.*")) if MEDIA_CACHE.exists() else []:
+                f.unlink(missing_ok=True)
+    plan.pop("_paths", None)
+    return {"deleted": len(gone), **plan}
+
+
+def watch_stats():
+    with db() as c:
+        rows = c.execute("SELECT day, SUM(seconds) FROM watch GROUP BY day ORDER BY day").fetchall()
+        by_series = c.execute("SELECT m.series, SUM(w.seconds) s FROM watch w JOIN media m ON m.id=w.media_id GROUP BY m.series ORDER BY s DESC LIMIT 12").fetchall()
+        recent = c.execute("SELECT m.id, m.series, m.title, SUM(w.seconds) s, MAX(w.day) d FROM watch w JOIN media m ON m.id=w.media_id "
+                           "GROUP BY m.id ORDER BY d DESC, s DESC LIMIT 20").fetchall()
+    today = time.strftime("%Y-%m-%d")
+    week = [time.strftime("%Y-%m-%d", time.localtime(time.time() - k * 86400)) for k in range(7)]
+    days = {d: s for d, s in rows}
+    return {"today": days.get(today, 0), "week": sum(days.get(d, 0) for d in week), "total": sum(days.values()),
+            "days": [{"d": d, "s": s} for d, s in rows], "by_series": [{"series": a, "s": b} for a, b in by_series],
+            "recent": [dict(x) for x in recent]}
+
+
 # ---------------------------------------------------------------- AI tutor (Ask AI on a sentence)
 AI_SYSTEM = """You are a warm, patient Japanese tutor inside a reading app. The learner speaks English, reads at about
 JLPT N3 and is studying N2/N1 grammar; their spoken Japanese is still weak. Explain in clear, simple English.
@@ -2604,6 +3023,38 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_file_range(self, f, ctype):
+        """Video with seeking: answers Range requests (206) in 1 MB pieces."""
+        size = f.stat().st_size
+        rng = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        start, end = 0, size - 1
+        if rng:
+            if rng.group(1):
+                start = int(rng.group(1))
+                if rng.group(2):
+                    end = min(int(rng.group(2)), size - 1)
+            elif rng.group(2):
+                start = max(0, size - int(rng.group(2)))
+        if start >= size:
+            self.send_response(416); self.send_header("Content-Range", f"bytes */{size}"); self.end_headers(); return
+        self.send_response(206 if rng else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if rng:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(start); left = end - start + 1
+                while left > 0:
+                    chunk = fh.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk); left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}")
@@ -2704,6 +3155,93 @@ class H(BaseHTTPRequestHandler):
                               [(cur.lastrowid, k, v) for k, v in rd.items()])
             threading.Thread(target=ensure_levels, daemon=True).start()
             return self.send(200, {"id": cur.lastrowid})
+        # ---- 🎬 media
+        mv = re.fullmatch(r"/media/v/(\d+)", p)
+        if mv:
+            with db() as c:
+                r = media_row(c, int(mv.group(1)))
+            f = media_file(r) if r else None
+            if not f or not f.exists():
+                return self.send(404, {"error": "not ready"})
+            MEDIA_LAST["ts"] = time.time()
+            ext = f.suffix.lower()
+            ctype = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm"}.get(ext, "video/x-matroska" if ext == ".mkv" else "video/mp4")
+            return self.send_file_range(f, ctype)
+        mt = re.fullmatch(r"/media/thumb/(\d+)", p)
+        if mt:
+            f = media_thumb(int(mt.group(1)))
+            return self.send(200, f.read_bytes(), "image/jpeg") if f else self.send(404, {"error": "no thumbnail"})
+        if p == "/api/media/scan" and method == "POST":
+            return self.send(200, scan_media())
+        if p == "/api/media" and method == "GET":
+            with db() as c:
+                rows = c.execute("""SELECT m.id, m.series, m.season, m.episode, m.title, m.size, m.dur, m.member != '' AS archived,
+                                    m.path, m.added, p.pos, p.ts AS last, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched
+                                    FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0
+                                    ORDER BY m.series, m.season, m.episode, m.title""").fetchall()
+            return self.send(200, {"dirs": [str(d).replace(str(Path.home()), "~") for d in media_dirs()],
+                                   "items": [{**dict(r), "path": None, "file": Path(r["path"]).name} for r in rows]})
+        if p == "/api/media/delete" and method == "POST":
+            b = self.body()
+            ids = [int(i) for i in b.get("ids") or []]
+            if b.get("dry", True):
+                plan = media_delete_plan(ids); plan.pop("_paths", None)
+                return self.send(200, plan)
+            return self.send(200, media_delete(ids))
+        if p == "/api/watch_stats":
+            return self.send(200, watch_stats())
+        mi = re.fullmatch(r"/api/media/(\d+)(/[a-z_]+)?", p)
+        if mi:
+            mid, sub = int(mi.group(1)), mi.group(2) or ""
+            if sub == "":
+                d = media_info(mid)
+                return self.send(200 if d else 404, d or {"error": "not found"})
+            if sub == "/pos" and method == "POST":
+                b = self.body(); MEDIA_LAST["ts"] = time.time()
+                with db() as c:
+                    c.execute("INSERT OR REPLACE INTO media_pos(id, pos, dur, ts) VALUES(?,?,?,?)", (mid, float(b.get("pos") or 0), float(b.get("dur") or 0), time.time()))
+                return self.send(200, {"ok": True})
+            if sub == "/watch" and method == "POST":
+                secs = max(0.0, min(120.0, float(self.body().get("seconds") or 0)))
+                day = time.strftime("%Y-%m-%d")
+                with db() as c:
+                    c.execute("INSERT INTO watch(media_id, day, seconds) VALUES(?,?,?) ON CONFLICT(media_id, day) DO UPDATE SET seconds=seconds+excluded.seconds",
+                              (mid, day, secs))
+                return self.send(200, {"ok": True})
+            if sub == "/prefetch" and method == "POST":
+                with db() as c:
+                    r = media_row(c, mid)
+                    _pv, nx = media_neighbors(c, r) if r else (None, None)
+                if nx:
+                    media_prepare(nx)
+                return self.send(200, {"next": nx, "state": MEDIA_JOBS.get(nx)})
+            if sub == "/sub":
+                with db() as c:
+                    r = media_row(c, mid)
+                key = q.get("key") or ""
+                cues, err = media_load_sub(r, media_file(r), key)
+                if err:
+                    return self.send(200, {"error": err})
+                with db() as c:
+                    c.execute("INSERT INTO media_sub(id, src, offset) VALUES(?,?,0) ON CONFLICT(id) DO UPDATE SET src=excluded.src", (mid, key))
+                manual, conf = manual_words(), confirms_map()
+                mread = manual_readings()
+                out = [{"i": k, "t0": x["t0"], "t1": x["t1"], "text": x["text"],
+                        "toks": render_sentence(x["text"].replace("\n", " "), manual, mread, conf, {})} for k, x in enumerate(cues or [])]
+                return self.send(200, {"cues": out, "ja": _is_ja(" ".join(x["text"] for x in (cues or [])[:200]))})
+            if sub == "/offset" and method == "POST":
+                off = float(self.body().get("offset") or 0)
+                with db() as c:
+                    c.execute("INSERT INTO media_sub(id, src, offset) VALUES(?,NULL,?) ON CONFLICT(id) DO UPDATE SET offset=excluded.offset", (mid, off))
+                return self.send(200, {"offset": off})
+            if sub == "/sub_upload" and method == "POST":
+                name = re.sub(r"[/\\]", "_", urllib.parse.unquote(self.headers.get("X-Filename") or "subs.srt"))[-80:]
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 20_000_000:
+                    return self.send(413, {"error": "too big for a subtitle file"})
+                MEDIA_SUBS.mkdir(parents=True, exist_ok=True)
+                (MEDIA_SUBS / f"{mid}.upload.{name}").write_bytes(self.rfile.read(n))
+                return self.send(200, {"key": f"up:{mid}.upload.{name}"})
         if p == "/api/ai/status":
             return self.send(200, ai_status())
         if p == "/api/ai" and method == "POST":

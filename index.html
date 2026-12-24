@@ -52,6 +52,32 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lib .rm{display:block;font-size:11px;color:var(--faint, var(--muted))}
 .endread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:36px 0 8px;padding:18px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
 .endread .done{color:var(--kn)}
+
+/* 🎬 watch: gallery + player */
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:12px}
+.wcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;position:relative;transition:border-color .15s}
+.wcard:hover{border-color:var(--accent)}.wcard.sel{outline:2px solid var(--accent)}
+.wcard .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;display:grid;place-items:center;color:#777;font-size:28px}
+.wcard .bd{padding:8px 10px 10px}.wcard .tt{font-weight:600;font-size:13px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wcard .mt{font-size:11px;color:var(--muted);margin-top:3px}.wcard .pb{height:3px;background:var(--line);margin-top:6px;border-radius:2px;overflow:hidden}.wcard .pb i{display:block;height:100%;background:var(--accent)}
+.wcard .ck{position:absolute;top:6px;left:6px;width:20px;height:20px;accent-color:var(--accent)}
+.wcard .badge{position:absolute;top:6px;right:6px;font-size:11px;background:rgba(0,0,0,.65);color:#fff;border-radius:5px;padding:1px 6px}
+.whead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.whead h2{margin:0 auto 0 0}
+.wsec{margin:20px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.selbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
+.delpop{max-width:520px}.delpop ul{max-height:240px;overflow:auto;font-size:12px;padding-left:1.2em;margin:6px 0}.delpop .warn{color:#e5484d;font-size:12px}
+.wrap:has(.player),.wrap:has(.watchview){max-width:min(1200px,100%)}
+.player video{width:100%;max-height:72vh;background:#000;border-radius:8px;display:block}
+.ptop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.ptop .tt{font-weight:600;margin-right:auto}
+.subline{min-height:3.2em;text-align:center;font-size:var(--subfs,26px);line-height:2.2;margin:10px 0 4px;padding:4px 8px;border-radius:8px}
+.subline .prev{display:block;font-size:.6em;opacity:.45;line-height:1.6}
+.subline.none{color:var(--muted);font-size:14px}
+.subbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+.subbar select{max-width:280px}.subbar .off{min-width:4.5em;text-align:center;color:var(--fg)}
+.sublist{max-height:40vh;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:15px}
+.sublist .cue{display:flex;gap:10px;padding:3px 4px;border-radius:5px;cursor:pointer}.sublist .cue:hover{background:var(--panel)}
+.sublist .cue.on{background:color-mix(in srgb,var(--accent) 16%,transparent)}.sublist .cue b{font:11px ui-monospace,monospace;color:var(--muted);min-width:3.4em;padding-top:4px}
+.pstate{padding:40px;text-align:center;color:var(--muted)}
 /* manga: the page has its own size (Page − / ＋), the text beside it takes whatever room is left */
 .mwrap{display:flex;flex-wrap:nowrap;gap:18px;align-items:flex-start}
 .wrap:has(.mwrap){max-width:none;padding-left:clamp(12px,2vw,28px);padding-right:clamp(12px,2vw,28px)}
@@ -464,6 +490,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
       <div class="anki" id="anki">Anki…</div>
     </div>
     <button class="primary" id="newBtn" style="width:100%">+ New text</button>
+    <div class="side-row"><button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click">🎬 Watch</button></div>
     <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
     <div class="side-row"><button id="statsBtn" title="Stats dashboard (opens in its own tab)">📊 Stats ↗</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
@@ -624,7 +651,7 @@ function toggleSide() { sideOn = !sideOn; if (!sideOn) { statsOn = readOpen = re
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -872,6 +899,7 @@ const samplePrev = () => `<div class="preview text${textCls()}">${SAMPLE.map(wor
   <div class="hint" style="font-size:12px;color:var(--muted)">Preview: 駅前, 一人 and 続ける are known · 店主 is from studied kanji · 喫 is not studied.</div>`;
 
 async function showSettings() {
+  plStopWatch();
   leaveViews(); history.replaceState(null, "", "#settings");
   const segs = d => `<div class="seg" data-k="${d.key}">${d.opts.map(([v, l]) =>
     `<button data-v='${JSON.stringify(v)}' class="${getDisp(d.key) === v ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
@@ -931,6 +959,7 @@ async function showSettings() {
 }
 
 async function showSaved(filter = "all") {
+  plStopWatch();
   leaveViews(); history.replaceState(null, "", "#saved");
   const [items, kept] = await Promise.all([api("/api/saved"), api("/api/kept")]);
   const list = items.filter(x => filter === "all" || x.reason === filter);
@@ -1017,6 +1046,7 @@ function checkMilestones(before, after) {
 // ------------------------------------------------------------ NHK News (official RSS list; article opens on NHK, 📥 読む brings it back)
 let nhkCat = store.get("nhkCat", 0), inNHK = false;
 async function showNHK(cat = nhkCat) {
+  plStopWatch();
   stopShadow(); flushPos(); cur = null; inNHK = true; closePop(); history.replaceState(null, "", "#nhk");
   nhkCat = cat; store.set("nhkCat", cat);
   if (!$("#nhkView")) $("#view").innerHTML = `<div id="nhkView"><h2 class="title">📰 NHK News</h2>
@@ -1087,6 +1117,7 @@ async function importFile(f) {
 
 // ------------------------------------------------------------ new text
 function showNew() {
+  plStopWatch();
   stopShadow(); flushPos(); cur = null; inNHK = false; closePop(); history.replaceState(null, "", "#");
   $("#view").innerHTML = `<div class="new">
     <h2 class="title">New text</h2>
@@ -1620,6 +1651,7 @@ async function goChapter(ch) {
 }
 
 async function openText(id, keep, ch) {
+  plStopWatch();
   closePop(); closeGrammar(); inNHK = false; stopShadow();
   if (!keep) flushPos();
   try { cur = await api(`/api/texts/${id}` + (ch != null ? `?ch=${ch}` : "")); }
@@ -1824,7 +1856,7 @@ function scrollToSentence(el, off = 0) {
 }
 function savePos(force, beacon) {
   clearTimeout(posTimer); posTimer = null;
-  if (!cur || cur.kind === "manga" || !document.querySelector(".s")) return;
+  if (!cur || cur.kind === "manga" || cur.kind === "media" || !document.querySelector(".s")) return;
   const [pos, offset] = topSentence();
   if (pos === lastPos && offset === lastOff && !force) return;
   lastPos = pos; lastOff = offset; cur.position = pos; cur.offset = offset;
@@ -2221,6 +2253,287 @@ function openAI(i, mode) {
   panel.onclick = e => e.stopPropagation();
   setOwn(conv.own); draw();
   if (mode && !conv.msgs.length) ask(mode);
+}
+
+// ------------------------------------------------------------ 🎬 watch: gallery of anime / dramas / movies, player with clickable Japanese subtitles
+let W = {items: [], sel: new Set(), selecting: false, series: null};
+const fmtT = t => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s2 = t % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s2).padStart(2, "0"); };
+const fmtGB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+async function showWatch(series, rescan) {
+  closePop(); closeGrammar(); stopShadow(); plStopWatch();
+  if (cur && cur.kind !== "media") flushPos();
+  cur = null; loadLib();
+  history.replaceState(null, "", series ? "#watch=" + encodeURIComponent(series) : "#watch");
+  W.series = series || null;
+  if (rescan) { toast("Looking for new videos…"); const r = await api("/api/media/scan", {}); toast(`${r.added} new · ${r.total} videos`); }
+  const d = await api("/api/media");
+  W.items = d.items; W.dirs = d.dirs;
+  renderWatch();
+}
+function renderWatch() {
+  const groups = {};
+  W.items.forEach(x => (groups[x.series] ||= []).push(x));
+  const prog = x => x.dur && x.pos ? Math.min(1, x.pos / x.dur) : 0;
+  const done = x => prog(x) > 0.9;
+  const thumbOf = eps => (eps.find(e => !e.archived) || eps[0]).id;
+  let body;
+  if (!W.series) {
+    const keys = Object.keys(groups).sort((a, b) => Math.max(...groups[b].map(e => e.last || e.added)) - Math.max(...groups[a].map(e => e.last || e.added)));
+    body = keys.length ? `<div class="wgrid">${keys.map(k => { const eps = groups[k], n = eps.length, w = eps.filter(done).length;
+        const movie = n === 1 && eps[0].episode == null;
+        return `<div class="wcard${W.sel.has("s:" + k) ? " sel" : ""}" data-series="${esc(k)}" title="${esc(k)}">
+          ${W.selecting ? `<input type="checkbox" class="ck" ${W.sel.has("s:" + k) ? "checked" : ""}>` : ""}
+          <div class="th" style="background-image:url(/media/thumb/${thumbOf(eps)})"></div>
+          <div class="bd"><div class="tt">${esc(k)}</div><div class="mt">${movie ? "Movie" : `${n} episode${n > 1 ? "s" : ""}`}${w ? ` · ${w} watched` : ""} · ${fmtGB(eps.reduce((a, e) => a + (e.size || 0), 0))}</div>
+          <div class="pb"><i style="width:${Math.round(w / n * 100)}%"></i></div></div></div>`; }).join("")}</div>`
+      : `<p class="empty">${W.dirs.length ? "No videos found yet. Press ⟳ Rescan after adding some." : `No video folder set. Add one in <a href="#" id="wSet">⚙ Settings → Watch → Video folders</a> (for example ~/Anime).`}</p>`;
+  } else {
+    const eps = (groups[W.series] || []).slice();
+    const seasons = {}; eps.forEach(e => (seasons[e.season ?? 0] ||= []).push(e));
+    body = Object.keys(seasons).sort((a, b) => a - b).map(sn => `${Object.keys(seasons).length > 1 || +sn > 1 ? `<div class="wsec">${+sn ? "Season " + sn : "Extras"}</div>` : ""}
+      <div class="wgrid">${seasons[sn].map(e => `<div class="wcard${W.sel.has(e.id) ? " sel" : ""}" data-ep="${e.id}" title="${esc(e.file)}">
+        ${W.selecting ? `<input type="checkbox" class="ck" ${W.sel.has(e.id) ? "checked" : ""}>` : ""}
+        ${e.archived ? `<span class="badge" title="Inside an archive: unpacked when you play it">📦</span>` : ""}
+        <div class="th" style="background-image:url(/media/thumb/${e.id})">${e.archived ? "📦" : ""}</div>
+        <div class="bd"><div class="tt">${e.episode != null ? esc(e.title) : esc(e.series)}</div>
+        <div class="mt">${e.dur ? fmtT(e.dur) : ""}${done(e) ? " · ✓ watched" : e.pos > 5 ? ` · at ${fmtT(e.pos)}` : ""}${e.watched > 60 ? ` · ${Math.round(e.watched / 60)} min` : ""}</div>
+        <div class="pb"><i style="width:${Math.round(prog(e) * 100)}%"></i></div></div></div>`).join("")}</div>`).join("");
+  }
+  const nSel = W.sel.size;
+  $("#view").innerHTML = `<div class="watchview">
+    <div class="whead">${W.series ? `<button id="wBack">← All</button>` : ""}<h2 class="title">🎬 ${W.series ? esc(W.series) : "Watch"}</h2>
+      <button id="wSel" title="Pick videos to delete">${W.selecting ? "Done" : "Select"}</button>
+      <button id="wScan" title="Look for new videos in your folders (${esc((W.dirs || []).join(", ") || "none set")})">⟳ Rescan</button></div>
+    ${W.selecting ? `<div class="selbar"><span>${nSel ? nSel + " selected" : "Tick what you want to delete"}</span><span class="sp"></span>
+      <button id="wDel" class="primary" ${nSel ? "" : "disabled"} title="Shows exactly which files go first">🗑 Delete…</button></div>` : ""}
+    ${body}</div>`;
+  $("#wBack")?.addEventListener("click", () => showWatch());
+  $("#wSet")?.addEventListener("click", e => { e.preventDefault(); showSettings(); });
+  $("#wScan").onclick = () => showWatch(W.series, true);
+  $("#wSel").onclick = () => { W.selecting = !W.selecting; W.sel.clear(); renderWatch(); };
+  $("#wDel")?.addEventListener("click", e => { e.stopPropagation(); deleteMediaAsk(e.currentTarget); });
+  $$(".wcard[data-series]").forEach(c => c.onclick = () => {
+    const k = c.dataset.series;
+    if (W.selecting) { const key = "s:" + k; W.sel.has(key) ? W.sel.delete(key) : W.sel.add(key); return renderWatch(); }
+    const eps = groups[k];
+    if (eps.length === 1 && eps[0].episode == null) return playMedia(eps[0].id);
+    showWatch(k);
+  });
+  $$(".wcard[data-ep]").forEach(c => c.onclick = () => {
+    const id = +c.dataset.ep;
+    if (W.selecting) { W.sel.has(id) ? W.sel.delete(id) : W.sel.add(id); return renderWatch(); }
+    playMedia(id);
+  });
+}
+function selectedMediaIds() {
+  const ids = new Set();
+  W.sel.forEach(k => { if (typeof k === "string") W.items.filter(x => x.series === k.slice(2)).forEach(x => ids.add(x.id)); else ids.add(k); });
+  return [...ids];
+}
+async function deleteMediaAsk(btn) {
+  const ids = selectedMediaIds();
+  const plan = await api("/api/media/delete", {ids, dry: true});
+  const p = placePop(btn, `<div class="delpop"><b>Delete ${plan.episodes.length} video${plan.episodes.length > 1 ? "s" : ""}?</b>
+    <div class="hint">They leave the library and these files go to the Trash (${fmtGB(plan.total)}):</div>
+    <ul>${plan.files.map(f => `<li>${esc(f.path)} <span class="hint">${fmtGB(f.size)}</span></li>`).join("")}</ul>
+    ${plan.also_removed.length ? `<div class="warn">⚠ These are in the same archive, so they go too:</div><ul>${plan.also_removed.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+    <div class="hint">Empty the Trash to get the space back.</div>
+    <div class="row"><button class="primary" id="dGo">🗑 Delete</button><button id="dNo">Cancel</button></div></div>`);
+  $("#dNo", p).onclick = closePop;
+  $("#dGo", p).onclick = async () => {
+    const r = await api("/api/media/delete", {ids, dry: false});
+    closePop(); W.sel.clear(); W.selecting = false;
+    toast(`🗑 ${r.deleted} video${r.deleted > 1 ? "s" : ""} deleted (in the Trash)`);
+    const left = (await api("/api/media")).items.some(x => x.series === W.series);
+    showWatch(left ? W.series : null);
+  };
+}
+
+// ---- the player
+let PV = null;   // {id, info, cues, offset, timer, watchAcc, lastT, cueI}
+function plStopWatch() {
+  if (!PV) return;
+  try { savePV(true); flushWatch(true); } catch {}
+  clearInterval(PV.timer); PV = null;
+  document.removeEventListener("keydown", pvKeys, true);
+}
+async function playMedia(id, autoplay) {
+  closePop(); closeGrammar(); plStopWatch();
+  history.replaceState(null, "", "#play=" + id);
+  const info = await api("/api/media/" + id);
+  PV = {id, info, cues: [], offset: info.offset || 0, watchAcc: 0, lastT: null, cueI: -1, lastSave: 0, prefetched: false};
+  cur = {id: 0, kind: "media", chapter: 0, sentences: []};
+  const e = info;
+  $("#view").innerHTML = `<div class="player">
+    <div class="ptop"><button id="pBack" title="Back to the episodes">← ${esc(e.series)}</button>
+      <span class="tt">${e.episode != null ? esc(e.title) : ""}</span>
+      <button id="pPrev" ${e.prev ? "" : "disabled"} title="Previous episode">⏮</button><button id="pNext" ${e.next ? "" : "disabled"} title="Next episode">⏭</button></div>
+    <div id="pBox">${e.ready ? `<video id="vid" controls preload="metadata" src="/media/v/${id}"></video>` : `<div class="pstate" id="pState">📦 Unpacking this episode from ${esc(e.archive || "the archive")}…</div>`}</div>
+    <div id="subLine" class="subline none text">${e.subs.length ? "Loading subtitles…" : "No subtitles found for this episode."}</div>
+    <div class="subbar">
+      <span>Subtitles</span><select id="subSel" title="Pick which subtitles to show">${e.subs.map(x => `<option value="${esc(x.key)}">${x.ja ? "🇯🇵 " : ""}${esc(x.label)}</option>`).join("")}<option value="">(none)</option></select>
+      <button id="subAtt" title="Attach a subtitle file (.srt, .ass, .vtt) for this episode">📎 Attach</button><input type="file" id="subFile" accept=".srt,.ass,.ssa,.vtt,.txt" hidden>
+      <span title="Move the subtitles earlier or later if they don't match the voices">Timing</span>
+      <button data-off="-1">−1s</button><button data-off="-0.1">−0.1</button><span class="off" id="offV"></span><button data-off="0.1">+0.1</button><button data-off="1">+1s</button>
+      <button id="subNow" title="Press when the next line starts being spoken: lines the subtitles up in one go">⏱ Line starts now</button>
+      <span class="sp"></span>
+      <button id="subRep" title="Hear the current line again (S)">↺ Line</button>
+      <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
+      <button id="subList" title="All lines; click one to jump there">☰ All lines</button></div>
+    <div id="cueList" class="sublist" hidden></div></div>`;
+  applySubFs();
+  $("#pBack").onclick = () => showWatch(e.series);
+  $("#pPrev").onclick = () => e.prev && playMedia(e.prev, true);
+  $("#pNext").onclick = () => e.next && playMedia(e.next, true);
+  $("#offV").textContent = fmtOff(PV.offset);
+  $$("[data-off]").forEach(b => b.onclick = () => setOffset(PV.offset + +b.dataset.off));
+  $("#subNow").onclick = lineStartsNow;
+  $("#subRep").onclick = replayLine;
+  $("#sfIn").onclick = () => { store.set("subFs", Math.min(44, subFs() + 2)); applySubFs(); };
+  $("#sfOut").onclick = () => { store.set("subFs", Math.max(16, subFs() - 2)); applySubFs(); };
+  $("#subList").onclick = () => { const l = $("#cueList"); l.hidden = !l.hidden; if (!l.hidden) drawCueList(); };
+  $("#subAtt").onclick = () => $("#subFile").click();
+  $("#subFile").onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+    const r = await fetch(`/api/media/${id}/sub_upload`, {method: "POST", headers: {"X-Filename": encodeURIComponent(f.name)}, body: f}).then(x => x.json());
+    if (r.error) return toast(r.error);
+    const o = document.createElement("option"); o.value = r.key; o.textContent = "🇯🇵 Attached: " + f.name; $("#subSel").prepend(o);
+    $("#subSel").value = r.key; loadCues(r.key);
+  };
+  $("#subSel").onchange = () => loadCues($("#subSel").value);
+  const pick = e.subs.find(x => x.key === e.sub) || e.subs.find(x => x.ja) || e.subs[0];
+  if (pick) { $("#subSel").value = pick.key; loadCues(pick.key); } else $("#subSel").value = "";
+  document.addEventListener("keydown", pvKeys, true);
+  if (e.ready) bindVideo(autoplay); else waitReady(id, autoplay);
+}
+const subFs = () => store.get("subFs", 26);
+function applySubFs() { document.documentElement.style.setProperty("--subfs", subFs() + "px"); }
+const fmtOff = o => (o > 0 ? "+" : "") + o.toFixed(1) + "s";
+async function waitReady(id, autoplay) {
+  while (PV && PV.id === id) {
+    const info = await api("/api/media/" + id);
+    if (!PV || PV.id !== id) return;
+    if (info.ready) { PV.info = info; $("#pBox").innerHTML = `<video id="vid" controls preload="metadata" src="/media/v/${id}"></video>`;
+      if (!PV.cues.length && $("#subSel").value) loadCues($("#subSel").value); return bindVideo(autoplay); }
+    if (String(info.state).startsWith("error")) { $("#pState").textContent = "Couldn't unpack it: " + info.state; return; }
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+function bindVideo(autoplay) {
+  const v = $("#vid"), id = PV.id;
+  v.addEventListener("loadedmetadata", () => {
+    const pos = PV.info.pos || 0;
+    if (pos > 5 && pos < v.duration - 15) { v.currentTime = pos; toast(`Resumed at ${fmtT(pos)}`); }
+    if (autoplay) v.play().catch(() => {});
+  }, {once: true});
+  v.addEventListener("timeupdate", onTime);
+  v.addEventListener("pause", () => { savePV(true); flushWatch(); });
+  v.addEventListener("playing", () => {
+    if (!PV.prefetched && PV.info.next) { PV.prefetched = true; api(`/api/media/${id}/prefetch`, {}).catch(() => {}); }
+  });
+  v.addEventListener("ended", () => {
+    savePV(true, true); flushWatch();
+    const nx = PV.info.next; if (!nx) return;
+    const line = $("#subLine"); line.className = "subline none"; line.innerHTML = `Next episode in 5 s… <button id="nxNo">Stay here</button>`;
+    const t = setTimeout(() => PV && PV.id === id && playMedia(nx, true), 5000);
+    $("#nxNo").onclick = () => { clearTimeout(t); line.textContent = ""; };
+  });
+  v.addEventListener("click", () => closePop());
+  // real watching time: a second counts only while the picture is moving forward at normal pace (no pauses, buffering or jumps)
+  PV.timer = setInterval(() => {
+    if (!PV || !$("#vid")) return;
+    const t = v.currentTime;
+    if (!v.paused && !v.seeking && v.readyState >= 3 && PV.lastT != null) {
+      const d = t - PV.lastT;
+      if (d > 0.3 && d < 2.6 * (v.playbackRate || 1)) PV.watchAcc += 1;
+    }
+    PV.lastT = v.paused ? null : t;
+    if (PV.watchAcc >= 15) flushWatch();
+  }, 1000);
+}
+function flushWatch(beacon) {
+  if (!PV || PV.watchAcc < 1) return;
+  const secs = PV.watchAcc; PV.watchAcc = 0;
+  const url = `/api/media/${PV.id}/watch`, body = JSON.stringify({seconds: secs});
+  if (beacon) navigator.sendBeacon(url, new Blob([body], {type: "application/json"})); else api(url, {seconds: secs}).catch(() => {});
+}
+function savePV(force, finished) {
+  const v = $("#vid"); if (!PV || !v || !v.duration) return;
+  if (!force && Date.now() - PV.lastSave < 5000) return;
+  PV.lastSave = Date.now();
+  const body = {pos: finished ? v.duration : v.currentTime, dur: v.duration};
+  if (force) navigator.sendBeacon(`/api/media/${PV.id}/pos`, new Blob([JSON.stringify(body)], {type: "application/json"}));
+  else api(`/api/media/${PV.id}/pos`, body).catch(() => {});
+}
+addEventListener("pagehide", () => { if (PV) { savePV(true); flushWatch(true); } });
+async function loadCues(key) {
+  const line = $("#subLine");
+  if (!key) { PV.cues = []; cur.sentences = []; line.className = "subline none"; line.textContent = "Subtitles off."; return; }
+  line.className = "subline none"; line.textContent = "Loading subtitles…";
+  const r = await api(`/api/media/${PV.id}/sub?key=${encodeURIComponent(key)}`);
+  if (!PV) return;
+  if (r.error) { line.textContent = "⚠ " + r.error; return; }
+  PV.cues = r.cues; cur.sentences = r.cues; PV.cueI = -2;
+  line.textContent = r.cues.length ? (r.ja ? "" : "⚠ These subtitles don't look Japanese.") : "That file had no lines.";
+  if (!$("#cueList").hidden) drawCueList();
+  onTime();
+}
+function cueAt(t) {
+  const c = PV.cues; let lo = 0, hi = c.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (c[m].t0 <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+  return k >= 0 && t < c[k].t1 + 0.15 ? k : -1;
+}
+function onTime() {
+  const v = $("#vid"); if (!PV || !v) return;
+  savePV();
+  if (!PV.cues.length) return;
+  const k = cueAt(v.currentTime - PV.offset);
+  if (k === PV.cueI) return;
+  PV.cueI = k;
+  const line = $("#subLine");
+  if (k < 0) { line.className = "subline text"; line.innerHTML = PV.lastShown != null ? `<span class="prev">${esc(PV.cues[PV.lastShown].text)}</span>` : ""; }
+  else {
+    const c = PV.cues[k];
+    line.className = "subline text";
+    line.innerHTML = `${k > 0 ? `<span class="prev">${esc(PV.cues[k - 1].text)}</span>` : ""}<span class="s" id="s${c.i}" data-i="${c.i}">${c.toks.map(wordHTML).join("")}</span>`;
+    PV.lastShown = k;
+  }
+  const l = $("#cueList");
+  if (!l.hidden) { l.querySelectorAll(".cue.on").forEach(x => x.classList.remove("on")); const el = l.querySelector(`[data-c="${k}"]`); if (el) { el.classList.add("on"); el.scrollIntoView({block: "nearest"}); } }
+}
+function drawCueList() {
+  $("#cueList").innerHTML = PV.cues.map((c, k) => `<div class="cue" data-c="${k}"><b>${fmtT(c.t0 + PV.offset)}</b><span>${esc(c.text)}</span></div>`).join("") || `<div class="empty">No lines.</div>`;
+  $$("#cueList .cue").forEach(el => el.onclick = () => { const v = $("#vid"); if (v) { v.currentTime = PV.cues[+el.dataset.c].t0 + PV.offset + 0.01; v.play(); } });
+}
+function setOffset(o) {
+  PV.offset = Math.round(o * 10) / 10; $("#offV").textContent = fmtOff(PV.offset); PV.cueI = -2; onTime();
+  api(`/api/media/${PV.id}/offset`, {offset: PV.offset}).catch(() => {});
+  if (!$("#cueList").hidden) drawCueList();
+}
+function lineStartsNow() {
+  const v = $("#vid"); if (!v || !PV.cues.length) return;
+  const t = v.currentTime - PV.offset;
+  let best = null;
+  for (const c of PV.cues) if (Math.abs(c.t0 - t) < 30 && (!best || Math.abs(c.t0 - t) < Math.abs(best.t0 - t))) best = c;
+  if (!best) return toast("No line near here to line up with");
+  setOffset(v.currentTime - best.t0); toast(`Lined up with 「${best.text.slice(0, 18)}…」`);
+}
+function replayLine() {
+  const v = $("#vid"); if (!v || !PV.cues.length) return;
+  const k = PV.cueI >= 0 ? PV.cueI : PV.lastShown; if (k == null || k < 0) return;
+  v.currentTime = PV.cues[k].t0 + PV.offset; v.play();
+}
+function pvKeys(e) {
+  if (!PV || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey) return;
+  const v = $("#vid"); if (!v) return;
+  const jump = d => { const k = (PV.cueI >= 0 ? PV.cueI : (PV.lastShown ?? -1)) + d, c = PV.cues[Math.max(0, Math.min(PV.cues.length - 1, k))]; if (c) v.currentTime = c.t0 + PV.offset + 0.01; };
+  if (e.key === " " && document.activeElement !== v) { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (e.key === "s" || e.key === "S") { e.preventDefault(); replayLine(); }
+  else if (e.key === "a" || e.key === "A") { e.preventDefault(); jump(-1); }
+  else if (e.key === "d" || e.key === "D") { e.preventDefault(); jump(1); }
+  else if (e.key === "ArrowLeft" && document.activeElement !== v) { e.preventDefault(); v.currentTime -= 5; }
+  else if (e.key === "ArrowRight" && document.activeElement !== v) { e.preventDefault(); v.currentTime += 5; }
 }
 
 // ---- weak grammar (sent to the grammar_pause add-on in Anki) ----
@@ -2705,7 +3018,7 @@ document.addEventListener("click", e => {
   const kj = e.target.closest(".kj");
   if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
   const w = e.target.closest(".w");
-  if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s")) plWord(w); return wordPop(w); }
+  if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s")) plWord(w); if (PV && w.closest("#subLine")) $("#vid")?.pause(); return wordPop(w); }
   closePop();
 });
 document.addEventListener("keydown", e => {
@@ -2730,6 +3043,7 @@ $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
 $("#statsBtn").onclick = () => window.open("/stats", "yomu-stats");   // the dashboard opens in its own tab
 $("#savedBtn").onclick = () => showSaved();
+$("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();
 $("#importBtn").onclick = () => $("#fileIn").click();
 $("#fileIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
@@ -2759,6 +3073,9 @@ addEventListener("hashchange", () => {
 (async () => {
   loadStats(); loadLib();
   await loadStatus();
+  if (location.hash === "#watch") return showWatch();
+  if (location.hash.startsWith("#watch=")) return showWatch(decodeURIComponent(location.hash.slice(7)));
+  if (location.hash.startsWith("#play=")) return playMedia(+location.hash.slice(6));
   if (location.hash === "#nhk") return showNHK();
   if (location.hash === "#stats") return showStats();
   if (location.hash === "#saved") return showSaved();
