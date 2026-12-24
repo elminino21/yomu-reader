@@ -278,6 +278,18 @@ def ruby_parts(surface, reading):
     return [(r, g if has_kanji(r) else None) for r, g in zip(runs, m.groups())]
 
 
+_TIME_NEXT = ("後", "前", "間", "ほど", "程", "くらい", "ぐらい", "位", "以内", "以上", "おき", "ごと", "毎", "待", "経", "たっ",
+              "遅", "早", "近く", "前後", "弱", "強", "足らず", "かかる", "かかっ", "掛")
+_TIME_PREV = ("あと", "後", "約", "およそ", "毎", "各", "ほんの", "たった", "わずか", "僅か", "残り")
+
+
+def jippun(toks, i):
+    """十分 as "10 minutes" (十分後 / あと十分 / 十分待つ) rather than "enough" (もう十分だ / 十分な)."""
+    nxt = toks[i + 1][0] if i + 1 < len(toks) else ""
+    prv = toks[i - 1][0] if i > 0 else ""
+    return nxt.startswith(_TIME_NEXT) or prv in _TIME_PREV or prv.endswith(("時", "時間"))
+
+
 def apply_reading_fixes(toks, manual):
     """Merge tokens like 一+杯 when the pair has a fixed reading; fix 私/何/店 etc."""
     out, i = [], 0
@@ -294,6 +306,12 @@ def apply_reading_fixes(toks, manual):
         s = t[0]
         if s in manual:
             t[1] = manual[s]
+        elif s.startswith("行っ") and t[3] == "行う" and not any(x[0] == "を" for x in toks[max(0, i - 4):i]):
+            t[1] = "イッ" + t[1][len("オコナッ"):] if t[1].startswith("オコナッ") else t[1]   # 二人で行った = いった; 会議を行った stays
+        elif s == "十分":
+            t[1] = "じっぷん" if jippun(toks, i) else "じゅうぶん"
+        elif s == "分" and out and out[-1][0] and all(ch in NUMERALS for ch in out[-1][0]):
+            t[1] = "ぷん" if out[-1][0][-1] in "一三四六八十百千万" else "ふん"     # 三分 さんぷん, 五分 ごふん
         elif s == "宛" and out and (out[-1][0][-1:] in NUMERALS or out[-1][0][-1:] in COUNTERS or out[-1][0] in ("一人", "二人")):
             t[1] = "ずつ"        # ２回宛 / 一人宛 = ずつ "each" (old spelling); 田中様宛 stays あて
         elif s in READING_FIXES:
@@ -1513,6 +1531,12 @@ def render_sentence(text, manual, mreadings, confirms=None):
         item = {"s": s, "b": b, "e": e}
         if has_kanji(s):
             item.update(word_state(norm, s, manual, confirms))
+            prev = out[-1]["s"] if out else ""
+            if (s == "十分" and hira(rd) == "じっぷん") or (len(s) <= 2 and all(c in COUNTERS for c in s) and prev and all(c in NUMERALS for c in prev)):
+                # 10 minutes / 五 + 分 split by the tokenizer: a number + counter, not a word
+                ok = all(IX.kanji.get(c) == "studied" for c in s if c not in NUMERALS)
+                item.update({"known": ok, "st": "known" if ok else "unknown", "counter": True,
+                             "why": "number + counter (not counted as a word)" if ok else "number + counter: counter kanji not studied yet"})
             item["lv"] = None if item.get("counter") else word_level(dform, norm, s, False)
             item.update({"w": norm, "d": dform, "pos": pos,
                          "r": hira(rd), "ruby": ruby_parts(s, rd),
