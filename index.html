@@ -189,6 +189,10 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s.readmark{}
 .s.playing{background:var(--hl)}
 .speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+#pinChip{position:fixed;right:16px;bottom:16px;z-index:39;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--pop);color:var(--muted);
+  border:1px solid var(--line);box-shadow:var(--shadow);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .25s,transform .25s,color .15s}
+#pinChip.on{opacity:.72;transform:none;pointer-events:auto}#pinChip:hover{opacity:1;color:var(--fg);border-color:var(--accent)}
+body:has(#player) #pinChip{bottom:84px}
 #player{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;
   background:var(--pop);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px 10px;max-width:calc(100vw - 32px)}
 #player button{font-size:15px;padding:3px 10px;min-width:38px}#player button.on{border-color:var(--accent);color:var(--accent)}
@@ -425,6 +429,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   <main><button id="sideShow" title="Show the panel ( [ key )">☰</button><div class="wrap" id="view"></div></main>
 </div>
 <div class="toast" id="toast"></div>
+<button id="pinChip" title="Jump back to your 📍 pin">📍 Go to pin</button>
 <div class="dropzone" id="dropzone"><div>Drop an EPUB or TXT to add it</div></div>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -1552,6 +1557,34 @@ async function openText(id, keep, ch) {
   loadLib();
 }
 
+// a small floating "📍 Go to pin" whenever the pin is out of sight (scrolled away, other page / chapter / volume)
+function updatePinChip() {
+  const chip = $("#pinChip"), lp = cur?.last_pin, box = $("#view #text");
+  let show = false, arrow = "";
+  if (lp && box) {
+    if (cur.chapters && lp.chapter !== (cur.chapter || 0)) { show = true; arrow = cur.kind === "manga" ? " · other volume" : " · other chapter"; }
+    else {
+      const el = $("#s" + lp.idx);
+      if (!el) { show = true; arrow = cur.kind === "manga" ? " · other page" : ""; }
+      else {
+        const r = el.getBoundingClientRect(), b = cur.kind === "manga" && getComputedStyle(box).position === "sticky"
+          ? box.getBoundingClientRect() : {top: 0, bottom: innerHeight};
+        if (r.bottom < b.top + 10) { show = true; arrow = " ↑"; }
+        else if (r.top > b.bottom - 10) { show = true; arrow = " ↓"; }
+      }
+    }
+  }
+  chip.textContent = "📍 Go to pin" + arrow;
+  chip.classList.toggle("on", show);
+}
+let pinRaf = 0;
+const pinSoon = () => { if (!pinRaf) pinRaf = requestAnimationFrame(() => { pinRaf = 0; updatePinChip(); }); };
+addEventListener("scroll", pinSoon, {passive: true});
+addEventListener("resize", pinSoon);
+document.addEventListener("scroll", e => { if (e.target.id === "text") pinSoon(); }, {capture: true, passive: true});
+new MutationObserver(pinSoon).observe(document.getElementById("view"), {childList: true});
+document.getElementById("pinChip").onclick = e => { e.stopPropagation(); goPin(); };
+
 // jump back to the most recent 📍 (another chapter / volume too), in case you lost your place
 async function goPin() {
   const lp = cur?.last_pin;
@@ -1584,6 +1617,7 @@ async function readUpTo(i) {
   if (r.book_stats) { cur.book_stats = r.book_stats; cur.chapters[cur.chapter].read = r.stats.read_unique; }
   keepScroll(renderText);
   if (r.just_finished) celebrate();
+  pinSoon();
   const c = r.counted;
   toast(c.sentences ? `📍 Counted ${c.sentences} sentence${c.sentences > 1 ? "s" : ""} · ${c.words.toLocaleString()} words · ${c.chars.toLocaleString()}字`
                     : "📍 Pin moved (nothing new to count)");
