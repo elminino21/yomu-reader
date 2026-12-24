@@ -53,6 +53,7 @@ DEFAULT_CONFIG = {
     "scan_new_books": "on",
     "media_dirs": [],
     "media_remote": [],
+    "audio_dirs": [],
     "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
@@ -169,6 +170,7 @@ SETTINGS = [
     ("word_audio", "Audio", "Word pronunciation (🔊)", "text", "online = native recordings from JapanesePod101, like Yomitan (VOICEVOX if none) · voicevox = offline only", False),
     ("scan_new_books", "Files", "Look for new books", "text", "on = import what lands in the drop folder and list new e-books in Downloads · off = only what you add yourself (Import file…)", False),
     ("media_dirs", "Watch", "Video folders", "list", "Comma-separated folders with anime, dramas and movies (e.g. ~/Movies/Japanese). Played where they are, nothing is copied", False),
+    ("audio_dirs", "Books", "Audiobook folders", "list", "Where your audiobooks are (MP3/M4B). A book with a matching audiobook shows 🎧 audio in the Library, ready to be lined up for read-along", False),
     ("media_remote", "Watch", "Folders on other computers", "list", "host:/folder over SSH (e.g. mypi:/srv/anime). An episode is copied to a temporary cache when you play it, the next one while you watch", False),
     ("media_idle_minutes", "Watch", "Clean up unpacked episodes after (minutes idle)", "int", "Episodes inside ZIP/RAR/7z are unpacked to a temporary copy to play; it's removed after this long without watching", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
@@ -661,6 +663,7 @@ def init_db():
     threading.Thread(target=backfill_grammar_seen, daemon=True).start()
     threading.Thread(target=drop_watcher, daemon=True).start()
     media_db_init()
+    sync_db_init()
     threading.Thread(target=media_cleanup_loop, daemon=True).start()
 
 
@@ -1734,6 +1737,10 @@ def text_payload(tid, ch=None):
         fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         saved = c.execute("SELECT idx, off FROM positions WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         extra["last_pin"] = last_pin(c, tid)
+        if book and t["kind"] == "book":
+            sp = sync_payload(c, tid, ch)
+            if sp:
+                extra["sync"] = sp
     manual, conf = manual_words(), confirms_map()
     mread = {**book_readings(tid), **manual_readings()}
     nm = names_for(tid)
@@ -1752,6 +1759,338 @@ def last_pin(c, tid):
 
 
 
+
+
+# ---------------------------------------------------------------- 🎧 audiobook read-along (sync) + 🖼 covers
+COVERS = DATA / "covers"
+AUDIO_EXT = {".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav"}
+
+
+def sync_db_init():
+    with db() as c:
+        # the book's audiobook files, in order (part 0, 1, …)
+        c.execute("CREATE TABLE IF NOT EXISTS book_audio(text_id INTEGER, part INTEGER, path TEXT, dur REAL, PRIMARY KEY(text_id, part))")
+        # when each sentence is spoken: part, start, end, and its words [[b, e, t0, t1], …] (b/e = character offsets)
+        c.execute("CREATE TABLE IF NOT EXISTS book_sync(text_id INTEGER, chapter INTEGER, idx INTEGER, part INTEGER, t0 REAL, t1 REAL, "
+                  "marks TEXT, PRIMARY KEY(text_id, chapter, idx))")
+        # where an imported book file came from (for its cover)
+        c.execute("CREATE TABLE IF NOT EXISTS book_files(text_id INTEGER PRIMARY KEY, path TEXT)")
+        # the publisher's blurb from the EPUB (shown on the book's card in the Library)
+        c.execute("CREATE TABLE IF NOT EXISTS book_meta(text_id INTEGER PRIMARY KEY, description TEXT)")
+
+
+def epub_cover(data):
+    """-> (bytes, ext) of an EPUB's cover image, or None."""
+    import io, posixpath, zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        cont = z.read("META-INF/container.xml").decode("utf-8", "replace")
+        opf = re.search(r'full-path="([^"]+)"', cont).group(1)
+        o = z.read(opf).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return None
+    base = posixpath.dirname(opf)
+    items = []
+    for tag in re.findall(r"<(?:\w+:)?item\b[^>]*>", o):
+        a = dict(re.findall(r'([\w:-]+)="([^"]*)"', tag))
+        if a.get("media-type", "").startswith("image/") and a.get("href"):
+            items.append(a)
+    if not items:
+        return None
+    meta = re.search(r'<meta[^>]+name="cover"[^>]+content="([^"]+)"', o) or re.search(r'<meta[^>]+content="([^"]+)"[^>]+name="cover"', o)
+    pick = next((a for a in items if "cover-image" in a.get("properties", "")), None) \
+        or (next((a for a in items if meta and a.get("id") == meta.group(1)), None)) \
+        or next((a for a in items if "cover" in (a.get("id", "") + a.get("href", "")).lower()), None) or items[0]
+    path = posixpath.normpath(posixpath.join(base, urllib.parse.unquote(pick["href"])))
+    try:
+        img = z.read(path)
+    except KeyError:
+        return None
+    return img, (posixpath.splitext(path)[1].lower() or ".jpg")
+
+
+def epub_description(data):
+    import io, zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        opf = re.search(r'full-path="([^"]+)"', z.read("META-INF/container.xml").decode("utf-8", "replace")).group(1)
+        o = z.read(opf).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return ""
+    m = re.search(r"<dc:description[^>]*>(.*?)</dc:description>", o, re.S)
+    if not m:
+        return ""
+    t = html.unescape(re.sub(r"<[^>]+>", "\n", html.unescape(m.group(1))))
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", t)).strip()[:2000]
+
+
+def book_epub(c, tid):
+    """The EPUB file a book came from, if it can still be found."""
+    t = c.execute("SELECT source FROM texts WHERE id=?", (tid,)).fetchone()
+    cands = []
+    bf = c.execute("SELECT path FROM book_files WHERE text_id=?", (tid,)).fetchone()
+    if bf:
+        cands.append(Path(bf["path"]))
+    src = (t["source"] if t else "") or ""
+    if src.startswith("file:"):
+        cands.append(Path(src[5:]))
+    m = re.match(r"(?:file|upload)\|(.+)\|\d+$", src)
+    if m:
+        cands += [BOOKS_DIR / m.group(1), DATA / "inbox" / m.group(1), Path.home() / "Downloads" / m.group(1)]
+    return next((f for f in cands if f.suffix.lower() == ".epub" and f.is_file()), None)
+
+
+def book_info(tid):
+    """For the Library's book card: blurb, author, size, audio."""
+    with db() as c:
+        t = c.execute("SELECT id, title, author, kind, level, status FROM texts WHERE id=?", (tid,)).fetchone()
+        if not t:
+            return None
+        r = c.execute("SELECT description FROM book_meta WHERE text_id=?", (tid,)).fetchone()
+        desc = r["description"] if r else None
+        if desc is None and t["kind"] == "book":
+            f = book_epub(c, tid)
+            desc = epub_description(f.read_bytes()) if f else ""
+            c.execute("INSERT OR REPLACE INTO book_meta(text_id, description) VALUES(?,?)", (tid, desc))
+        n_ch, chars = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM chapters WHERE text_id=?", (tid,)).fetchone()
+        synced = bool(c.execute("SELECT 1 FROM book_audio WHERE text_id=? LIMIT 1", (tid,)).fetchone())
+    found = [] if synced or t["kind"] != "book" else audio_for(t["title"])
+    return {"id": tid, "title": t["title"], "author": t["author"], "kind": t["kind"], "level": t["level"], "status": t["status"],
+            "description": desc or "", "chapters": n_ch, "chars": chars, "sync": synced, "audio_files": [Path(p).name for p in found],
+            "ai": ai_desc_get(f"t{tid}")}
+
+
+AI_DESC_FILE = DATA / "book_ai.json"     # ✨ learner-focused descriptions, keyed "t<id>" or "f<file name>"
+_AI_DESC_LOCK = threading.Lock()
+DESC_PROMPT = """You help a Japanese learner (around JLPT N2, studies N1 grammar, likes anime and light novels) choose books.
+Book title: {title}
+Author: {author}
+Publisher's blurb: {blurb}
+Opening of the book (sample):
+{sample}
+
+Reply with ONLY a JSON object, no other text:
+{{"genre": "2-4 plain English genre words, e.g. 'Josei romance', 'Historical drama', 'Slice of life · school', 'Isekai fantasy', 'Mystery', 'Military fantasy', 'Non-fiction · culture'",
+ "about": "1-2 sentences: what the book is about, no spoilers",
+ "known_for": "1 sentence: why it's known (anime/drama/film adaptation, award, classic, bestseller) or '' if not notable",
+ "learner": "1-2 sentences for an N2 learner: how hard it is and why (dialogue vs narration, sentence length, old-fashioned or technical vocabulary, furigana), and who'd enjoy it",
+ "level": "one of N3, N3-N2, N2, N2-N1, N1"}}"""
+
+
+def _ai_desc_all():
+    try:
+        return json.loads(AI_DESC_FILE.read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def ai_desc_get(key):
+    return _ai_desc_all().get(key)
+
+
+def describe_book(tid=None, pick=None, force=False):
+    """✨ Ask Claude for a short, learner-focused description (genre, what it's about, why it's known, how hard)."""
+    if tid is not None:
+        key = f"t{tid}"
+        info = book_info(tid) or {}
+        title, author, blurb = info.get("title", ""), info.get("author") or "", info.get("description", "")
+        with db() as c:
+            body = c.execute("SELECT body FROM chapters WHERE text_id=? ORDER BY idx LIMIT 3", (tid,)).fetchall()
+        sample = "\n".join(r["body"] for r in body)
+    else:
+        p = json.loads(PICKS_FILE.read_text())[pick]
+        f = Path(p["file"]); key = "f" + f.name
+        title, author, blurb, chs = p["title"], "", "", []
+        try:
+            t2, author, chs, _ = parse_epub(f.read_bytes())
+            blurb = epub_description(f.read_bytes())
+        except Exception:  # noqa: BLE001
+            pass
+        sample = "\n".join("\n".join(ps) if isinstance(ps, list) else str(ps) for _t, ps in (chs or [])[:3])
+    if not force and ai_desc_get(key):
+        return ai_desc_get(key)
+    st = ai_status()
+    if not st["ok"]:
+        return {"error": st["why"]}
+    sample = re.sub(r"\s+", " ", sample)[:2500]
+    prompt = DESC_PROMPT.format(title=title, author=author or "?", blurb=blurb[:800] or "(none)", sample=sample or "(none)")
+    cmd = [claude_cli(), "-p", "--model", CFG.get("ai_model", "sonnet"), "--output-format", "json", "--tools", "",
+           "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
+    env = {**os.environ, "PATH": os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin"}
+    wd = DATA / "ai_tmp"; wd.mkdir(exist_ok=True)
+    try:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=150, cwd=wd, env=env)
+        res = json.loads(r.stdout).get("result", "")
+        d = json.loads(re.search(r"\{.*\}", res, re.S).group(0))
+    except Exception as ex:  # noqa: BLE001
+        return {"error": f"couldn't get a description: {ex}"}
+    d = {k: str(d.get(k, "")).strip() for k in ("genre", "about", "known_for", "learner", "level")}
+    with _AI_DESC_LOCK:
+        allv = _ai_desc_all(); allv[key] = d
+        AI_DESC_FILE.write_text(json.dumps(allv, ensure_ascii=False, indent=1))
+    return d
+
+
+PICKS_FILE = DATA / "picks.json"
+_PICK_DESC = {}
+
+
+def picks():
+    """⭐ Claude's picks (DATA/picks.json): each with whether it's already in your library."""
+    try:
+        items = json.loads(PICKS_FILE.read_text())
+    except Exception:  # noqa: BLE001
+        return []
+    with db() as c:
+        rows = c.execute("SELECT t.id, t.title, t.source, t.status, b.path FROM texts t LEFT JOIN book_files b ON b.text_id=t.id "
+                         "WHERE t.removed IS NULL").fetchall()
+        synced = {r[0] for r in c.execute("SELECT DISTINCT text_id FROM book_audio")}
+    out = []
+    for n, p in enumerate(items):
+        f = Path(p["file"]) if p.get("file") else None
+        hit = None
+        for r in rows:
+            if (f and ((r["path"] and Path(r["path"]).name == f.name) or f.name in (r["source"] or ""))) or \
+                    (p.get("in_library_title") and p["in_library_title"] in r["title"]):
+                hit = r; break
+        if f and f.is_file() and f not in _PICK_DESC:
+            _PICK_DESC[f] = epub_description(f.read_bytes())
+        out.append({"n": n, "group": p.get("group", ""), "title": p["title"], "level": p.get("level"), "why": p.get("why", ""),
+                    "tid": hit["id"] if hit else None, "status": hit["status"] if hit else None,
+                    "available": bool(hit) or bool(f and f.is_file()), "sync": bool(hit and hit["id"] in synced),
+                    "audio_found": bool(audio_for(p["title"])) and not (hit and hit["id"] in synced),
+                    "description": _PICK_DESC.get(f, "") if f else "",
+                    "ai": ai_desc_get(f"t{hit['id']}") if hit else (ai_desc_get("f" + f.name) if f else None)})
+    return out
+
+
+def pick_cover(n):
+    try:
+        p = json.loads(PICKS_FILE.read_text())[n]
+    except Exception:  # noqa: BLE001
+        return None
+    f = Path(p.get("file") or "")
+    if not f.is_file():
+        return None
+    COVERS.mkdir(parents=True, exist_ok=True)
+    key = "pick_" + hashlib.md5(str(f).encode()).hexdigest()[:12]
+    for g in COVERS.glob(key + ".*"):
+        return g
+    got = epub_cover(f.read_bytes())
+    return _save_cover(key, *got) if got else None
+
+
+def add_pick(n):
+    p = json.loads(PICKS_FILE.read_text())[n]
+    f = Path(p["file"])
+    r = _import_book_file(f)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO book_files(text_id, path) VALUES(?,?)", (r["id"], str(f)))
+    return r
+
+
+def _save_cover(tid, img, ext):
+    COVERS.mkdir(parents=True, exist_ok=True)
+    f = COVERS / f"{tid}{ext}"
+    f.write_bytes(img)
+    try:    # keep them small: 480 px tall is plenty for the library
+        subprocess.run(["sips", "-Z", "560", str(f)], capture_output=True, timeout=20)
+    except Exception:  # noqa: BLE001
+        pass
+    return f
+
+
+def cover_file(tid):
+    """The cover image for a book/manga (found once, then cached in DATA/covers)."""
+    COVERS.mkdir(parents=True, exist_ok=True)
+    for f in COVERS.glob(f"{tid}.*"):
+        return None if f.suffix == ".none" else f
+    with db() as c:
+        t = c.execute("SELECT kind, source FROM texts WHERE id=?", (tid,)).fetchone()
+        if not t:
+            return None
+        if t["kind"] == "manga":
+            r = c.execute("SELECT img FROM manga_pages WHERE text_id=? ORDER BY vol, page LIMIT 1", (tid,)).fetchone()
+            if r and Path(r["img"]).is_file():
+                return _save_cover(tid, Path(r["img"]).read_bytes(), Path(r["img"]).suffix.lower())
+        if t["kind"] == "book":
+            f = book_epub(c, tid)
+            got = epub_cover(f.read_bytes()) if f else None
+            if got:
+                return _save_cover(tid, *got)
+    (COVERS / f"{tid}.none").touch()
+    return None
+
+
+_AUDIO_IX = {"t": 0, "ix": {}}
+_PART_RE = re.compile(r"[（(【\[]?(前編|後編|上巻|中巻|下巻|上|中|下|part\s*\d+|disc\s*\d+|cd\s*\d+)[）)】\]]?$", re.I)
+
+
+def _akey(name):
+    """A title reduced for matching a book with its audiobook: 幼女戦記 2 Plus Ultra （前編）.mp3 -> 幼女戦記2plusultra."""
+    import unicodedata
+    n = unicodedata.normalize("NFKC", Path(name).stem if "." in name[-6:] else name)
+    vol = re.match(r"^\[(\d+)巻\]\s*", n)
+    n = n[vol.end():] if vol else n
+    n = re.sub(r"\s*[\(（][^)）]*(文庫|コミックス|ノベルス|BOX|Kindle|版)[^)）]*[\)）]", "", n)
+    n = re.split(r"\s+-\s+", n)[0] if " - " in n and not re.search(r"\d", n.split(" - ")[0][-3:]) else n
+    n = _PART_RE.sub("", n.strip())
+    kan = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+    m = re.search(r"[\s　]([一二三四五六七八九十])$", n)
+    if m:
+        n = n[:m.start()] + str(kan[m.group(1)])
+    if vol and not re.search(r"\d+$", n):
+        n += vol.group(1)
+    return re.sub(r"[\s　・:：!！?？『』「」()（）\[\]【】〜~,，、。.\-]+", "", n).lower()
+
+
+def audio_index():
+    """{title key: [audio files…]} for the audiobook folders (rescanned every 10 minutes)."""
+    if time.time() - _AUDIO_IX["t"] < 600:
+        return _AUDIO_IX["ix"]
+    ix = {}
+    for d in CFG.get("audio_dirs") or []:
+        root = Path(os.path.expanduser(d))
+        if not root.is_dir():
+            continue
+        for dp, _dn, fn in os.walk(root):
+            for f in fn:
+                if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith("."):
+                    ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
+    for v in ix.values():
+        v.sort(key=lambda p: (0 if "前編" in p or "上" in Path(p).stem[-3:] else 1, p))
+    _AUDIO_IX.update(t=time.time(), ix=ix)
+    return ix
+
+
+def audio_for(title):
+    """Audiobook files that look like this book (same title, same volume number)."""
+    k = _akey(title)
+    if len(k) < 2:
+        return []
+    ix = audio_index()
+    if k in ix:
+        return ix[k]
+    nums = re.findall(r"\d+", k)
+    for ak, files in ix.items():
+        if len(ak) >= 3 and (ak.startswith(k) or k.startswith(ak)) and re.findall(r"\d+", ak) == nums:
+            return files
+    return []
+
+
+def sync_parts(c, tid):
+    return [{"part": r["part"], "dur": r["dur"]} for r in c.execute(
+        "SELECT part, dur FROM book_audio WHERE text_id=? ORDER BY part", (tid,))]
+
+
+def sync_payload(c, tid, ch):
+    """For the reader: the audiobook parts and when each sentence of this chapter is spoken."""
+    parts = sync_parts(c, tid)
+    if not parts:
+        return None
+    times = {r["idx"]: [r["part"], r["t0"], r["t1"], json.loads(r["marks"] or "[]")] for r in c.execute(
+        "SELECT idx, part, t0, t1, marks FROM book_sync WHERE text_id=? AND chapter=?", (tid, ch))}
+    return {"parts": parts, "times": times}
 
 # ---------------------------------------------------------------- 🎬 media: anime, dramas, movies — played where they are
 VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts"}
@@ -2637,6 +2976,15 @@ def import_book(name, data, source):
         c.executemany("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)",
                       [(tid, k, v) for k, v in found.items()])
     threading.Thread(target=ensure_levels, daemon=True).start()
+    if name.lower().endswith(".epub"):
+        try:
+            got = epub_cover(data)
+            if got:
+                _save_cover(tid, *got)
+            with db() as c:
+                c.execute("INSERT OR REPLACE INTO book_meta(text_id, description) VALUES(?,?)", (tid, epub_description(data)))
+        except Exception:  # noqa: BLE001
+            pass
     return {"id": tid, "title": title, "chapters": len(chapters), "readings": len(found)}
 
 
@@ -3240,6 +3588,47 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "max-age=86400"); self.end_headers()
             self.wfile.write(data)
             return
+        mc = re.fullmatch(r"/api/cover/(\d+)", p)
+        if method == "GET" and mc:
+            f = cover_file(int(mc.group(1)))
+            if not f:
+                return self.send(404, {"error": "no cover"})
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}.get(f.suffix, "image/jpeg"))
+            self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "max-age=86400"); self.end_headers()
+            self.wfile.write(data)
+            return
+        mi = re.fullmatch(r"/api/book_info/(\d+)", p)
+        if method == "GET" and mi:
+            d = book_info(int(mi.group(1)))
+            return self.send(200 if d else 404, d or {"error": "not found"})
+        if p == "/api/describe" and method == "POST":
+            b = self.body()
+            return self.send(200, describe_book(tid=b.get("tid"), pick=b.get("n"), force=bool(b.get("force"))))
+        if p == "/api/picks" and method == "GET":
+            return self.send(200, picks())
+        if p == "/api/picks/add" and method == "POST":
+            return self.send(200, add_pick(int(self.body()["n"])))
+        mp = re.fullmatch(r"/api/pick_cover/(\d+)", p)
+        if method == "GET" and mp:
+            f = pick_cover(int(mp.group(1)))
+            if not f:
+                return self.send(404, {"error": "no cover"})
+            data = f.read_bytes()
+            self.send_response(200); self.send_header("Content-Type", "image/png" if f.suffix == ".png" else "image/jpeg")
+            self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "max-age=86400"); self.end_headers()
+            self.wfile.write(data)
+            return
+        ma = re.fullmatch(r"/api/book_audio/(\d+)/(\d+)", p)
+        if method == "GET" and ma:
+            with db() as c:
+                r = c.execute("SELECT path FROM book_audio WHERE text_id=? AND part=?", tuple(map(int, ma.groups()))).fetchone()
+            f = Path(r["path"]) if r else None
+            if not f or not f.is_file() or f.suffix.lower() not in AUDIO_EXT:
+                return self.send(404, {"error": "no such audio"})
+            return self.send_file_range(f, {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".m4b": "audio/mp4", ".ogg": "audio/ogg",
+                                            ".opus": "audio/ogg", ".flac": "audio/flac", ".wav": "audio/wav"}.get(f.suffix.lower(), "audio/mpeg"))
         if method == "GET" and p == "/send.html":
             return self.send(200, (HERE / "send.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/api/status":
@@ -3256,6 +3645,8 @@ class H(BaseHTTPRequestHandler):
             with db() as c:
                 cleanup_links(c)
                 rows = c.execute("SELECT * FROM texts WHERE removed IS NULL ORDER BY updated DESC").fetchall()
+                with_audio = {r[0] for r in c.execute("SELECT DISTINCT text_id FROM book_audio")}
+                ai_all = _ai_desc_all()
                 items = []
                 for r in rows:
                     if r["kind"] in MULTI:
@@ -3272,6 +3663,13 @@ class H(BaseHTTPRequestHandler):
                         st = text_stats(c, r["id"], len(split_sentences(r["body"])))
                         chars, extra = len(re.sub(r"\s", "", r["body"])), {}
                     extra["kept"] = bool(r["kept"])
+                    g = ai_all.get(f"t{r['id']}")
+                    if g and g.get("genre"):
+                        extra["genre"] = g["genre"]
+                    if r["id"] in with_audio:
+                        extra["audio"] = True
+                    elif r["kind"] == "book" and audio_for(r["title"]):
+                        extra["audio_found"] = len(audio_for(r["title"]))
                     if r["status"] == "dropped":
                         last = max(r["updated"] or 0, r["dropped"] or 0)
                         extra["dropped_at"] = r["dropped"]

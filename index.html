@@ -54,6 +54,51 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .endread .done{color:var(--kn)}
 
 /* 🎬 watch: gallery + player */
+/* 📚 library gallery */
+.wrap:has(.libview){max-width:min(1700px,100%);padding-left:28px;padding-right:28px}
+.libview select{font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.libview .lgrid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
+.libview .lhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.libview .lhead h2{margin:0;font-size:22px}.libview .lhead input{flex:1;min-width:180px;font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit}
+.ltabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.ltabs button{font-size:13px;padding:4px 11px;border-radius:999px}.ltabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ltabs .cnt{opacity:.7;font-size:11px;margin-left:3px}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:12px}
+.lcard{cursor:pointer;position:relative;border-radius:10px;transition:transform .12s}.lcard:hover{transform:translateY(-3px)}
+.lcard .cv{aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:var(--panel) center/cover no-repeat;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.25);position:relative}
+.lcard .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.lcard .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:700;font-size:15px;line-height:1.4;color:#fff;writing-mode:vertical-rl;letter-spacing:.08em;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.lcard.stack .cv{box-shadow:5px 5px 0 -1px var(--panel),5px 5px 0 0 var(--line),10px 10px 0 -1px var(--panel),10px 10px 0 0 var(--line),0 4px 14px rgba(0,0,0,.25)}
+.lcard .tt{font-size:13px;font-weight:600;line-height:1.35;margin-top:7px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lcard .mt{font-size:11px;color:var(--muted);margin-top:2px}
+.lcard .pb{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.45)}.lcard .pb i{display:block;height:100%;background:var(--accent)}
+.lcard .bdg{position:absolute;top:6px;display:flex;gap:4px;flex-wrap:wrap}.lcard .bdg.l{left:6px}.lcard .bdg.r{right:6px}
+.lcard .bdg span{font-size:11px;font-weight:600;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:2px 6px}
+.lcard .bdg .sync{background:#7c3aed}.lcard .bdg .aud{background:rgba(124,58,237,.35);border:1px solid #a78bfa}
+.lib .m .aud{color:#a78bfa}
+.libback{margin:4px 0 8px}
+.lgroup{font-size:15px;font-weight:700;margin:22px 0 2px}.lgroup:first-child{margin-top:6px}
+.lcard .why{font-size:11.5px;line-height:1.45;color:var(--muted);margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.lcard.off{opacity:.45}
+.bcard-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px}
+.bcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:820px;width:100%;max-height:88vh;overflow:auto;display:flex;gap:22px;padding:22px;position:relative}
+.bcard .cv{flex:0 0 210px;aspect-ratio:2/3;border-radius:8px;overflow:hidden;position:relative;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.bcard .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bcard h3{margin:0 0 4px;font-size:20px;line-height:1.35}.bcard .au{color:var(--muted);font-size:13px;margin-bottom:8px}
+.bcard .tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.bcard .tags span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.bcard .tags .sync{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.bcard .claude{background:rgba(217,119,87,.12);border-left:3px solid var(--accent);padding:8px 12px;border-radius:6px;font-size:13.5px;line-height:1.55;margin:8px 0}
+.bcard .ai{margin:10px 0;font-size:14px;line-height:1.6}.bcard .ai p{margin:6px 0}.bcard .ai b{color:var(--accent)}
+.bcard .genre{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:2px 9px;font-size:12.5px;font-weight:600;margin-bottom:4px}
+.bcard details{margin-top:10px}.bcard summary{cursor:pointer;color:var(--muted);font-size:13px}
+.lcard .gen{font-size:11px;color:var(--accent);margin-top:2px}
+.bcard .desc{white-space:pre-wrap;font-size:14px;line-height:1.75;margin-top:10px}
+.bcard .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.bcard .acts button{font-size:14px;padding:6px 14px}
+.bcard .x{position:absolute;top:10px;right:12px}
+@media (max-width:640px){.bcard{flex-direction:column}.bcard .cv{flex-basis:auto;width:160px}}
+.side-lib{width:100%;margin:10px 0 4px;font-size:14px;padding:7px}
+.lib .m .sync{color:#a78bfa;font-weight:600}
+/* 🎧 audiobook player state */
+#player.book .pli::before{content:"🎧 ";}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:12px}
 .wcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;position:relative;transition:border-color .15s}
 .wcard:hover{border-color:var(--accent)}.wcard.sel{outline:2px solid var(--accent)}
@@ -579,7 +624,7 @@ async function loadStatus() {
   } catch (e) { document.querySelectorAll("#anki, #ankiSet").forEach(b => b.textContent = "Helper not running"); }
 }
 
-let readOpen = false, readOpenManga = false;
+let readOpen = false, readOpenManga = false, libItems = [];
 const libOpen = new Set();         // folded library groups opened this visit (Unread, Dropped, Read start folded)
 const seriesOpen = new Set();     // series rows opened in the panel (folded again on reload)
 async function loadLib() {
@@ -591,7 +636,9 @@ async function loadLib() {
       : i.kind === "book"
       ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
       : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
-    return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
+    const syncTag = i.audio ? `<span class="sync" title="Has the audiobook: listen with the sentences lit up">🎧 sync</span> · `
+      : i.audio_found ? `<span class="aud" title="An audiobook for this is in your audiobook folder">🎧 audio</span> · ` : "";
+    return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${syncTag}${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
   };
   // books from one series (無職転生 1…26, 回復術士のやり直し 1…9) fold into one row
   const seriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-9０-９(（【\[]/)[0]?.trim() || "") : "";
@@ -629,23 +676,17 @@ async function loadLib() {
     const open = libOpen.has(key);
     return `<div class="grp fold" data-fold="${key}"><span class="chev">${open ? "▾" : "▸"}</span> ${label} <span class="cnt">${g.length}</span>${extra}</div>` + (open ? list(g) : "");
   };
+  // the panel shows only what you're reading now; everything else lives in the 📚 Library gallery
+  libItems = items;
+  h += `<button class="side-lib" id="libBtn" title="All your books, manga and texts, with covers">📚 Library <span class="cnt">${items.length}</span></button>`;
   for (const sec of ["", "manga"]) {
-    const secItems = items.filter(i => (i.kind === "manga") === (sec === "manga") && (i.status === "in_progress" || i.status === "unread"));
-    if (sec === "manga" && secItems.length) h += `<div class="libsec">📚 Manga <span>${items.filter(i => i.kind === "manga").length}</span></div>`;
-    const ip = secItems.filter(i => i.status === "in_progress");
-    if (ip.length) h += `<div class="grp">In progress</div>` + list(ip);
-    h += fold("unread" + sec, "Unread", secItems.filter(i => i.status === "unread"));
+    const ip = items.filter(i => (i.kind === "manga") === (sec === "manga") && i.status === "in_progress");
+    if (!ip.length) continue;
+    h += `<div class="grp">${sec === "manga" ? "📚 Manga · reading" : "Reading now"}</div>` + list(ip);
   }
-  const dropped = items.filter(i => i.status === "dropped");
-  const dNow = dropped.filter(i => !i.stale), dOld = dropped.filter(i => i.stale);
-  if (dropped.length) {
-    h += `<div class="libsec sub">Put aside</div>`;
-    h += fold("dropped", "Dropped", dNow);
-    h += fold("stale", "No longer interested", dOld, ` <span class="hint" title="Dropped and untouched for about a year. Still here: open one to pick it up again">· 1 yr+</span>`);
-  }
-  const read = [...items.filter(i => i.status === "read" && i.kind !== "manga"), ...items.filter(i => i.status === "read" && i.kind === "manga")];
-  if (read.length) h += (dropped.length ? "" : `<div class="libsec sub"></div>`) + fold("read", "Read", read);
+  if (!items.some(i => i.status === "in_progress") && items.length) h += `<p class="hint" style="margin-top:10px">Nothing in progress. Open the 📚 Library to pick something.</p>`;
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
+  $("#libBtn")?.addEventListener("click", () => { showLibrary(); if (sideOn) setTimeout(() => sideOn && toggleSide(), 0); });
   $("#lib").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openText(+li.dataset.id));
   $("#lib").querySelectorAll("li[data-series]").forEach(li => li.onclick = e => {
     e.stopPropagation(); const k = li.dataset.series; seriesOpen.has(k) ? seriesOpen.delete(k) : seriesOpen.add(k); loadLib(); });
@@ -653,6 +694,154 @@ async function loadLib() {
     e.stopPropagation(); const k = g.dataset.fold; libOpen.has(k) ? libOpen.delete(k) : libOpen.add(k); loadLib(); });
   loadInbox();
   if (!dropTimer) loadDrop();
+}
+
+
+// ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
+const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "recent"), series: null};
+const libSeriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-9０-９(（【\[]/)[0]?.trim() || "") : "";
+const libPct = i => i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
+const libVol = t => { const m = t.match(/(\d+)(?!.*\d)/); return m ? +m[1] : 0; };
+function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return `linear-gradient(160deg,hsl(${h},50%,40%),hsl(${(h + 45) % 360},55%,22%))`; }
+const LIB_TABS = [["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"], ["unread", "To read", i => i.status === "unread"],
+  ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"], ["all", "All", () => true]];
+const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
+  ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
+  ["sync", "🎧 Read-along ready", i => i.audio]];
+async function showLibrary(series) {
+  closePop(); closeGrammar(); stopShadow(); plStopWatch();
+  if (cur && cur.kind !== "media") flushPos();
+  cur = null; inNHK = false;
+  libItems = await api("/api/texts");
+  LIB.picks = await api("/api/picks").catch(() => []);
+  LIB.series = series || null;
+  history.replaceState(null, "", series ? "#library=" + encodeURIComponent(series) : "#library");
+  renderLibrary();
+  loadLib();
+}
+function renderLibrary() {
+  const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
+  const count = f => libItems.filter(i => kindF(i) && f(i)).length;
+  $("#view").innerHTML = `<div class="libview">
+    <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
+      <select id="libSort" title="Order">${[["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
+    <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
+    <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libItems.filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
+    <div class="lgrid" id="libGrid"></div></div>`;
+  drawLibGrid();
+  $("#libQ").oninput = e => { LIB.q = e.target.value; drawLibGrid(); };
+  $("#libSort").onchange = e => { LIB.sort = e.target.value; store.set("libSort", LIB.sort); drawLibGrid(); };
+  $("#libBack")?.addEventListener("click", () => showLibrary());
+  $("#view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LIB.tab = b.dataset.tab; store.set("libTab", LIB.tab); renderLibrary(); });
+  $("#view").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { LIB.kind = b.dataset.kind; store.set("libKind", LIB.kind); renderLibrary(); });
+}
+function drawPicks() {
+  const q = LIB.q.trim().toLowerCase(), groups = {};
+  (LIB.picks || []).filter(p => !q || p.title.toLowerCase().includes(q)).forEach(p => (groups[p.group] ||= []).push(p));
+  const card = p => `<div class="lcard${p.available ? "" : " off"}" data-pick="${p.n}" title="${esc(p.title)}">
+      <div class="cv" style="background:${libColor(p.title)}"><div class="ph">${esc(p.title.slice(0, 34))}</div>
+        <img loading="lazy" src="${p.tid ? "/api/cover/" + p.tid : "/api/pick_cover/" + p.n}" alt="" onerror="this.remove()">
+        <div class="bdg l">${p.level ? `<span>${esc(p.level)}</span>` : ""}${p.tid ? `<span>${p.status === "in_progress" ? "Reading" : p.status === "read" ? "✓ Read" : "In library"}</span>` : ""}</div>
+        <div class="bdg r">${p.sync ? `<span class="sync">🎧 sync</span>` : p.audio_found ? `<span class="aud">🎧 audio</span>` : ""}</div></div>
+      <div class="tt">${esc(p.title)}</div>${p.ai?.genre ? `<div class="gen">${esc(p.ai.genre)}</div>` : ""}<div class="why">${esc(p.why)}</div></div>`;
+  $("#libGrid").style.display = "block";
+  $("#libGrid").innerHTML = Object.entries(groups).map(([g, ps]) => `<div class="lgroup">${esc(g)}</div><div class="lgrid">${ps.map(card).join("")}</div>`).join("")
+    + `<p class="hint" style="margin-top:20px">Chosen for you from the books you downloaded: fun first, then culture, a few to grow into. Click one for the description.</p>`;
+  $("#libGrid").querySelectorAll("[data-pick]").forEach(c => c.onclick = () => bookCard({pick: LIB.picks[+c.dataset.pick]}));
+}
+function aiHTML(a) {
+  if (!a || a.error) return `<button data-a="describe" title="Claude writes a short description: genre, what it's about, how hard it is for you">✨ Describe this book</button>`;
+  return `<div class="ai"><span class="genre">${esc(a.genre)}</span>${a.level ? ` <span class="hint">≈${esc(a.level)}</span>` : ""}
+    <p>${esc(a.about)}</p>${a.known_for ? `<p><b>Known for:</b> ${esc(a.known_for)}</p>` : ""}<p><b>For you (N2):</b> ${esc(a.learner)}</p></div>`;
+}
+// the book's card: big cover, description, Claude's note, Read / Listen / Add
+async function bookCard({tid, pick}) {
+  tid = tid || pick?.tid;
+  const info = tid ? await api("/api/book_info/" + tid).catch(() => null) : null;
+  const title = info?.title || pick?.title || "", desc = info?.description || pick?.description || "";
+  const note = pick?.why || (LIB.picks || []).find(p => p.tid === tid)?.why;
+  const pct = tid ? libPct(libItems.find(i => i.id === tid) || {}) : 0;
+  const back = document.createElement("div"); back.className = "bcard-back";
+  back.innerHTML = `<div class="bcard"><button class="x" title="Close (Esc)">✕</button>
+    <div class="cv" style="background:${libColor(title)}"><div class="lcard"><div class="ph" style="position:absolute;inset:0">${esc(title.slice(0, 34))}</div></div>
+      <img src="${tid ? "/api/cover/" + tid : "/api/pick_cover/" + pick.n}" alt="" onerror="this.remove()"></div>
+    <div style="flex:1;min-width:0"><h3>${esc(title)}</h3>${info?.author ? `<div class="au">${esc(info.author)}</div>` : ""}
+      <div class="tags">${(info?.level || pick?.level) && (info?.level || pick?.level) !== "-" ? `<span>≈${esc(info?.level || pick?.level)}</span>` : ""}
+        ${info ? `<span>${info.chapters} chapters · ${(info.chars / 1000).toFixed(0)}k字</span>` : ""}${pct ? `<span>${pct}% read</span>` : ""}
+        ${info?.sync || pick?.sync ? `<span class="sync">🎧 Read-along ready</span>` : (info?.audio_files?.length || pick?.audio_found) ? `<span>🎧 Audiobook in your folder</span>` : ""}</div>
+      <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
+      ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
+      ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
+      <div class="acts">${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
+        : pick?.available ? `<button class="primary" data-a="add">＋ Add to my library</button>` : `<span class="hint">Still downloading</span>`}</div></div></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); removeEventListener("keydown", esc_); };
+  const esc_ = e => { if (e.key === "Escape") close(); };
+  addEventListener("keydown", esc_);
+  back.onclick = e => { if (e.target === back || e.target.closest(".x")) close(); };
+  back.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    if (a === "describe") {
+      b.disabled = true; b.textContent = "✨ Writing a description…";
+      const d = await api("/api/describe", tid ? {tid} : {n: pick.n}).catch(e => ({error: e.message}));
+      if (d.error) { b.disabled = false; b.textContent = "✨ Describe this book"; return toast(d.error); }
+      back.querySelector(".aibox").innerHTML = aiHTML(d);
+      if (pick) pick.ai = d;
+      return;
+    }
+    if (a === "add") { b.disabled = true; b.textContent = "Adding…"; const r = await api("/api/picks/add", {n: pick.n}); close(); toast("Added to your library"); await openText(r.id); return; }
+    close(); await openText(tid);
+    if (a === "listen") setTimeout(() => $("#listenBtn")?.click(), 300);
+  });
+}
+function drawLibGrid() {
+  if (LIB.tab === "picks" && !LIB.series) return drawPicks();
+  $("#libGrid").style.display = "";
+  const tabF = (LIB_TABS.find(t => t[0] === LIB.tab) || LIB_TABS[4])[2], kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
+  const q = LIB.q.trim().toLowerCase();
+  const match = i => !q || i.title.toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q);
+  let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libItems.filter(i => kindF(i) && tabF(i) && match(i));
+  const sorter = {recent: (a, b) => (b.updated || 0) - (a.updated || 0), title: (a, b) => a.title.localeCompare(b.title, "ja"),
+                  progress: (a, b) => libPct(b) - libPct(a)}[LIB.sort] || ((a, b) => 0);
+  if (LIB.series) sel.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9) || a.title.localeCompare(b.title, "ja"));
+  else sel.sort(sorter);
+  const STATUS = {in_progress: "Reading", unread: "To read", read: "✓ Finished", dropped: "Put aside"};
+  const meta = i => i.kind === "manga" ? `vol ${i.chapter + 1}/${i.chapters} · ${libPct(i)}%`
+    : i.kind === "book" ? `${libPct(i) ? libPct(i) + "% · " : ""}${i.chapters} ch · ${(i.chars / 1000).toFixed(0)}k字`
+    : `${i.chars.toLocaleString()}字`;
+  const card = (i, stack) => {
+    const title = stack ? stack.key : i.title, pct = stack ? 0 : libPct(i);
+    const audio = stack ? stack.vols.some(v => v.audio) : i.audio;
+    const found = !audio && (stack ? stack.vols.some(v => v.audio_found) : i.audio_found);
+    const lvl = !stack && i.level && i.level !== "-" ? `<span>≈${esc(i.level)}</span>` : "";
+    return `<div class="lcard${stack ? " stack" : ""}" ${stack ? `data-series="${esc(stack.key)}"` : `data-id="${i.id}"`} title="${esc(title)}">
+      <div class="cv" style="background:${libColor(title)}"><div class="ph">${esc(title.slice(0, 34))}</div>
+        ${i.kind === "book" || i.kind === "manga" ? `<img loading="lazy" src="/api/cover/${i.id}" alt="" onerror="this.remove()">` : ""}
+        <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}</div>
+        <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 sync</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
+        ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}</div>
+      <div class="tt">${esc(title)}</div>${!stack && i.genre ? `<div class="gen">${esc(i.genre)}</div>` : ""}
+      <div class="mt">${stack ? `${stack.vols.filter(v => v.status === "read").length}/${stack.vols.length} read${stack.reading ? " · reading" : ""}` : (LIB.tab === "all" && !LIB.series ? STATUS[i.status] + " · " : "") + meta(i)}</div></div>`;
+  };
+  const out = [];
+  if (LIB.series) out.push(...sel.map(i => card(i)));
+  else {
+    const groups = {}; sel.forEach(i => { const k = libSeriesKey(i); if (k.length >= 2) (groups[k] ||= []).push(i); });
+    const done = new Set();
+    for (const i of sel) {
+      const k = libSeriesKey(i), g = groups[k];
+      if (!g || g.length < 2) { out.push(card(i)); continue; }
+      if (done.has(k)) continue;
+      done.add(k);
+      const all = libItems.filter(x => libSeriesKey(x) === k);
+      const rep = g.find(v => v.status === "in_progress") || [...g].sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0];
+      out.push(card(rep, {key: k, vols: all, reading: all.some(v => v.status === "in_progress")}));
+    }
+  }
+  $("#libGrid").innerHTML = out.join("") || `<p class="hint">Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}.</p>`;
+  $("#libGrid").querySelectorAll(".lcard[data-id]").forEach(c => { c.onclick = () => bookCard({tid: +c.dataset.id}); c.ondblclick = () => openText(+c.dataset.id); });
+  $("#libGrid").querySelectorAll(".lcard[data-series]").forEach(c => c.onclick = () => showLibrary(c.dataset.series));
 }
 
 // ------------------------------------------------------------ sidebar: hidden unless asked for, and it hides
@@ -1246,7 +1435,7 @@ function renderText() {
   d.sentences.forEach(s => (paras[s.p] ||= []).push(s));
   const bs = d.book_stats, pct = book && bs.sentences ? Math.round(bs.read_unique / bs.sentences * 100) : 0;
   $("#view").innerHTML = `
-    ${book ? `<div class="bookhead">📖 ${esc(d.title)}${lvBadge(d.level)}${d.author ? " · " + esc(d.author) : ""} · chapter ${d.chapter + 1}/${d.chapters.length} · ${pct}% of the book</div>
+    ${book ? `<div class="bookhead">📖 ${esc(d.title)}${d.sync ? ` <span title="This book has its audiobook lined up" style="background:#7c3aed;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px">🎧 audio sync</span>` : ""}${lvBadge(d.level)}${d.author ? " · " + esc(d.author) : ""} · chapter ${d.chapter + 1}/${d.chapters.length} · ${pct}% of the book</div>
       <div class="prog"><i style="width:${pct}%"></i></div>` : ""}
     <h2 class="title">${esc(book ? d.chapters[d.chapter].title : d.title)}${lvBadge(book ? d.chapters[d.chapter].level : d.level)}</h2>
     ${chapterNav(d, "top")}
@@ -1257,6 +1446,7 @@ function renderText() {
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
+      ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>` : ""}
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
@@ -1279,6 +1469,7 @@ function renderText() {
   bindReadBanner();
   $("#keepBtn")?.addEventListener("click", toggleKeep);
   $("#shadowBtn").onclick = startShadow;
+  $("#listenBtn")?.addEventListener("click", bookListen);
   $("#pinGo")?.addEventListener("click", goPin);
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
@@ -1918,8 +2109,8 @@ function follow(a, i) {
   return clear;
 }
 function plStopAudio() {
-  if (player.audio) { const a = player.audio; a.onended = null; a.pause(); player.clear?.(); a.ready?.then(() => URL.revokeObjectURL(a.src)); }
-  player.audio = null; player.loading = false;
+  if (player.audio) { const a = player.audio; a.onended = null; a.pause(); player.clear?.(); if (a !== BK.audio) a.ready?.then(() => URL.revokeObjectURL(a.src)); }
+  player.audio = null; player.loading = false; player.book = false; player.slice = null;
   document.querySelectorAll(".s.playing, .s.audioload").forEach(e => e.classList.remove("playing", "audioload"));
   document.querySelectorAll(".speaking").forEach(e => e.classList.remove("speaking"));
 }
@@ -1964,6 +2155,7 @@ function plUpdate() {
   const a = player.audio, playing = a && !a.paused && !a.ended;
   b.querySelector(".pli").innerHTML = player.loading ? `<span class="plspin"></span> making the audio…` : `${player.i + 1} / ${cur.sentences.length}`;
   b.classList.toggle("loading", !!player.loading);
+  b.classList.toggle("book", !!player.book);
   b.querySelector('[data-p="toggle"]').textContent = player.loading ? "…" : playing ? "⏸" : "▶";
   b.querySelector('[data-p="loop"]').classList.toggle("on", player.loop);
   b.querySelector('[data-p="auto"]').classList.toggle("on", player.auto);
@@ -1975,6 +2167,7 @@ function plUpdate() {
 async function plWord(wEl) {
   const sEl = wEl.closest(".s"); if (!sEl) return;
   const i = +sEl.dataset.i, b = +wEl.dataset.b, e = +wEl.dataset.e;
+  if (cur.sync && bookTime(i)) return bookWord(i, b, e, wEl);
   if (player.i !== i || !player.audio) plPlay(i, true);
   const a = player.audio;
   const marks = await a.marks; await a.ready.catch(() => {});
@@ -1989,6 +2182,7 @@ async function plWord(wEl) {
 }
 function plPlay(i, quiet = false) {
   if (!cur) return plClose();
+  if (cur.sync && bookTime(i)) return bookPlay(i, quiet);
   if (i >= cur.sentences.length) { plStopAudio(); plUpdate(); return; }
   stopShadow(); plStopAudio(); closePop();
   player.i = i; plBar();
@@ -2018,6 +2212,117 @@ function plPlay(i, quiet = false) {
   plUpdate();
 }
 function play(i) { plPlay(i); }
+
+// ------------------------------------------------------------ 🎧 audiobook read-along: the real narrator's voice, the
+// sentence and each word lit up as they're spoken. Uses the same player bar (⏮ ↺ ⏸ ⏭, 🔁 repeat, Auto, speed);
+// Auto keeps going, into the next chapter too.
+const BK = {audio: null, tid: null, part: null, raf: 0, lastWord: null};
+const bookTime = i => cur?.sync?.times?.[i] || null;
+function bookAudio(part) {
+  if (!BK.audio) { BK.audio = new Audio(); BK.audio.preload = "auto"; BK.audio.preservesPitch = true; }
+  if (BK.tid !== cur.id || BK.part !== part) { BK.audio.src = `/api/book_audio/${cur.id}/${part}`; BK.tid = cur.id; BK.part = part; }
+  BK.audio.playbackRate = player.rate;
+  return BK.audio;
+}
+function bookSeek(a, t) {
+  const go = () => { try { a.currentTime = Math.max(0, t); } catch {} };
+  if (a.readyState >= 1) go(); else a.addEventListener("loadedmetadata", go, {once: true});
+}
+// which sentence of this chapter is being spoken at time t of part p
+function bookSentAt(p, t) {
+  let best = null;
+  for (const [k, v] of Object.entries(cur.sync.times)) if (v[0] === p && v[1] <= t + 0.02 && (!best || v[1] > best[1][1])) best = [+k, v];
+  return best && t < best[1][2] + 0.6 ? best[0] : null;
+}
+function bookMark(i) {
+  document.querySelectorAll(".s.playing").forEach(e => { if (e.id !== "s" + i) e.classList.remove("playing"); });
+  const el = $("#s" + i); if (!el) return;
+  el.classList.add("playing");
+  const r = el.getBoundingClientRect();
+  if (r.top < 70 || r.bottom > innerHeight - 110) el.scrollIntoView({block: "center", behavior: "smooth"});
+}
+function bookPlay(i, quiet = false) {
+  stopShadow(); closePop();
+  if (player.audio && player.audio !== BK.audio) plStopAudio();
+  if (!player.bookInit) { player.auto = true; player.bookInit = true; }   // an audiobook keeps going by default
+  const [part, t0] = bookTime(i);
+  player.i = i; plBar();
+  const a = bookAudio(part);
+  player.audio = a; player.book = true; player.slice = null;
+  a.onplay = a.onpause = a.onended = plUpdate;
+  bookSeek(a, t0 - 0.05);
+  bookMark(i);
+  if (!quiet) a.play().catch(() => toast("Couldn't play the audiobook"));
+  cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick);
+  plUpdate();
+}
+async function bookNextChapter() {
+  if (!cur?.chapters || cur.chapter >= cur.chapters.length - 1) return false;
+  BK.moving = true;
+  await openText(cur.id, false, cur.chapter + 1);
+  BK.moving = false;
+  return !!cur?.sync;
+}
+function bookWord(i, b, e, wEl) {
+  const s = bookTime(i), hit = (s[3] || []).filter(m => m[0] < e && m[1] > b);
+  if (!hit.length) return;
+  if (!player.book || player.i !== i) bookPlay(i, true);
+  const a = BK.audio;
+  player.slice = Math.max(...hit.map(m => m[3])) + 0.05;
+  bookSeek(a, Math.min(...hit.map(m => m[2])) - 0.04);
+  wEl.classList.add("speaking"); setTimeout(() => wEl.classList.remove("speaking"), 900);
+  a.play().catch(() => {});
+  cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick);
+}
+async function bookTick() {
+  if (!player.book || player.audio !== BK.audio || !cur?.sync) return;
+  const a = BK.audio, t = a.currentTime;
+  if (!a.paused && !BK.moving) {
+    const s = bookTime(player.i);
+    if (player.slice != null && t >= player.slice) { player.slice = null; a.pause(); }
+    else if (s && t >= s[2] - 0.03 && player.slice == null) {
+      if (player.loop) bookSeek(a, s[1] - 0.05);
+      else if (player.auto) {
+        const j = bookSentAt(BK.part, t + 0.05);
+        if (j != null && j !== player.i) { player.i = j; bookMark(j); plUpdate(); }
+        else if (j == null) {
+          // past this chapter's last timed sentence: on to the next chapter, the audio keeps playing
+          const later = Object.values(cur.sync.times).some(v => v[0] === BK.part && v[1] > t);
+          if (!later) {
+            if (await bookNextChapter()) {
+              const k = bookSentAt(BK.part, BK.audio.currentTime);
+              const first = Object.entries(cur.sync.times).sort((x, y) => x[1][1] - y[1][1])[0];
+              player.i = k ?? (first ? +first[0] : 0); player.audio = BK.audio; player.book = true; plBar(); bookMark(player.i); plUpdate();
+            } else a.pause();
+          }
+        }
+      } else a.pause();
+    }
+    // the word being spoken
+    const cs = bookTime(player.i), el = $("#s" + player.i);
+    if (cs && el) {
+      if (!el.classList.contains("playing")) el.classList.add("playing");
+      const m = (cs[3] || []).find(m => m[2] <= t + 0.02 && t < m[3]);
+      const key = m ? player.i + ":" + m[0] : null;
+      if (key !== BK.lastWord) {
+        document.querySelectorAll(".speaking").forEach(x => x.classList.remove("speaking"));
+        if (m) el.querySelectorAll(".w, .p").forEach(x => { if (+x.dataset.b < m[1] && +x.dataset.e > m[0]) x.classList.add("speaking"); });
+        BK.lastWord = key;
+      }
+    }
+  }
+  BK.raf = requestAnimationFrame(bookTick);
+}
+// 🎧 Listen: start from the first sentence on screen that has audio
+function bookListen() {
+  if (player.book && BK.audio && !BK.audio.paused) { BK.audio.pause(); return; }
+  if (player.book && BK.audio && player.i != null && BK.tid === cur.id) { BK.audio.play(); BK.raf = requestAnimationFrame(bookTick); return; }
+  const vis = [...document.querySelectorAll("#text .s")].find(el => el.getBoundingClientRect().bottom > 90 && bookTime(+el.dataset.i));
+  const first = vis ? +vis.dataset.i : +(Object.keys(cur.sync.times)[0] ?? -1);
+  if (first < 0 || !bookTime(first)) return toast("No audio lined up in this chapter");
+  bookPlay(first);
+}
+
 
 // ------------------------------------------------------------ grammar
 let gOpen = null;
@@ -3130,6 +3435,8 @@ addEventListener("hashchange", () => {
   else if (h === "#stats" && !$("#calBox")) showStats();
   else if (h === "#saved" && !$("#savedView")) showSaved();
   else if (h === "#settings" && !$("#settingsView")) showSettings();
+  else if (h === "#library" && !$(".libview")) showLibrary();
+  else if (h.startsWith("#library=") && LIB.series !== decodeURIComponent(h.slice(9))) showLibrary(decodeURIComponent(h.slice(9)));
   else if (m && (!cur || cur.id !== +m[1])) openText(+m[1]);
 });
 
@@ -3144,6 +3451,8 @@ addEventListener("hashchange", () => {
   if (location.hash === "#stats") return showStats();
   if (location.hash === "#saved") return showSaved();
   if (location.hash === "#settings") return showSettings();
+  if (location.hash === "#library") return showLibrary();
+  if (location.hash.startsWith("#library=")) return showLibrary(decodeURIComponent(location.hash.slice(9)));
   const m = location.hash.match(/^#t(\d+)/);
   if (m) { try { await openText(+m[1]); return; } catch {} }
   const items = await api("/api/texts");
