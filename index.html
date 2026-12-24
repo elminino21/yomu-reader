@@ -369,6 +369,13 @@ p > .ctl:first-child .b:first-child{margin-left:0}
 .gpanel{font:14px/1.6 -apple-system,"Hiragino Sans",sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:-.3em 0 1.2em}
 .gpanel .head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .gpanel .head .sp{flex:1}
+/* the reader's button row comes down from the top when you scroll up, and goes away when you scroll down */
+#pinChip{display:none!important}
+#rbar .ftop{display:none}
+#rbar.float{position:fixed;top:0;z-index:45;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.35);
+  padding:8px 12px;border-radius:0 0 10px 10px;transform:translateY(-115%);transition:transform .18s ease-out;box-sizing:border-box}
+#rbar.float.show{transform:none}
+#rbar.float .ftop{display:inline-block}
 /* ⤢ big grammar view */
 .gx-back{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:85;display:flex;justify-content:center;align-items:center;padding:2vh 2vw;overscroll-behavior:contain}
 .gx{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:100%;max-width:1680px;height:96vh;display:flex;flex-direction:column;padding:18px 24px 0;position:relative;font:15px/1.65 -apple-system,"Hiragino Sans",sans-serif}
@@ -723,6 +730,29 @@ async function loadLib() {
   if (!dropTimer) loadDrop();
 }
 
+
+
+// ------------------------------------------------------------ the reader's button row follows you up: scroll up → it slides
+// down from the top (📍 Go to pin, 🎧 Listen, Mark read, ⬆ Top…); scroll down → it slides away
+let rbarY = scrollY;
+addEventListener("scroll", () => {
+  const bar = $("#rbar"), space = $("#barSpace");
+  const y = scrollY, dy = y - rbarY;
+  if (!bar || !space) { rbarY = y; return; }
+  const home = space.getBoundingClientRect().top + y;      // where the row normally sits
+  if (y <= home + 4) {                                      // back where it lives: put it back in the page
+    if (bar.classList.contains("float")) { bar.classList.remove("float", "show"); bar.style.left = bar.style.width = ""; space.style.height = ""; }
+  } else if (Math.abs(dy) > 5) {
+    if (!bar.classList.contains("float")) {
+      const r = space.parentElement.getBoundingClientRect();
+      space.style.height = bar.offsetHeight + "px";
+      bar.classList.add("float"); bar.style.left = r.left + "px"; bar.style.width = r.width + "px";
+    }
+    bar.classList.toggle("show", dy < 0);
+  }
+  rbarY = y;
+}, {passive: true});
+addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) { const r = space.parentElement.getBoundingClientRect(); bar.style.left = r.left + "px"; bar.style.width = r.width + "px"; } });
 
 // ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
 const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "recent"), series: null};
@@ -1467,7 +1497,9 @@ function renderText() {
     <h2 class="title">${esc(book ? d.chapters[d.chapter].title : d.title)}${lvBadge(book ? d.chapters[d.chapter].level : d.level)}</h2>
     ${chapterNav(d, "top")}
     ${readBanner()}
-    <div class="bar">
+    <div class="barspace" id="barSpace"></div>
+    <div class="bar" id="rbar">
+      <button id="topBtn" class="ftop" title="Back to the top of the ${book ? "chapter" : "text"}">⬆ Top</button>
       <span id="stats">${statsText(st)}</span><span class="sp"></span>
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
@@ -1497,6 +1529,7 @@ function renderText() {
   $("#keepBtn")?.addEventListener("click", toggleKeep);
   $("#shadowBtn").onclick = startShadow;
   $("#listenBtn")?.addEventListener("click", bookListen);
+  $("#topBtn").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#pinGo")?.addEventListener("click", goPin);
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
