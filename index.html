@@ -73,6 +73,9 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .subline .prev{display:block;font-size:.6em;opacity:.45;line-height:1.6}
 .subline.none{color:var(--muted);font-size:14px}
 #fsExit{display:none}
+details.hist{border:1px solid var(--line,#3334);border-radius:8px;padding:8px 12px;margin:8px 0}
+details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.htab{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}.htab td{padding:3px 8px;border-top:1px solid var(--line,#3332)}
 #pStage:fullscreen{background:#000;display:flex;align-items:center;justify-content:center}
 #pStage:fullscreen #pBox{width:100%;height:100%}
 #pStage:fullscreen video{width:100%;height:100vh;max-height:none;border-radius:0}
@@ -2315,6 +2318,7 @@ function renderWatch() {
   const nSel = W.sel.size;
   $("#view").innerHTML = `<div class="watchview">
     <div class="whead">${W.series ? `<button id="wBack">← All</button>` : ""}<h2 class="title">🎬 ${W.series ? esc(W.series) : "Watch"}</h2>
+      <button id="wHist" title="Everything you've watched, with time spent, also after the files are deleted">📜 History</button>
       <button id="wSel" title="Pick videos to delete">${W.selecting ? "Done" : "Select"}</button>
       <button id="wScan" title="Look for new videos in your folders (${esc((W.dirs || []).join(", ") || "none set")})">⟳ Rescan</button></div>
     ${W.selecting ? `<div class="selbar"><span>${nSel ? nSel + " selected" : "Tick what you want to delete"}</span><span class="sp"></span>
@@ -2323,6 +2327,7 @@ function renderWatch() {
   $("#wBack")?.addEventListener("click", () => showWatch());
   $("#wSet")?.addEventListener("click", e => { e.preventDefault(); showSettings(); });
   $("#wScan").onclick = () => showWatch(W.series, true);
+  $("#wHist").onclick = showHistory;
   $("#wSel").onclick = () => { W.selecting = !W.selecting; W.sel.clear(); renderWatch(); };
   $("#wDel")?.addEventListener("click", e => { e.stopPropagation(); deleteMediaAsk(e.currentTarget); });
   $$(".wcard[data-series]").forEach(c => c.onclick = () => {
@@ -2337,6 +2342,25 @@ function renderWatch() {
     if (W.selecting) { W.sel.has(id) ? W.sel.delete(id) : W.sel.add(id); return renderWatch(); }
     playMedia(id);
   });
+}
+async function showHistory() {
+  closePop(); plStopWatch(); history.replaceState(null, "", "#watched");
+  const d = await api("/api/watch_history");
+  const hm = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
+  const day = t => t ? new Date(t * 1000).toLocaleDateString() : "";
+  $("#view").innerHTML = `<div class="watchview">
+    <div class="whead"><button id="wBack">← Watch</button><h2 class="title">📜 Watch history</h2></div>
+    <p class="mt">${d.series.length ? `${hm(d.total)} watched in all. Deleted videos stay here.` : "Nothing watched yet."}</p>
+    ${d.series.map((x, k) => `<details class="hist"><summary>
+        <b>${esc(x.series)}</b>
+        <span class="mt">${x.episodes > 1 || x.eps.some(e => e.episode != null) ? `${x.finished}/${x.episodes} episodes watched` : x.finished ? "watched" : "started"}
+          · ${hm(x.seconds)}${x.first ? ` · ${x.first === x.last ? x.first : x.first + " → " + x.last}` : ""}
+          ${x.deleted ? ` · 🗑 ${x.deleted === x.episodes ? "deleted" : x.deleted + " deleted"} ${day(x.deleted_at)}` : ""}</span></summary>
+      <table class="htab">${x.eps.map(e => `<tr><td>${e.episode != null ? esc(e.title) : "Movie"}</td>
+        <td>${e.finished ? "✓ watched" : e.pos > 30 ? "stopped at " + fmtT(e.pos) : e.watched > 30 ? "started" : "not watched"}</td>
+        <td>${e.watched > 30 ? hm(e.watched) : ""}</td><td>${e.last || ""}</td><td>${e.deleted ? "🗑 " + day(e.deleted) : ""}</td></tr>`).join("")}</table></details>`).join("")}
+  </div>`;
+  $("#wBack").onclick = () => showWatch();
 }
 function selectedMediaIds() {
   const ids = new Set();
@@ -3113,6 +3137,7 @@ addEventListener("hashchange", () => {
   loadStats(); loadLib();
   await loadStatus();
   if (location.hash === "#watch") return showWatch();
+  if (location.hash === "#watched") return showHistory();
   if (location.hash.startsWith("#watch=")) return showWatch(decodeURIComponent(location.hash.slice(7)));
   if (location.hash.startsWith("#play=")) return playMedia(+location.hash.slice(6));
   if (location.hash === "#nhk") return showNHK();

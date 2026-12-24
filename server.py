@@ -1774,6 +1774,8 @@ def media_db_init():
         CREATE TABLE IF NOT EXISTS watch(media_id INTEGER, day TEXT, seconds REAL, PRIMARY KEY(media_id, day));
         CREATE TABLE IF NOT EXISTS media_sub(id INTEGER PRIMARY KEY, src TEXT, offset REAL DEFAULT 0);
         """)
+        if "deleted" not in {r[1] for r in c.execute("PRAGMA table_info(media)")}:
+            c.execute("ALTER TABLE media ADD COLUMN deleted REAL")   # file deleted; the row stays as watch history
 
 
 def media_dirs():
@@ -1901,7 +1903,7 @@ def scan_media():
                     for member, size, name, parents in items:
                         key = (str(f), member); seen.add(key)
                         if key in known:
-                            c.execute("UPDATE media SET missing=0 WHERE id=?", (known[key],)); continue
+                            c.execute("UPDATE media SET missing=0, deleted=NULL WHERE id=?", (known[key],)); continue
                         series, season, ep, title = parse_episode(name, parents)
                         c.execute("INSERT INTO media(path, member, series, season, episode, title, size, added) VALUES(?,?,?,?,?,?,?,?)",
                                   (str(f), member, series, season, ep, title, size, time.time()))
@@ -1920,7 +1922,7 @@ def scan_media():
                     continue
                 key = (f"{host}:{rp}", ""); seen.add(key)
                 if key in known:
-                    c.execute("UPDATE media SET missing=0 WHERE id=?", (known[key],)); continue
+                    c.execute("UPDATE media SET missing=0, deleted=NULL WHERE id=?", (known[key],)); continue
                 series, season, ep, title = parse_episode(Path(rp).name, list(rel))
                 c.execute("INSERT INTO media(path, member, series, season, episode, title, size, added) VALUES(?,?,?,?,?,?,?,?)",
                           (key[0], "", series, season, ep, title, size, time.time()))
@@ -1986,7 +1988,7 @@ def media_prepare(mid):
 
 
 def media_neighbors(c, r):
-    eps = c.execute("SELECT id, season, episode FROM media WHERE series=? AND episode IS NOT NULL AND missing=0 ORDER BY season, episode, id",
+    eps = c.execute("SELECT id, season, episode FROM media WHERE series=? AND episode IS NOT NULL AND missing=0 AND deleted IS NULL ORDER BY season, episode, id",
                     (r["series"],)).fetchall()
     ids = [e["id"] for e in eps]
     if r["id"] not in ids:
@@ -2213,7 +2215,7 @@ def media_delete_plan(ids):
             if p.exists():
                 files[str(p)] = p.stat().st_size
             if r["member"]:
-                for o in c.execute("SELECT id, series, title FROM media WHERE path=? AND member!='' AND id NOT IN (%s)" % ",".join("?" * len(rows)),
+                for o in c.execute("SELECT id, series, title FROM media WHERE path=? AND member!='' AND deleted IS NULL AND id NOT IN (%s)" % ",".join("?" * len(rows)),
                                    (r["path"], *[x["id"] for x in rows])):
                     t = f"{o['series']} {o['title']} (same archive)"
                     if t not in extra:
@@ -2257,13 +2259,41 @@ def media_delete(ids):
                 gone.add(r["id"])
                 if r["member"]:
                     gone |= {x[0] for x in c.execute("SELECT id FROM media WHERE path=?", (r["path"],))}
-        for g in gone:
-            for t in ("media", "media_pos", "media_sub"):
-                c.execute(f"DELETE FROM {t} WHERE id=?", (g,))
-            for f in list(MEDIA_CACHE.glob(f"{g}.*")) + list(MEDIA_THUMBS.glob(f"{g}.*")) if MEDIA_CACHE.exists() else []:
+        now = time.time()
+        for g in gone:                       # the file goes; what you watched stays (history, stats)
+            c.execute("UPDATE media SET deleted=?, missing=1 WHERE id=?", (now, g))
+            c.execute("DELETE FROM media_sub WHERE id=?", (g,))
+            for f in list(MEDIA_CACHE.glob(f"{g}.*")) if MEDIA_CACHE.exists() else []:
                 f.unlink(missing_ok=True)
     plan.pop("_paths", None)
     return {"deleted": len(gone), **plan}
+
+
+def watch_history():
+    """Everything ever watched, per series, including deleted files."""
+    with db() as c:
+        rows = c.execute("""SELECT m.id, m.series, m.season, m.episode, m.title, m.dur, m.added, m.deleted, m.missing,
+                            p.pos, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched,
+                            (SELECT MIN(day) FROM watch w WHERE w.media_id=m.id) AS first, (SELECT MAX(day) FROM watch w WHERE w.media_id=m.id) AS last
+                            FROM media m LEFT JOIN media_pos p ON p.id=m.id ORDER BY m.series, m.season, m.episode""").fetchall()
+    series = {}
+    for r in rows:
+        dur = r["dur"] or 0
+        fin = bool(dur and ((r["pos"] or 0) >= dur * 0.9 or r["watched"] >= dur * 0.8))
+        s = series.setdefault(r["series"], {"series": r["series"], "episodes": 0, "started": 0, "finished": 0, "seconds": 0.0,
+                                            "first": None, "last": None, "deleted": 0, "deleted_at": None, "eps": []})
+        s["episodes"] += 1; s["seconds"] += r["watched"]
+        s["started"] += r["watched"] > 30 or (r["pos"] or 0) > 30; s["finished"] += fin
+        if r["first"]: s["first"] = min(filter(None, [s["first"], r["first"]]))
+        if r["last"]: s["last"] = max(filter(None, [s["last"], r["last"]]))
+        if r["deleted"]:
+            s["deleted"] += 1; s["deleted_at"] = max(s["deleted_at"] or 0, r["deleted"])
+        if r["watched"] > 30 or (r["pos"] or 0) > 30 or r["deleted"]:
+            s["eps"].append({"title": r["title"], "season": r["season"], "episode": r["episode"], "dur": dur, "pos": r["pos"] or 0,
+                             "watched": r["watched"], "finished": fin, "last": r["last"], "deleted": r["deleted"]})
+    out = [s for s in series.values() if s["seconds"] > 30 or s["started"] or s["deleted"]]
+    out.sort(key=lambda s: (s["last"] or "", s["deleted_at"] or 0), reverse=True)
+    return {"series": out, "total": sum(s["seconds"] for s in out)}
 
 
 def watch_stats():
@@ -3296,7 +3326,7 @@ class H(BaseHTTPRequestHandler):
             with db() as c:
                 rows = c.execute("""SELECT m.id, m.series, m.season, m.episode, m.title, m.size, m.dur, m.member != '' AS archived,
                                     m.path, m.added, p.pos, p.ts AS last, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched
-                                    FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0
+                                    FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0 AND m.deleted IS NULL
                                     ORDER BY m.series, m.season, m.episode, m.title""").fetchall()
             return self.send(200, {"dirs": [str(d).replace(str(Path.home()), "~") for d in media_dirs()],
                                    "items": [{**dict(r), "path": None, "file": Path(r["path"]).name, "remote": (_rem(r["path"]) or [None])[0]} for r in rows]})
@@ -3307,6 +3337,8 @@ class H(BaseHTTPRequestHandler):
                 plan = media_delete_plan(ids); plan.pop("_paths", None)
                 return self.send(200, plan)
             return self.send(200, media_delete(ids))
+        if p == "/api/watch_history":
+            return self.send(200, watch_history())
         if p == "/api/watch_stats":
             return self.send(200, watch_stats())
         mi = re.fullmatch(r"/api/media/(\d+)(/[a-z_]+)?", p)
