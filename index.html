@@ -189,6 +189,13 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s.readmark{}
 .s.playing{background:var(--hl)}
 .speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+#progW{position:fixed;right:16px;bottom:50px;z-index:39;min-width:150px;padding:7px 11px 8px;border-radius:10px;background:var(--pop);border:1px solid var(--line);
+  box-shadow:var(--shadow);font-size:12px;color:var(--muted);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .35s,transform .35s}
+#progW.on{opacity:.9;transform:none;pointer-events:auto}#progW:hover{opacity:1}
+#progW .r{display:flex;justify-content:space-between;gap:10px;line-height:1.5}#progW b{color:var(--fg);font-weight:600}
+#progW .bar{height:3px;border-radius:2px;background:var(--line);margin:1px 0 5px;overflow:hidden}#progW .bar i{display:block;height:100%;background:var(--accent)}
+body:has(#player) #progW{bottom:118px}
+@media (hover:none){#progW{bottom:56px}}
 #pinChip{position:fixed;right:16px;bottom:16px;z-index:39;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--pop);color:var(--muted);
   border:1px solid var(--line);box-shadow:var(--shadow);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .25s,transform .25s,color .15s}
 #pinChip.on{opacity:.72;transform:none;pointer-events:auto}#pinChip:hover{opacity:1;color:var(--fg);border-color:var(--accent)}
@@ -432,6 +439,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   <main><button id="sideShow" title="Show the panel ( [ key )">☰</button><div class="wrap" id="view"></div></main>
 </div>
 <div class="toast" id="toast"></div>
+<div id="progW" aria-live="off"></div>
 <button id="pinChip" title="Jump back to your 📍 pin">📍 Go to pin</button>
 <div class="dropzone" id="dropzone"><div>Drop an EPUB or TXT to add it</div></div>
 <script>
@@ -1587,6 +1595,42 @@ addEventListener("resize", pinSoon);
 document.addEventListener("scroll", e => { if (e.target.id === "text") pinSoon(); }, {capture: true, passive: true});
 new MutationObserver(pinSoon).observe(document.getElementById("view"), {childList: true});
 document.getElementById("pinChip").onclick = e => { e.stopPropagation(); goPin(); };
+
+// small progress widget: % of the chapter / book left; shows while you scroll or turn pages, then hides itself
+let progT = 0, progRaf = 0;
+function progInfo() {
+  if (!cur || !$("#view #text") || !cur.sentences?.length) return null;
+  const S = cur.sentences, n = S.length;
+  let i;
+  if (cur.kind === "manga") { const ps = cur.pages ? mangaPageSents(cur.pages[mPage] || {blocks: []}) : []; i = ps.length ? ps[ps.length - 1].i + 1 : null;
+    if (i == null) { const pn = cur.pages?.length || 1; return part((mPage + 1) / pn); } }
+  else { const [pos] = topSentence(); i = pos; if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) i = n; }
+  if (!cur._cum || cur._cum.length !== n + 1) { cur._cum = [0]; S.forEach(x => cur._cum.push(cur._cum.at(-1) + x.text.length)); }
+  return part(cur._cum[Math.min(i, n)] / (cur._cum[n] || 1));
+}
+function part(chFrac) {
+  const r = {ch: chFrac};
+  if (cur.chapters?.length > 1) {
+    const C = cur.chapters, w = c => c.chars || c.n || 1, tot = C.reduce((a, c) => a + w(c), 0);
+    const before = C.slice(0, cur.chapter || 0).reduce((a, c) => a + w(c), 0);
+    r.book = (before + chFrac * w(C[cur.chapter || 0])) / tot;
+  }
+  return r;
+}
+function showProg() {
+  const w = $("#progW"), p = progInfo();
+  if (!p) { w.classList.remove("on"); return; }
+  const unit = cur.kind === "manga" ? "Volume" : cur.chapters?.length > 1 ? "Chapter" : "Text";
+  const row = (label, f) => { const done = Math.round(f * 100); return `<div class="r"><span>${label}</span><span><b>${100 - done}%</b> left</span></div><div class="bar"><i style="width:${done}%"></i></div>`; };
+  w.innerHTML = row(unit, p.ch) + (p.book != null ? row(cur.kind === "manga" ? "Series" : "Book", p.book) : "");
+  w.classList.add("on");
+  clearTimeout(progT);
+  progT = setTimeout(function h() { if (w.matches(":hover")) progT = setTimeout(h, 800); else w.classList.remove("on"); }, 2200);
+}
+const progSoon = () => { if (!progRaf) progRaf = requestAnimationFrame(() => { progRaf = 0; showProg(); }); };
+addEventListener("scroll", progSoon, {passive: true});
+new MutationObserver(() => { if (!$("#view #text")) $("#progW").classList.remove("on"); else if (cur?.kind === "manga") progSoon(); })
+  .observe(document.getElementById("view"), {childList: true});
 
 // jump back to the most recent 📍 (another chapter / volume too), in case you lost your place
 async function goPin() {
