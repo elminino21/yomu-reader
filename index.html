@@ -2302,7 +2302,9 @@ async function bookTick() {
     const cs = bookTime(player.i), el = $("#s" + player.i);
     if (cs && el) {
       if (!el.classList.contains("playing")) el.classList.add("playing");
-      const m = (cs[3] || []).find(m => m[2] <= t + 0.02 && t < m[3]);
+      // the last word that has started (held through the small gap before the next one)
+      let m = null; for (const x of cs[3] || []) { if (x[2] <= t + 0.02) m = x; else break; }
+      if (m && t > m[3] + 0.45) m = null;
       const key = m ? player.i + ":" + m[0] : null;
       if (key !== BK.lastWord) {
         document.querySelectorAll(".speaking").forEach(x => x.classList.remove("speaking"));
