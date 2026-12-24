@@ -1052,10 +1052,11 @@ async function loadDrop() {
   const ago = ts => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
   const recent = d.recent.filter(r => Date.now() / 1000 - r.ts < 6 * 3600);
   $("#drop").innerHTML = `<div class="grp" title="${esc(d.folder)}">📥 Drop folder <span class="hint">${esc(d.short)}</span></div>` +
+    (d.paused ? `<div class="hint" style="font-size:11px" title="⚙ Settings → Files → Look for new books">⏸ Paused: new files wait in the folder and aren't added. Turn it back on in ⚙ Settings.</div>` : "") +
     (d.current ? `<div class="dropnow">⏳ <b>${esc(d.current.name)}</b><br><span>${esc(d.current.ocr || d.current.msg)}…</span></div>` : "") +
     recent.map(r => r.ok ? `<div class="dropok">✓ <a href="#t${r.id}" data-open="${r.id}">${esc(r.title || r.name)}</a> <span>${r.existing ? "was already in your library" : r.as === "manga" ? "added to 📚 Manga" : "added"} · ${ago(r.ts)}</span></div>`
                          : `<div class="dropfail">⚠️ ${esc(r.name)} <span>${esc(r.error)} (see failed/)</span></div>`).join("") +
-    (!d.current && !recent.length ? `<div class="hint" style="font-size:11px">Drop EPUB, PDF, MOBI, TXT, RAR/ZIP manga or page-image folders there; they're added on their own.</div>` : "");
+    (!d.paused && !d.current && !recent.length ? `<div class="hint" style="font-size:11px">Drop EPUB, PDF, MOBI, TXT, RAR/ZIP manga or page-image folders there; they're added on their own.</div>` : "");
   $("#drop").querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openText(+a.dataset.open); });
   if (dropBusy && !d.current) loadLib();          // something just finished
   dropBusy = !!d.current;

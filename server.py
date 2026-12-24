@@ -48,6 +48,7 @@ DEFAULT_CONFIG = {
     "ai_backend": "claude-cli",
     "ai_model": "sonnet",
     "drop_stale_days": 365,
+    "scan_new_books": "on",
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
     "speaker": 14,               # 冥鳴ひまり
@@ -161,6 +162,7 @@ SETTINGS = [
     ("speaker", "Audio", "Voice id", "int", "VOICEVOX speaker id (14 = 冥鳴ひまり)", False),
     ("dialogue_speaker", "Audio", "Voice id for 「…」 lines", "int", "Same as above for one voice", False),
     ("word_audio", "Audio", "Word pronunciation (🔊)", "text", "online = native recordings from JapanesePod101, like Yomitan (VOICEVOX if none) · voicevox = offline only", False),
+    ("scan_new_books", "Files", "Look for new books", "text", "on = import what lands in the drop folder and list new e-books in Downloads · off = only what you add yourself (Import file…)", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
     ("dictionary_db", "Files", "Offline dictionary (SQLite)", "text", "Optional Yomitan-style index with Jitendex", True),
     ("mokuro", "Files", "mokuro command (manga OCR)", "text", "Empty = find it on PATH", True),
@@ -923,6 +925,9 @@ def drop_watcher():
     except OSError:
         return
     while True:
+        if str(CFG.get("scan_new_books", "on")).lower() in ("off", "no", "0", "false"):
+            DROP["paused"] = True; time.sleep(5); continue      # paused in ⚙ Settings: files wait in the folder
+        DROP["paused"] = False
         try:
             items = sorted(p for p in DROP_DIR.iterdir() if not p.name.startswith(".") and p.name not in ("done", "failed", "READ ME.txt")
                            and not p.name.endswith((".part", ".crdownload", ".download", ".torrent")))
@@ -2842,7 +2847,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"folder": str(DROP_DIR), "short": str(DROP_DIR).replace(str(Path.home()), "~"),
                                    "current": DROP["current"] and {**DROP["current"], "ocr": next((j["msg"] for j in MOKURO_JOBS.values()
                                                                    if j.get("state") == "running"), None)},
-                                   "recent": DROP["recent"]})
+                                   "recent": DROP["recent"], "paused": str(CFG.get("scan_new_books", "on")).lower() in ("off", "no", "0", "false")})
         if p == "/api/manga/jobs":
             return self.send(200, {k: {x: y for x, y in v.items() if x != "result"} | {"id": (v.get("result") or {}).get("id")}
                                    for k, v in MOKURO_JOBS.items()})
@@ -2901,6 +2906,8 @@ class H(BaseHTTPRequestHandler):
             except OSError as ex:
                 return self.send(502, {"error": f"Couldn't reach NHK: {ex}"})
         if p == "/api/inbox":
+            if str(CFG.get("scan_new_books", "on")).lower() in ("off", "no", "0", "false"):
+                return self.send(200, [])
             return self.send(200, inbox_list())
         if p == "/api/import" and method == "POST":
             name = urllib.parse.unquote(self.headers.get("X-Filename") or "upload.txt")
