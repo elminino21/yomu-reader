@@ -191,6 +191,14 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s.readmark{}
 .s.playing{background:var(--hl)}
 .speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+.aipanel .msg.ai.clip{max-height:7.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);cursor:pointer}
+.aipanel .more{display:flex;gap:6px;margin-top:-6px}.aipanel .more button{font-size:11px;padding:1px 8px}
+.aipanel .big{font-size:12px;padding:2px 8px}
+.aipanel.enl{position:fixed;z-index:150;top:4vh;bottom:4vh;left:max(16px,calc(50vw - 470px));right:max(16px,calc(50vw - 470px));margin:0;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.aipanel.enl .conv{flex:1 1 auto;max-height:none;min-height:0}.aipanel.enl .msg{font-size:16px;line-height:1.8}.aipanel.enl .src{font-size:22px}
+.aipanel.enl .msg.ai.clip{max-height:none;-webkit-mask-image:none;mask-image:none;cursor:auto}.aipanel.enl .more{display:none}
+#aiBack{position:fixed;inset:0;z-index:149;background:rgba(0,0,0,.45)}
+body.aienl #dock{z-index:160;overflow:visible}
 .aipanel .aiacts{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 10px}.aipanel .aiacts button{font-size:12px;padding:3px 9px}
 .aipanel .aiacts button.on{border-color:var(--accent);color:var(--accent)}
 .aipanel .conv{position:relative;display:flex;flex-direction:column;gap:10px;max-height:min(60vh,640px);overflow:auto;padding-right:2px}
@@ -1967,6 +1975,7 @@ function play(i) { plPlay(i); }
 let gOpen = null;
 function closeGrammar() {
   document.querySelectorAll(".gpanel").forEach(e => e.remove());
+  $("#aiBack")?.remove(); document.body.classList.remove("aienl");
   document.querySelectorAll(".s.resumed").forEach(e => e.classList.remove("resumed"));
   document.querySelectorAll(".ctl.on, .gram.on").forEach(e => e.classList.remove("on"));
   if (gOpen !== null && cur) {
@@ -2120,7 +2129,7 @@ function openAI(i, mode) {
   else $("#s" + i).closest("p").after(panel);
   $("#s" + i).classList.add("resumed");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="x">Close</button></div>
+  panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="big" title="Read the tutor in a big window (Esc to shrink it back)">⤢ Enlarge</button><button class="x">Close</button></div>
     <div class="src">${esc(s.text)}</div>
     <div class="aiacts">${AI_ACTS.map(([k, l, t]) => `<button data-m="${k}" title="${t}">${l}</button>`).join("")}
       <button data-hard title="Keep it in ★ Saved as a hard sentence">★ Mark hard</button></div>
@@ -2140,10 +2149,14 @@ function openAI(i, mode) {
   };
   const draw = () => {
     convEl.innerHTML = conv.msgs.map(m => m.role === "user" ? `<div class="msg user">${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}${esc(m.text)}</div>`
-      : m.role === "err" ? `<div class="msg err">${esc(m.text)}</div>` : `<div class="msg ai">${mdLite(m.text)}</div>`).join("")
+      : m.role === "err" ? `<div class="msg err">${esc(m.text)}</div>`
+      : `<div class="msg ai${m.open ? "" : " clip"}" data-k="${conv.msgs.indexOf(m)}">${mdLite(m.text)}</div>${m.open ? "" : `<div class="more"><button data-open="${conv.msgs.indexOf(m)}" title="Show the whole answer here">Show all ▾</button><button data-enl title="Read it in a big window">⤢ Enlarge</button></div>`}`).join("")
       + (conv.busy ? `<div class="think"><span class="plspin"></span> thinking… (about 5–15 s)</div>` : "");
-    const last = convEl.lastElementChild;   // a new answer: show its start; otherwise the bottom
-    if (last) convEl.scrollTop = last.classList.contains("ai") ? last.offsetTop - 4 : convEl.scrollHeight;
+    const lastAI = [...convEl.querySelectorAll(".msg.ai")].pop();   // a new answer: show its start, folded
+    convEl.scrollTop = lastAI && !conv.busy ? lastAI.offsetTop - 4 : convEl.scrollHeight;
+    convEl.querySelectorAll("[data-open], .msg.ai.clip").forEach(x => x.onclick = e => { e.stopPropagation();
+      const k = +(x.dataset.open ?? x.dataset.k); conv.msgs[k].open = true; draw(); });
+    convEl.querySelectorAll("[data-enl]").forEach(x => x.onclick = e => { e.stopPropagation(); enlarge(true); });
   };
   const ask = async (m, extra = {}, userText, tag) => {
     if (conv.busy) return;
@@ -2158,7 +2171,17 @@ function openAI(i, mode) {
     conv.busy = false;
     if (panel.isConnected) draw();
   };
-  $(".x", panel).onclick = closeGrammar;
+  const enlarge = on => {
+    panel.classList.toggle("enl", on);
+    $("#aiBack")?.remove();
+    if (on) { const bk = document.createElement("div"); bk.id = "aiBack"; bk.onclick = e => { e.stopPropagation(); enlarge(false); }; document.body.appendChild(bk); }
+    $(".big", panel).textContent = on ? "⤡ Smaller" : "⤢ Enlarge";
+    document.body.classList.toggle("aienl", on);
+    panel._enl = on;
+  };
+  panel._unenlarge = () => enlarge(false);
+  $(".big", panel).onclick = e => { e.stopPropagation(); enlarge(!panel._enl); };
+  $(".x", panel).onclick = e => { e.stopPropagation(); enlarge(false); closeGrammar(); };
   $$(".aiacts [data-m]", panel).forEach(b => b.onclick = e => {
     e.stopPropagation();
     if (b.dataset.m === "own") return setOwn(!conv.own);
@@ -2176,7 +2199,7 @@ function openAI(i, mode) {
     else ask("chat", {question: t}, t);
   };
   sendB.onclick = e => { e.stopPropagation(); send(); };
-  ta.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  ta.onkeydown = e => { if (e.key !== "Escape") e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   ta.onclick = e => e.stopPropagation();
   // 🎤 speech → text (Japanese); the words land in the box so you can fix them
   const mic = $(".mic", panel);
@@ -2685,7 +2708,8 @@ document.addEventListener("click", e => {
   closePop();
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (!document.querySelector(".pop")) plClose(); closePop(); closeGrammar(); stopShadow(); }
+  if (e.key === "Escape") { const big = document.querySelector(".aipanel.enl"); if (big) { big._unenlarge(); return; }
+    if (!document.querySelector(".pop")) plClose(); closePop(); closeGrammar(); stopShadow(); }
   if (!cur || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (cur.kind === "manga") {
     if (e.key === "ArrowLeft") { e.preventDefault(); mangaGo(mPage + 1); }
