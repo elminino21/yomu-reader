@@ -75,10 +75,18 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 /* the text always sits beside the page: it takes the room that's left (at least 300px); bigger text wraps
    inside its column, it never pushes the page smaller */
 .mwrap .mtext{flex:1 1 300px;min-width:300px}
+.mwrap.left{flex-direction:row-reverse}
+.msplit{flex:0 0 10px;align-self:stretch;min-height:60vh;cursor:col-resize;position:relative;margin:0 -9px;z-index:3}
+.msplit::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--line);transition:background .15s}
+.msplit:hover::after,.msplit.drag::after{background:var(--accent)}
+.mwrap .mtext{border-left:0}
+.mshow{display:none;position:fixed;right:12px;top:50%;z-index:6;writing-mode:vertical-rl;padding:10px 4px;font-size:12px}
+.mwrap.left .mshow{right:auto;left:12px}
+.mwrap.notext .mtext,.mwrap.notext .msplit{display:none}.mwrap.notext .mshow{display:block}.mwrap.notext .mstage{margin:0 auto}
 .mtsize{display:flex;align-items:center;gap:4px;margin-bottom:6px;font:12px -apple-system,sans-serif;color:var(--muted)}.mtsize button{font-size:12px;padding:1px 8px}
 .mtext p{margin:.3em 0 .7em;padding:2px 4px;border-radius:6px}.mtext p.hl{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .mtext .hint{font:11px/1.45 -apple-system,sans-serif;margin-bottom:8px}
-@media (max-width:900px){.mwrap{flex-wrap:wrap}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
+@media (max-width:900px){.mwrap,.mwrap.left{flex-wrap:wrap;flex-direction:row}.msplit{display:none}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
 .readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
 .readbanner.re{border-color:var(--line);background:var(--panel);color:var(--muted)}
@@ -1176,7 +1184,7 @@ function renderManga() {
     <div class="bookhead">📚 ${esc(d.title)}${lvBadge(d.level)} · ${esc(d.chapters[d.chapter].title)} · ${pct}% of the series</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     ${readBanner()}
-    <div class="mwrap" style="--ar:${pg.h / pg.w}">
+    <div class="mwrap${mLayout.side === "left" ? " left" : ""}${mLayout.hidden ? " notext" : ""}" style="--ar:${pg.h / pg.w}">
       <div class="mstage">
         <div class="mview" id="mview"><div class="mpage" id="mpage" style="aspect-ratio:${pg.w}/${pg.h};--ar:${pg.h / pg.w}">
           <img src="${pg.img}" alt="page ${mPage + 1}" draggable="false">
@@ -1198,9 +1206,13 @@ function renderManga() {
           <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut">−</button><span id="mzVal"></span><button id="mzIn">＋</button></span></div>
       </div>
+      <div class="msplit" id="mSplit" title="Drag to make the page or the text wider (remembered)"></div>
+      <button class="mshow" id="mShow" title="Show the text beside the page">文 Show text</button>
       <div class="mtext text${textCls()}" id="text">
         <div class="mtsize">Text size <button id="mfsOut" title="Smaller">A−</button><span id="mfsVal"></span><button id="mfsIn" title="Bigger">A+</button>
-          <button id="mWords" title="Tick the words on this page you already know" style="margin-left:auto">✓ Words on this page</button></div>
+          <button id="mWords" title="Tick the words on this page you already know" style="margin-left:auto">✓ Words on this page</button>
+          <button id="mSwap" title="Put the text on the ${mLayout.side === "left" ? "right" : "left"} of the page">⇄</button>
+          <button id="mHide" title="Hide the text (the page gets the room)">Hide ✕</button></div>
         <div class="hint">Text on this page · hover a bubble to see it there, or use the words below (click = meaning, ◦ = audio · grammar · translate · 📍)</div>
         ${pg.blocks.map(b => byBlock[b.k] ? `<p data-k="${b.k}">${byBlock[b.k].map(sentenceHTML).join("")}</p>` : "").join("") || `<p class="empty">No text found on this page.</p>`}
       </div>
@@ -1210,6 +1222,10 @@ function renderManga() {
   applyMfs();
   $("#mfsIn").onclick = () => setMfs(+1);
   $("#mWords").onclick = e => { e.stopPropagation(); wordCheck(e.currentTarget, sents, "this page"); };
+  $("#mSwap").onclick = () => { mLayout.side = mLayout.side === "left" ? "right" : "left"; saveLayout(); renderManga(); };
+  $("#mHide").onclick = () => { mLayout.hidden = true; saveLayout(); renderManga(); };
+  $("#mShow").onclick = () => { mLayout.hidden = false; saveLayout(); renderManga(); };
+  bindSplit();
   $("#mfsOut").onclick = () => setMfs(-1);
   $("#mNext").onclick = () => mangaGo(mPage + 1);
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
@@ -1304,6 +1320,24 @@ function bindPageZoom() {
   $("#zFit").onclick = () => pzReset(true);
   $("#bNext").onclick = () => pzBubble(1);
   $("#bPrev").onclick = () => pzBubble(-1);
+}
+
+// where the text sits (right / left / hidden) — remembered as your default
+const mLayout = Object.assign({side: "right", hidden: false}, store.get("mLayout", {}));
+const saveLayout = () => store.set("mLayout", mLayout);
+// drag the divider: sets the page width (the same as Page − / ＋), the text takes what's left
+function bindSplit() {
+  const bar = $("#mSplit"), stage = document.querySelector(".mstage"); if (!bar || !stage) return;
+  bar.onpointerdown = e => {
+    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add("drag");
+    const x0 = e.clientX, w0 = stage.getBoundingClientRect().width, dir = mLayout.side === "left" ? -1 : 1;
+    const avail = innerHeight - 150, ar = cur.pages[mPage].h / cur.pages[mPage].w;
+    bar.onpointermove = ev => {
+      const w = Math.max(200, w0 + dir * (ev.clientX - x0));
+      mZoom = Math.min(3, Math.max(.3, w * ar / avail)); applyMangaZoom();
+    };
+    bar.onpointerup = () => { bar.onpointermove = null; bar.classList.remove("drag"); mZoom = +mZoom.toFixed(3); store.set("mZoom", mZoom); applyMangaZoom(); };
+  };
 }
 
 // size of the text beside the manga page (its own setting, apart from the reader's text size)
