@@ -1549,14 +1549,16 @@ def render_sentence(text, manual, mreadings, confirms=None):
 
 
 CONTENT_POS = {"名詞", "動詞", "形容詞", "副詞", "形状詞", "連体詞", "感動詞", "接続詞"}
-_dict_con = None
+_dict_local = threading.local()
 
 
 def dict_con():
-    global _dict_con
-    if _dict_con is None:
-        _dict_con = sqlite3.connect(f"file:{DICT_DB}?mode=ro", uri=True, check_same_thread=False)
-    return _dict_con
+    """One read-only connection per thread. Sharing one across threads crashed the helper
+    (macOS's SQLite is built for one thread per connection at a time)."""
+    con = getattr(_dict_local, "con", None)
+    if con is None:
+        con = _dict_local.con = sqlite3.connect(f"file:{DICT_DB}?mode=ro", uri=True)
+    return con
 
 
 def parse_gloss(g):
