@@ -64,6 +64,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 | [mokuro](https://github.com/kha-white/mokuro) | manga OCR | manga import is off |
 | 7-Zip (`7zz`) | RAR / 7z in the drop folder | ZIP still works |
 | A Yomitan-style SQLite index with Jitendex | meanings in the word pop-up | Yomitan itself still works |
+| [Claude Code](https://claude.com/claude-code) (`claude` command, signed in) | 🤖 Ask AI tutor on a sentence | Ask AI is greyed out; set `ai_backend` to `off` to hide it |
+| Chrome (Web Speech API) | 🎤 speaking Japanese into Ask AI | type instead; Chrome sends the audio to Google to recognize it |
 
 Anki is read-only, except for buttons you click yourself: “＋ Add to Anki” on a sentence (a card for your sentence deck,
 with the grammar part in red, Anki furigana and the English; set the deck and fields in ⚙ Settings → Anki),

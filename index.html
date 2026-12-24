@@ -46,6 +46,8 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .drop{font-size:12px;margin:10px 0 4px}.drop .grp{margin-top:4px}.drop .grp .hint{text-transform:none;letter-spacing:0;font-size:10px}
 .dropnow{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:4px 0;word-break:break-word}.dropnow span{color:var(--muted)}
 .dropok,.dropfail{margin:3px 0;word-break:break-word}.dropok span,.dropfail span{color:var(--muted);font-size:11px}.dropfail{color:#e8a33c}
+.grp.fold .chev{display:inline-block;width:.9em;color:var(--faint,var(--muted))}.grp .cnt{opacity:.7;margin-left:2px}
+.libsec.sub{font-weight:500;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-top:16px;padding-top:8px}
 .grp.fold{cursor:pointer;user-select:none}.grp.fold:hover{color:var(--fg)}
 .lib .rm{display:block;font-size:11px;color:var(--faint, var(--muted))}
 .endread{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:36px 0 8px;padding:18px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center}
@@ -528,6 +530,7 @@ async function loadStatus() {
 }
 
 let readOpen = false, readOpenManga = false;
+const libOpen = new Set();         // folded library groups opened this visit (Unread, Dropped, Read start folded)
 const seriesOpen = new Set();     // series rows opened in the panel (folded again on reload)
 async function loadLib() {
   const items = await api("/api/texts");
@@ -570,25 +573,34 @@ async function loadLib() {
     return `<ul class="lib">${out.join("")}</ul>`;
   };
   let h = "";
-  // articles & books, then 📚 Manga (in progress / unread), and everything read at the very bottom
+  // In progress is open; Unread, Dropped and Read are folded until you click their chevron (folded again on reload)
+  const fold = (key, label, g, extra = "") => {
+    if (!g.length) return "";
+    const open = libOpen.has(key);
+    return `<div class="grp fold" data-fold="${key}"><span class="chev">${open ? "▾" : "▸"}</span> ${label} <span class="cnt">${g.length}</span>${extra}</div>` + (open ? list(g) : "");
+  };
   for (const sec of ["", "manga"]) {
-    const secItems = items.filter(i => (i.kind === "manga") === (sec === "manga") && i.status !== "read");
+    const secItems = items.filter(i => (i.kind === "manga") === (sec === "manga") && (i.status === "in_progress" || i.status === "unread"));
     if (sec === "manga" && secItems.length) h += `<div class="libsec">📚 Manga <span>${items.filter(i => i.kind === "manga").length}</span></div>`;
-    for (const [k, label] of [["in_progress", "In progress"], ["unread", "Unread"]]) {
-      const g = secItems.filter(i => i.status === k);
-      if (g.length) h += `<div class="grp">${label}</div>` + list(g);
-    }
+    const ip = secItems.filter(i => i.status === "in_progress");
+    if (ip.length) h += `<div class="grp">In progress</div>` + list(ip);
+    h += fold("unread" + sec, "Unread", secItems.filter(i => i.status === "unread"));
   }
-  // "Read" stays folded until clicked (every time the page loads)
+  const dropped = items.filter(i => i.status === "dropped");
+  const dNow = dropped.filter(i => !i.stale), dOld = dropped.filter(i => i.stale);
+  if (dropped.length) {
+    h += `<div class="libsec sub">Put aside</div>`;
+    h += fold("dropped", "Dropped", dNow);
+    h += fold("stale", "No longer interested", dOld, ` <span class="hint" title="Dropped and untouched for about a year. Still here: open one to pick it up again">· 1 yr+</span>`);
+  }
   const read = [...items.filter(i => i.status === "read" && i.kind !== "manga"), ...items.filter(i => i.status === "read" && i.kind === "manga")];
-  if (read.length) h += `<div class="grp fold readall" id="readFold">${readOpen ? "▾" : "▸"} Read (${read.length})</div>` +
-    (readOpen ? list(read) : "");
+  if (read.length) h += (dropped.length ? "" : `<div class="libsec sub"></div>`) + fold("read", "Read", read);
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
   $("#lib").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openText(+li.dataset.id));
   $("#lib").querySelectorAll("li[data-series]").forEach(li => li.onclick = e => {
     e.stopPropagation(); const k = li.dataset.series; seriesOpen.has(k) ? seriesOpen.delete(k) : seriesOpen.add(k); loadLib(); });
-  const rf = $("#readFold");
-  if (rf) rf.onclick = () => { readOpen = !readOpen; loadLib(); };
+  $("#lib").querySelectorAll("[data-fold]").forEach(g => g.onclick = e => {
+    e.stopPropagation(); const k = g.dataset.fold; libOpen.has(k) ? libOpen.delete(k) : libOpen.add(k); loadLib(); });
   loadInbox();
   if (!dropTimer) loadDrop();
 }
@@ -600,7 +612,7 @@ function applySide() {
   document.querySelector(".app").classList.toggle("noside", !sideOn);
   // today's numbers live on 📊 Stats; the goal and Anki refresh are in ⚙ Settings
 }
-function toggleSide() { sideOn = !sideOn; if (!sideOn) statsOn = readOpen = readOpenManga = false; applySide(); if (!sideOn) loadLib(); }
+function toggleSide() { sideOn = !sideOn; if (!sideOn) { statsOn = readOpen = readOpenManga = false; libOpen.clear(); } applySide(); if (!sideOn) loadLib(); }
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
@@ -1193,6 +1205,7 @@ function renderText() {
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
+      ${statusBtn(d)}
       <button id="resetBtn" title="Move it back to Unread (not started)">↺ Unread</button>
       <button id="delBtn" title="Delete this text">🗑</button>
     </div>
@@ -1215,6 +1228,7 @@ function renderText() {
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
   $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
+  bindStatusBtn();
   $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
   watchPosition();
 }
@@ -1254,6 +1268,7 @@ function renderManga() {
         <div class="mnav"><button class="primary" id="mRead" title="Count this page's text as read and turn the page (Space)">${pageRead && !d.rereading ? "Next page ←" : "✓ Page read · next ←"}</button>
           <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
           ${d.last_pin ? `<button id="mPin" title="Jump to the page with your 📍 pin${d.last_pin.chapter !== d.chapter ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another volume") + ")" : ""}">📍 Go to pin</button>` : ""}
+          ${statusBtn(d)}
           <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut" title="Smaller page">−</button><span id="mzVal"></span><button id="mzIn" title="Bigger page">＋</button></span></div>
       </div>
@@ -1283,6 +1298,7 @@ function renderManga() {
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
   $("#mRead").onclick = mangaPageRead;
   $("#mReset").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
+  bindStatusBtn();
   $("#mVol").onchange = e => goChapter(+e.target.value);
   $("#mzIn").onclick = () => { mZoom = Math.min(3, +(mZoom + .1).toFixed(2)); store.set("mZoom", mZoom); applyMangaZoom(); };
   $("#mzOut").onclick = () => { mZoom = Math.max(.5, +(mZoom - .1).toFixed(2)); store.set("mZoom", mZoom); applyMangaZoom(); };
@@ -1441,6 +1457,26 @@ async function mangaPageRead() {
 
 // ---- finished look: "✓ Read" banner with ↻ Reread; links can be 📌 kept so they don't leave the list
 const isReadLook = () => cur.finished_n > 0 && cur.pin == null && !cur.rereading;
+// ⏸ Drop (in progress → Dropped, place kept) · ▶ Resume · ↻ Reread a finished book from the start (stats stay)
+function statusBtn(d) {
+  const what = d.kind === "manga" ? "series" : d.kind === "book" ? "book" : "text";
+  if (d.status === "dropped") return `<button id="stBtn" data-st="resume" class="primary" title="Pick it up again where you left off (back to In progress)">▶ Resume</button>`;
+  if (d.status === "in_progress") return `<button id="stBtn" data-st="dropped" title="Put this ${what} aside: it moves to Dropped in the list and keeps your place. After a year untouched it shows as No longer interested">⏸ Drop</button>`;
+  if (d.status === "read" && d.kind !== "text") return `<button id="stBtn" data-st="reread" title="Start this ${what} again from the beginning. Your stats stay and the new reading counts too">↻ Reread ${what}</button>`;
+  return "";
+}
+function bindStatusBtn() {
+  const b = $("#stBtn"); if (!b) return;
+  b.onclick = async e => {
+    e.stopPropagation();
+    const st = b.dataset.st, id = cur.id;
+    await api(`/api/texts/${id}/status`, {status: st, chapter: cur.chapter || 0});
+    toast(st === "dropped" ? "⏸ Dropped · it's under Put aside in the list, with your place kept" : st === "resume" ? "▶ Back to In progress" : "↻ Rereading from the start · it counts again");
+    await openText(id, false, st === "reread" ? 0 : undefined);
+    if (st === "reread") scrollTo(0, 0);
+    loadLib();
+  };
+}
 // ↺ back to Unread: for something you opened just to look, or marked read by mistake
 function resetText(btn) {
   const n = cur.stats?.read_total ?? cur.book_stats?.read_total ?? 0;
@@ -1462,6 +1498,7 @@ function resetText(btn) {
 }
 
 function readBanner() {
+  if (cur.status === "dropped") return `<div class="readbanner re">⏸ You put this aside${cur.chapters ? "" : ""} · your place is kept · press ▶ Resume to pick it up again</div>`;
   if (!cur.finished_n) return "";
   const when = new Date(cur.finished_at * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
   const what = cur.kind === "book" ? "chapter" : cur.is_link ? "article" : "text";
@@ -1611,7 +1648,7 @@ function updatePinChip() {
       }
     }
   }
-  if (docked) show = false;
+  if (docked && $("#dock").firstElementChild) show = false;
   chip.textContent = "📍 Go to pin" + arrow;
   chip.classList.toggle("on", show);
 }
@@ -1645,8 +1682,9 @@ function part(chFrac) {
   return r;
 }
 function showProg() {
-  const w = $("#progW"), p = docked ? null : progInfo();
-  if (docked && !$("#dock .gpanel")) dockHome();
+  const dockBusy = docked && $("#dock").firstElementChild;
+  const w = $("#progW"), p = dockBusy ? null : progInfo();
+  if (dockBusy && !$("#dock .gpanel")) dockHome();
   if (!p) { w.classList.remove("on"); return; }
   const unit = cur.kind === "manga" ? "Volume" : cur.chapters?.length > 1 ? "Chapter" : "Text";
   const row = (label, f) => { const done = Math.round(f * 100); return `<div class="r"><span>${label}</span><span><b>${100 - done}%</b> left</span></div><div class="bar"><i style="width:${done}%"></i></div>`; };
@@ -1673,7 +1711,7 @@ function layoutDock() {
   if (want !== docked && gOpen !== null) closeGrammar();
   docked = want;
   wrap.classList.toggle("docked", docked);
-  dock.classList.toggle("on", docked);
+  dock.classList.toggle("on", docked && !!dock.firstElementChild);
   if (!docked) { wrap.style.removeProperty("--dockML"); wrap.style.removeProperty("max-width"); return; }
   wrap.style.maxWidth = textW + "px";
   const dw = Math.min(DOCK_MAX, room);
@@ -1683,8 +1721,15 @@ function layoutDock() {
   dock.style.width = dw + "px";
   if (!dock.querySelector(".gpanel")) dockHome();
 }
+// "Where you are" + tips show once per text / chapter you open, then go away after 10 s or when clicked
+let dockHomeKey = "", dockHomeT = 0;
+function dockClear() { clearTimeout(dockHomeT); const d = $("#dock"); if (d && !d.querySelector(".gpanel")) { d.innerHTML = ""; d.dataset.h = ""; d.classList.remove("on"); } }
 function dockHome() {
   if (!docked || $("#dock .gpanel")) return;
+  const key = cur ? `${cur.id}:${cur.chapter || 0}` : "";
+  if (key === dockHomeKey && !$("#dock .dcard")) return;   // already shown and dismissed for this text
+  if (key !== dockHomeKey) { dockHomeKey = key; clearTimeout(dockHomeT); dockHomeT = setTimeout(dockClear, 10000); }
+  $("#dock").classList.add("on");
   const p = progInfo(), lp = cur?.last_pin;
   const unit = cur?.chapters?.length > 1 ? "Chapter" : "Text";
   const row = (label, f) => { const d = Math.round(f * 100); return `<div class="r"><span>${label}</span><span><b>${100 - d}%</b> left</span></div><div class="bar"><i style="width:${d}%"></i></div>`; };
@@ -1698,7 +1743,8 @@ function dockHome() {
   const dock = $("#dock");
   if (dock.dataset.h === html && dock.childElementCount) return;
   dock.dataset.h = html; dock.innerHTML = html;
-  $("#dockPin")?.addEventListener("click", e => { e.stopPropagation(); goPin(); });
+  $("#dockPin")?.addEventListener("click", e => { e.stopPropagation(); dockClear(); goPin(); });
+  dock.onclick = e => { if (!dock.querySelector(".gpanel") && e.target.closest(".dcard")) dockClear(); };
 }
 addEventListener("resize", () => requestAnimationFrame(layoutDock));
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.getElementById("view"), {childList: true});
@@ -1928,7 +1974,7 @@ function closeGrammar() {
     if (el && s) el.innerHTML = s.toks.map(wordHTML).join("");
   }
   gOpen = null;
-  if (docked) dockHome();
+  if (docked) dockClear();
 }
 
 function highlightSentence(i, matches, strongIdx) {
@@ -1969,7 +2015,7 @@ async function openGrammar(i, btn) {
   const panel = document.createElement("div");
   panel.className = "gpanel";
   panel.innerHTML = `<div class="empty">Looking for grammar…</div>`;
-  if (docked) { const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; }
+  if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
   else $("#s" + i).closest("p").after(panel);
   await fillGrammar(i, panel);
 }
@@ -2070,7 +2116,7 @@ function openAI(i, mode) {
   const conv = aiConv[key] ||= {msgs: [], own: false};
   const panel = document.createElement("div");
   panel.className = "gpanel aipanel";
-  if (docked) { const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; }
+  if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
   else $("#s" + i).closest("p").after(panel);
   $("#s" + i).classList.add("resumed");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

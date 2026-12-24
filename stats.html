@@ -46,7 +46,12 @@ h2{font-size:17px;margin:0 0 10px}h3{font-size:13px;color:var(--muted);font-weig
 .kpi .k{font-size:11px;color:var(--muted)}.kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.kpi .d{font-size:11px;color:var(--muted)}
 .up{color:var(--known)}.down{color:#e8a33c}
 /* month calendar */
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:560px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+/* month: calendar and the day-by-day list side by side when there's room; year: the map uses the full width */
+.calrow.cm-month{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,1fr);gap:28px;align-items:start}
+.calrow.cm-month .logcol{max-height:560px;overflow:auto;padding-right:4px}.calrow.cm-month .logcol h3{margin-top:10px}
+.calrow.cm-month .cal .cd{height:clamp(54px,6.2vw,76px)}
+@media (max-width:860px){.calrow.cm-month{display:block}.calrow.cm-month .logcol{max-height:none;overflow:visible}}
 .cal .wd{font-size:11px;color:var(--muted);text-align:center}
 .cal .cd{height:54px;border-radius:6px;background:var(--h0);padding:3px 5px;font-size:11px;position:relative;cursor:default}
 .cal .cd.out{background:none}.cal .cd .n{color:var(--muted)}.cal .cd .s{position:absolute;bottom:3px;right:5px;font-weight:700;font-size:12px;color:var(--fg)}
@@ -56,8 +61,8 @@ h2{font-size:17px;margin:0 0 10px}h3{font-size:13px;color:var(--muted);font-weig
 .l3 .s,.l4 .s,.l3 .n,.l4 .n{color:#1a1410!important}
 /* year map */
 .yearwrap{overflow-x:auto;padding-bottom:4px}
-.year{display:grid;grid-auto-flow:column;grid-template-rows:14px repeat(7,13px);gap:3px;width:max-content}
-.year .yc{width:13px;height:13px;border-radius:3px;background:var(--h0)}
+.year{display:grid;grid-auto-flow:column;grid-template-rows:14px repeat(7,var(--yc,13px));gap:3px;width:max-content}
+.year .yc{width:var(--yc,13px);height:var(--yc,13px);border-radius:3px;background:var(--h0)}
 .year .yc.none{background:none}.year .yc.today{outline:2px solid var(--accent);outline-offset:-1px}
 .year .ym{font-size:10px;color:var(--muted);white-space:nowrap;height:14px}
 .legend{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);margin-top:6px}.legend i{width:12px;height:12px;border-radius:3px;background:var(--h0)}
@@ -172,11 +177,12 @@ function detailReading(el) {
   el.innerHTML = `<h2>Reading</h2>
     <div class="row"><div class="seg" id="calMode"><button data-m="month">Month</button><button data-m="year">Year</button></div>
       <span id="calNav" class="row"></span></div>
-    <div id="calBox" style="margin-top:10px"></div>
-    <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>
-    <div id="dayInfo"></div>
-    <h3 id="logTitle">Day by day</h3>
-    <div id="dayList"></div>
+    <div class="calrow cm-${calMode}">
+      <div class="calcol"><div id="calBox" style="margin-top:10px"></div>
+        <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>
+        <div id="dayInfo"></div></div>
+      <div class="logcol"><h3 id="logTitle">Day by day</h3><div id="dayList"></div></div>
+    </div>
     <h3>Totals</h3><div class="kpis" id="totals"></div>`;
   el.querySelectorAll("#calMode button").forEach(b => { b.classList.toggle("on", b.dataset.m === calMode); b.onclick = () => { calMode = b.dataset.m; store.set("calMode", calMode); detailReading(el); }; });
   if (calMode === "year") drawYear(); else drawMonth(calMonth);
@@ -253,7 +259,8 @@ function drawYear() {
   }
   const tot = days.reduce((a, x) => a + x.sentences, 0), active = days.filter(x => x.sentences).length, met = days.filter(x => x[u] >= tgt).length;
   $("#calNav").innerHTML = `<b>Last 12 months</b><span class="hint">${n(tot)} sentences · ${active} day${active === 1 ? "" : "s"} read · goal met on ${met} day${met === 1 ? "" : "s"}</span>`;
-  $("#calBox").innerHTML = `<div class="yearwrap"><div class="year" style="grid-template-columns:repeat(${weeks},13px)">${html}</div></div>`;
+  const boxW = $("#calBox").clientWidth || 700, yc = Math.max(11, Math.min(24, Math.floor((boxW - 3 * (weeks - 1)) / weeks)));
+  $("#calBox").innerHTML = `<div class="yearwrap"><div class="year" style="--yc:${yc}px;grid-template-columns:repeat(${weeks},${yc}px)">${html}</div></div>`;
   const by = Object.fromEntries(days.map(x => [x.d, x]));
   $("#calBox").querySelectorAll(".yc[data-d]").forEach(c => {
     c.onmousemove = e => { const x = by[c.dataset.d]; showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${x.sentences ? `${n(x.sentences)} sentences · ${n(x.words)} words${x[u] >= tgt ? " · ✓ goal" : ""}` : "no reading"}`); };
@@ -421,7 +428,7 @@ function detailGrammar(el) {
     <table><tr><th>Level</th><th>Point</th><th>Times</th></tr>${sm.grammar_top.map(g => `<tr><td>${g.level ? `<span class="lvb">${g.level}</span>` : ""}</td><td>${esc(g.point)}${g.weak ? " 🛑" : ""}</td><td>${g.n}×</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Mark something read to start counting.</td></tr>`}</table>`;
 }
 
-addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); }, 150); });
+addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); if (tab === "reading" && calMode === "year") drawYear(); }, 150); });
 addEventListener("focus", () => load().catch(() => {}));     // fresh numbers when you come back from reading
 load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't running (${esc(e.message)}).</p>`);
 
