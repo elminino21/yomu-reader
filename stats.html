@@ -61,6 +61,10 @@ h2{font-size:17px;margin:0 0 10px}h3{font-size:13px;color:var(--muted);font-weig
 .year .yc.none{background:none}.year .yc.today{outline:2px solid var(--accent);outline-offset:-1px}
 .year .ym{font-size:10px;color:var(--muted);white-space:nowrap;height:14px}
 .legend{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);margin-top:6px}.legend i{width:12px;height:12px;border-radius:3px;background:var(--h0)}
+.logday{border-top:1px solid var(--line);padding:8px 0}.logday[data-m]{cursor:pointer}.logday.sel{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.logday .lh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:13px}.logday .lh span{color:var(--muted)}.logday .ok{color:var(--known)!important}
+.logday .lbar{flex:1 1 120px;max-width:240px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}.logday .lbar i{display:block;height:100%;background:var(--accent)}
+.logday ul{margin:4px 0 0;padding-left:18px;font-size:13px}
 #dayInfo{margin-top:10px;font-size:13px}#dayInfo ul{margin:4px 0 0;padding-left:18px}
 /* charts */
 .chart{position:relative}.chart svg{display:block;overflow:visible}
@@ -167,14 +171,11 @@ function detailReading(el) {
     <div id="calBox" style="margin-top:10px"></div>
     <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>
     <div id="dayInfo"></div>
-    <h3>Per day</h3>
-    <div class="row"><div class="seg" id="barRange">${[[14, "2W"], [30, "1M"], [90, "3M"], [365, "1Y"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div></div>
-    <div id="bars" class="chart" style="margin-top:8px"></div>
+    <h3 id="logTitle">Day by day</h3>
+    <div id="dayList"></div>
     <h3>Totals</h3><div class="kpis" id="totals"></div>`;
   el.querySelectorAll("#calMode button").forEach(b => { b.classList.toggle("on", b.dataset.m === calMode); b.onclick = () => { calMode = b.dataset.m; store.set("calMode", calMode); detailReading(el); }; });
-  el.querySelectorAll("#barRange button").forEach(b => { b.classList.toggle("on", +b.dataset.r === barRange); b.onclick = () => { barRange = +b.dataset.r; store.set("barRange", barRange); drawBars(); el.querySelectorAll("#barRange button").forEach(x => x.classList.toggle("on", x === b)); }; });
   if (calMode === "year") drawYear(); else drawMonth(calMonth);
-  drawBars();
   const days = D.daily.days.filter(x => x.sentences), all = st.total;
   $("#totals").innerHTML = [
     ["Sentences", all.sentences], ["Words", all.words], ["字", all.chars], ["Days read", st.days_read], ["Streak", st.streak + " 🔥"],
@@ -205,6 +206,19 @@ async function drawMonth(month) {
     if (key) c.onclick = () => { calSel = key; drawMonth(d.month); showDay(d.days[key], key); };
   });
   if (calSel && d.days[calSel]) showDay(d.days[calSel], calSel);
+  listMonth(d);
+}
+// the reading log for the month on screen: one row per day, what you read that day
+function listMonth(d) {
+  const u = d.goal.unit, tgt = d.goal.target;
+  const keys = Object.keys(d.days).filter(k => d.days[k].sentences).sort().reverse();
+  $("#logTitle").textContent = `Day by day · ${d.title}`;
+  $("#dayList").innerHTML = keys.length ? keys.map(k => { const x = d.days[k];
+    return `<div class="logday${k === calSel ? " sel" : ""}" data-d="${k}"><div class="lh"><b>${fmtD(k, {weekday: "short", month: "short", day: "numeric"})}</b>
+      <span>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字</span>${x[u] >= tgt ? `<span class="ok">✓ goal</span>` : ""}
+      <span class="lbar"><i style="width:${Math.min(100, Math.round(x[u] / tgt * 100))}%"></i></span></div>
+      <ul>${x.items.map(it => `<li>${it.removed ? esc(it.title) : `<a href="/#t${it.text_id}">${esc(it.title)}</a>`}${it.chapter_title ? " · " + esc(it.chapter_title) : ""} <span class="hint">${it.level && it.level !== "-" ? "≈" + esc(it.level) + " · " : ""}${n(it.sentences)} sentences</span></li>`).join("")}</ul></div>`; }).join("")
+    : `<p class="empty">No reading in ${esc(d.title)}.</p>`;
 }
 function showDay(x, key) {
   $("#dayInfo").innerHTML = `<b>${fmtD(key, {weekday: "long", month: "long", day: "numeric"})}</b> · ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字
@@ -243,6 +257,18 @@ function drawYear() {
     c.onclick = () => { if (!by[c.dataset.d].sentences) return; calMode = "month"; store.set("calMode", calMode); calSel = c.dataset.d; calMonth = c.dataset.d.slice(0, 7); detailReading($("#detail")); };
   });
   $("#dayInfo").innerHTML = `<span class="hint">Click a day to open its month.</span>`;
+  // the year as a list: one row per month
+  const months = {};
+  days.forEach(x => { const m = x.d.slice(0, 7); const o = months[m] ||= {sentences: 0, words: 0, chars: 0, days: 0, met: 0}; o.sentences += x.sentences; o.words += x.words; o.chars += x.chars; o.days += x.sentences ? 1 : 0; o.met += x[u] >= tgt ? 1 : 0; });
+  const ms = Object.keys(months).sort().reverse().filter(m => months[m].sentences);
+  const top = Math.max(1, ...ms.map(m => months[m].sentences));
+  $("#logTitle").textContent = "Month by month";
+  $("#dayList").innerHTML = ms.length ? ms.map(m => { const o = months[m];
+    return `<div class="logday" data-m="${m}"><div class="lh"><b>${new Date(m + "-15T12:00").toLocaleDateString([], {month: "long", year: "numeric"})}</b>
+      <span>${n(o.sentences)} sentences · ${n(o.words)} words · ${o.days} day${o.days === 1 ? "" : "s"} read${o.met ? ` · goal met ${o.met}×` : ""}</span>
+      <span class="lbar"><i style="width:${Math.round(o.sentences / top * 100)}%"></i></span></div></div>`; }).join("")
+    : `<p class="empty">No reading in the last 12 months.</p>`;
+  $("#dayList").querySelectorAll("[data-m]").forEach(r => r.onclick = () => { calMode = "month"; store.set("calMode", calMode); calMonth = r.dataset.m; calSel = null; detailReading($("#detail")); });
 }
 
 function drawBars() {
@@ -360,7 +386,7 @@ function detailGrammar(el) {
     <table><tr><th>Level</th><th>Point</th><th>Times</th></tr>${sm.grammar_top.map(g => `<tr><td>${g.level ? `<span class="lvb">${g.level}</span>` : ""}</td><td>${esc(g.point)}${g.weak ? " 🛑" : ""}</td><td>${g.n}×</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Mark something read to start counting.</td></tr>`}</table>`;
 }
 
-addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "reading") drawBars(); if (tab === "words") drawKnown(); }, 150); });
+addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); }, 150); });
 addEventListener("focus", () => load().catch(() => {}));     // fresh numbers when you come back from reading
 load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't running (${esc(e.message)}).</p>`);
 </script>
