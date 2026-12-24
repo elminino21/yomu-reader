@@ -1821,6 +1821,7 @@ def parse_episode(name, parents):
         t = _clean_series(stem) or stem
         return t, None, None, t
     series = _clean_series(series) or _clean_series(folder) or _clean_series(stem)
+    series = re.sub(r"(?i)[\s:-]*(?:\d+(?:st|nd|rd|th)\s*season|season\s*\d+|第\s*\d+\s*期)\s*$", "", series) or series
     return series, season or 1, ep, f"{'S%d ' % season if season and season > 1 else ''}E{ep:g}"
 
 
@@ -1842,13 +1843,16 @@ def _archive_videos(arch):
     return out
 
 
+MEDIA_SKIP_DIRS = {"cds", "cd", "scans", "sps", "sp", "menu", "menus", "music", "ost", "soundtrack", "artbook", "bonus", "extras", "featurettes"}
+
+
 def scan_media():
     seen, added = set(), 0
     with db() as c:
         known = {(r[0], r[1]): r[2] for r in c.execute("SELECT path, member, id FROM media")}
         for root in media_dirs():
             for dp, dns, fns in os.walk(root):
-                dns[:] = [d for d in dns if not d.startswith(".")]
+                dns[:] = [d for d in dns if not d.startswith(".") and d.lower() not in MEDIA_SKIP_DIRS]
                 rel = Path(dp).relative_to(root).parts
                 for fn in fns:
                     if fn.startswith("."):
@@ -1856,7 +1860,10 @@ def scan_media():
                     f = Path(dp) / fn; ext = f.suffix.lower()
                     items = []
                     if ext in VIDEO_EXT:
-                        items = [("", f.stat().st_size, fn, list(rel))]
+                        st = f.stat()
+                        if st.st_blocks * 512 < st.st_size * 0.98:   # still downloading (sparse file)
+                            continue
+                        items = [("", st.st_size, fn, list(rel))]
                     elif ext in ARCH_EXT:
                         vids = _archive_videos(f)
                         items = [(m, sz, Path(m).name, list(rel) + [f.stem] + list(Path(m).parts[:-1])) for m, sz in vids]
