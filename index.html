@@ -128,6 +128,12 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .resetpop{display:flex;flex-direction:column;gap:8px;max-width:300px}.resetpop label{display:flex;gap:6px;align-items:flex-start;font-size:13px}
 .resetpop .row{display:flex;gap:6px}
 .w.nm{border-bottom:1px dotted color-mix(in srgb,var(--muted) 45%,transparent)}
+.wcheck{display:flex;flex-direction:column;gap:8px}.wcheck .ah{font-weight:600}
+.wcl{display:flex;flex-wrap:wrap;gap:5px;max-height:46vh;overflow:auto}
+.wc{display:flex;flex-direction:column;align-items:center;padding:3px 8px;line-height:1.2;min-width:52px}
+.wc .ww{font:17px "Hiragino Mincho ProN",serif}.wc .wr{font-size:10px;color:var(--muted)}.wc .wl{font-size:9px;color:var(--muted)}
+.wc.cand{border-color:var(--kn-faint)}.wc.on{background:color-mix(in srgb,var(--known) 22%,transparent);border-color:var(--known)}
+.wcheck .row{display:flex;gap:6px;flex-wrap:wrap}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -230,7 +236,7 @@ p > .ctl:first-child .b:first-child{margin-left:0}
 .s{transition:background 1.2s}.s.resumed{background:color-mix(in srgb, var(--accent) 22%, transparent);border-radius:4px;transition:background 1.2s}
 .trfocus{outline:1px dashed var(--accent);outline-offset:3px;border-radius:3px}
 .gm .hidept{margin-left:auto;font-size:12px;padding:0 6px;opacity:0;border-color:transparent;background:none}
-.gm .alt + .hidept{margin-left:4px}
+.gm .alt + .hidept{margin-left:4px}.gm .hidept + .hidept{margin-left:2px}
 .gm:hover .hidept,.gm.on .hidept{opacity:.75}.gm .hidept:hover{opacity:1;border-color:var(--line)}
 @media (hover:none){.gm .hidept{opacity:.6}}
 .ghidden{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 8px 0;font-size:12px}
@@ -803,6 +809,7 @@ async function showSettings() {
       <select aria-label="Unit" style="width:auto">${Object.entries(UNIT).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><button>Save</button></form>
       <div class="hint">The calendar on 📊 Stats marks the days you reach it.</div></div>
     <div class="row"><label>Anki</label><div class="anki" id="ankiSet">…</div></div>
+    <div class="row"><label>Backups</label><div id="bkSet" class="hint">…</div></div>
     <h3>Display</h3>
     <div id="prevBox">${samplePrev()}</div>
     ${DISPLAY.map(d => `<div class="row"><label>${esc(d.label)}</label>${segs(d)}${d.hint ? `<div class="hint">${esc(d.hint)}</div>` : ""}</div>`).join("")}
@@ -816,6 +823,9 @@ async function showSettings() {
     </form>` : `<p class="empty">Couldn't load the reader's settings.</p>`}
   </div>`;
   loadStatus();
+  const bk = async () => { const d = await api("/api/backups"); $("#bkSet").innerHTML = `${d.backups.length} cop${d.backups.length === 1 ? "y" : "ies"} of your reading data in <code>${esc(d.folder)}</code>${d.backups[0] ? ` · newest ${esc(d.backups[0].name)}` : ""} · one a day, kept 30 days <button id="bkNow">Back up now</button>`;
+    $("#bkNow").onclick = async () => { await api("/api/backups", {}); toast("Backed up"); bk(); }; };
+  bk().catch(() => {});
   api("/api/stats").then(st => { const f = $("#goalSet"); if (!f) return; f.querySelector("input").value = st.goal.target; f.querySelector("select").value = st.goal.unit; });
   $("#goalSet").onsubmit = async e => {
     e.preventDefault();
@@ -1187,7 +1197,8 @@ function renderManga() {
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut">−</button><span id="mzVal"></span><button id="mzIn">＋</button></span></div>
       </div>
       <div class="mtext text${textCls()}" id="text">
-        <div class="mtsize">Text size <button id="mfsOut" title="Smaller">A−</button><span id="mfsVal"></span><button id="mfsIn" title="Bigger">A+</button></div>
+        <div class="mtsize">Text size <button id="mfsOut" title="Smaller">A−</button><span id="mfsVal"></span><button id="mfsIn" title="Bigger">A+</button>
+          <button id="mWords" title="Tick the words on this page you already know" style="margin-left:auto">✓ Words on this page</button></div>
         <div class="hint">Text on this page · hover a bubble to see it there, or use the words below (click = meaning, ◦ = audio · grammar · translate · 📍)</div>
         ${pg.blocks.map(b => byBlock[b.k] ? `<p data-k="${b.k}">${byBlock[b.k].map(sentenceHTML).join("")}</p>` : "").join("") || `<p class="empty">No text found on this page.</p>`}
       </div>
@@ -1196,6 +1207,7 @@ function renderManga() {
   bindPageZoom();
   applyMfs();
   $("#mfsIn").onclick = () => setMfs(+1);
+  $("#mWords").onclick = e => { e.stopPropagation(); wordCheck(e.currentTarget, sents, "this page"); };
   $("#mfsOut").onclick = () => setMfs(-1);
   $("#mNext").onclick = () => mangaGo(mPage + 1);
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
@@ -1403,10 +1415,42 @@ function endReadHTML() {
     ${cur.pin != null ? `<button class="primary" id="readBtn2">Mark the rest read (+${st.sentences - cur.pin_hi - 1})</button>`
       : isReadLook() ? `<button id="rereadBtn2" title="Read it again with what you know now; it counts again">↻ Reread</button>`
       : `<button class="primary" id="readBtn2">${all ? `Mark read again (+${st.sentences})` : `Mark ${what} read`}</button>`}
-    ${link && all ? `<span class="hint">This link leaves your list ${cur.keep_days || 10} days after reading; your stats stay.</span>` : ""}`;
+    ${link && all ? `<span class="hint">This link leaves your list ${cur.keep_days || 10} days after reading; your stats stay.</span>` : ""}
+    ${chapterWords().length ? `<button id="wcBtn" title="Tick the words here you already know">✓ Words in this ${what} (${chapterWords().length} not marked known)</button>` : ""}`;
+}
+// words in the chapter you haven't marked known (no names, numbers or counters), most frequent first
+function chapterWords(sents) {
+  const c = new Map();
+  for (const s of (sents || cur.sentences)) for (const t of s.toks) {
+    if (!t.w || t.kana || t.name || t.counter || t.known || !/[\u4e00-\u9fff]/.test(t.s)) continue;
+    const e = c.get(t.w) || {w: t.w, s: t.s, r: t.r, lv: t.lv, st: t.st, n: 0};
+    e.n++; c.set(t.w, e);
+  }
+  return [...c.values()].sort((a, b) => b.n - a.n);
+}
+function wordCheck(anchor, sents, label) {
+  const ws = chapterWords(sents); if (!ws.length) return toast("Every word here is already known");
+  const sel = new Set();
+  const p = placePop(anchor, `<div class="wcheck"><div class="ah">✓ Which of these do you already know? <span class="hint">${esc(label)} · ${ws.length} words</span></div>
+    <div class="hint">Tap the ones you know (nothing is ticked for you). Teal = all its kanji are studied.</div>
+    <div class="wcl">${ws.map((x, k) => `<button class="wc${x.st === "candidate" ? " cand" : ""}" data-k="${k}" title="${esc(x.r)}${x.n > 1 ? ` · ${x.n}× here` : ""}">
+      <span class="ww">${esc(x.s)}</span><span class="wr">${esc(x.r)}</span>${x.lv ? `<span class="wl">${x.lv}</span>` : ""}</button>`).join("")}</div>
+    <div class="row"><button class="primary" id="wcGo" disabled>Mark 0 known</button><button id="wcAll">Select all</button><button id="wcNo">Close</button></div></div>`);
+  p.classList.add("wide");
+  const upd = () => { const b = $("#wcGo", p); b.textContent = `Mark ${sel.size} known`; b.disabled = !sel.size; };
+  p.querySelectorAll(".wc").forEach(b => b.onclick = e => { e.stopPropagation(); const k = +b.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); b.classList.toggle("on", sel.has(k)); upd(); });
+  $("#wcAll", p).onclick = e => { e.stopPropagation(); const all = sel.size < ws.length; p.querySelectorAll(".wc").forEach(b => { const k = +b.dataset.k; all ? sel.add(k) : sel.delete(k); b.classList.toggle("on", all); }); $("#wcAll", p).textContent = all ? "Select none" : "Select all"; upd(); };
+  $("#wcNo", p).onclick = closePop;
+  $("#wcGo", p).onclick = async () => {
+    const words = [...sel].map(k => ws[k].w);
+    await api("/api/words/bulk", {words, state: "known"});
+    closePop(); toast(`✓ ${words.length} word${words.length > 1 ? "s" : ""} marked known · furigana gone`);
+    await refreshText(); loadStatus();
+  };
 }
 function bindEndRead() {
   const b = $("#readBtn2"); if (b) b.onclick = markRead;
+  $("#wcBtn")?.addEventListener("click", e => { e.stopPropagation(); wordCheck(e.currentTarget, null, cur.kind === "book" ? "this chapter" : "this text"); });
   $("#rereadBtn2")?.addEventListener("click", () => $("#rereadBtn")?.click());
 }
 
@@ -1725,6 +1769,7 @@ async function fillGrammar(i, panel, showHidden) {
       ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
       <span class="mn">${esc(m.meaning)}</span>
       ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
+      <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't in this sentence">✗</button>
       <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: stop showing it">🙈</button></div>`; }).join("");
   const hiddenRow = hiddenHere.length ? `<div class="ghidden">${showHidden
       ? `<span class="hint">Hidden here:</span>${hiddenHere.map(p => `<button data-show="${esc(p)}" title="Show it again">${esc(p)} ↺</button>`).join("")}`
@@ -1738,7 +1783,11 @@ async function fillGrammar(i, panel, showHidden) {
   panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => {
     e.stopPropagation();
     const row = b.closest(".gm"), alt = row.querySelector(".alt button.on");
-    await hideGrammar(matches[alt ? +alt.dataset.mi : +b.dataset.mi].point, "hide");
+    const point = matches[alt ? +alt.dataset.mi : +b.dataset.mi].point;
+    if (b.classList.contains("wrongpt")) {
+      const r = await api("/api/grammar/wrong", {point, text: cur.sentences[i].text});
+      toast(`✗ ${point} won't show for this sentence${r.times >= 3 ? ` · marked wrong ${r.times}× now: 🙈 hides it everywhere` : ""}`);
+    } else await hideGrammar(point, "hide");
     fillGrammar(i, panel, showHidden);
   });
   const sh = panel.querySelector(".showhid");
@@ -1895,7 +1944,7 @@ async function ankiSentence(i, el, word) {
     try {
       const r = await api("/api/anki/sentence", {text, english: $("#afEn", p).value, point: $("#afPoint", p).value,
         highlight: $("#afHl", p).value, force: !!b.dataset.force});
-      closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
+      closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.audio ? " · 🔊 with audio" : ""}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
     } catch (e) { b.disabled = false; b.textContent = "Add card"; $("#afWarn", p).textContent = e.message.replace(/^Anki: /, ""); }
   };
 }
@@ -2000,6 +2049,9 @@ function namePop(wEl, t) {
 function wordPop(wEl) {
   const t = tokenFor(wEl);
   if (t.name) return namePop(wEl, t);
+  { const sEl = wEl.closest(".s"), i = sEl ? +sEl.dataset.i : null;      // remember what you look up
+    api("/api/lookup", {word: t.w || t.s, surface: t.s, reading: t.r, text_id: cur.id, chapter: cur.chapter || 0, idx: i,
+      sentence: i != null ? cur.sentences[i].text : ""}).catch(() => {}); }
   if (t.kana) {
     const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
       <div class="defs"><div class="empty">Looking up…</div></div>`);
@@ -2013,18 +2065,18 @@ function wordPop(wEl) {
     buttons = `<button data-a="confirm" class="primary">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
   } else if (t.st === "check") {
     status = `<div class="why kn">Still know it? ${esc(t.why.split(" · ")[0])}</div>${dots(t.conf, t.need)}`;
-    buttons = `<button data-a="confirm" class="primary">✓ Still know it</button><button data-a="forgot">Forgot: show furigana</button>`;
+    buttons = `<button data-a="confirm" class="primary">✓ Still know it</button><button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
   } else if (t.st === "growing") {
     status = `<div class="why kn">${esc(t.why)}</div>${dots(t.conf, t.need)}`;
-    buttons = `<button data-a="forgot">Forgot: show furigana</button>`;
+    buttons = `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
   } else {
     status = `<div class="why ${t.known ? "k" : ""}">${t.known ? "✓ known" : "not known"}: ${esc(t.why)}</div>`;
-    buttons = t.conf ? `<button data-a="forgot">Forgot: show furigana</button>`
-      : (t.known ? `<button data-a="unknown">Show furigana</button>` : `<button data-a="known" class="primary">Mark known</button>`) +
+    buttons = t.conf ? `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`
+      : (t.known ? `<button data-a="unknown" title="Furigana comes back; mark it known again any time">😕 I forgot this word</button>` : `<button data-a="known" class="primary">Mark known</button>`) +
         (/marked|your choice/.test(t.why) ? `<button data-a="reset">Undo mark</button>` : "");
   }
   // furigana hidden in the text -> hide the answer here too until asked: recall first
-  const recall = t.known && furi !== "all";
+  const recall = false;   // clicking a word always shows everything: reading, meaning, audio (review is fine)
   const p = placePop(wEl, `
     <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
     <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
@@ -2066,7 +2118,7 @@ function wordPop(wEl) {
     if (a === "known") sparkle(wEl);
     closePop(); await refreshText(); loadStatus();
     if (a === "known") glowWord(t.w);
-    toast(a === "fix" ? `Reading saved for ${t.s}` : a === "known" ? `${t.s} marked known` : a === "unknown" ? `Furigana back on for ${t.s}`
+    toast(a === "fix" ? `Reading saved for ${t.s}` : a === "known" ? `${t.s} marked known` : a === "unknown" ? `😕 ${t.s}: furigana back on · mark it known again when it sticks`
       : a === "forgot" ? `Furigana back for ${t.s}; it starts over` : "Mark removed");
   });
 }

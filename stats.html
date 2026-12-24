@@ -133,7 +133,8 @@ let tab = (location.hash.slice(1) || store.get("dashTab", "reading"));
 async function load() {
   const [stats, summary, daily, known, kanji] = await Promise.all([
     api("/api/stats"), api("/api/summary"), api("/api/daily?days=371"), api("/api/known_history?days=3650"), api("/api/kanji_meet?limit=120").catch(() => null)]);
-  D = {stats, summary, daily, known, kanji};
+  const lookups = await api("/api/lookups?min=2").catch(() => ({words: []}));
+  D = {stats, summary, daily, known, kanji, lookups};
   $("#asof").textContent = "updated " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   renderTiles(); renderDetail();
 }
@@ -302,6 +303,8 @@ function detailWords(el) {
     <div class="kpis"><div class="kpi"><div class="k">Words known</div><div class="v">${n(w.known)}</div><div class="d">${n(w.from_kanji)} kanji · ${n(w.marked)} marked · ${n(w.learned)} learned</div></div>
       <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div></div>
       <div class="kpi"><div class="k">JLPT words N5–N2</div><div class="v">${pct(w.upto_n2.known, w.upto_n2.list)}%</div><div class="d">${n(w.upto_n2.known)} of ${n(w.upto_n2.list)}</div></div></div>
+    <h3>Words you keep looking up <span class="hint" style="text-transform:none;letter-spacing:0">(clicked 2+ times while reading · ${n(D.lookups.lookups || 0)} lookups in all)</span></h3>
+    <div id="lkList"></div>
     <h3>Over time</h3>
     <div class="seg" id="kr">${[[30, "1M"], [90, "3M"], [365, "1Y"], [0, "All"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
     <div id="kline" class="chart" style="margin-top:8px"></div>
@@ -314,6 +317,35 @@ function detailWords(el) {
     ${w.recent.length ? `<h3>Recently added</h3><div class="chips">${w.recent.map(x => `<span class="chip">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : ""}`;
   el.querySelectorAll("#kr button").forEach(b => { b.classList.toggle("on", +b.dataset.r === knownRange); b.onclick = () => { knownRange = +b.dataset.r; store.set("knownRange", knownRange); el.querySelectorAll("#kr button").forEach(x => x.classList.toggle("on", x === b)); drawKnown(); }; });
   drawKnown();
+  drawLookups();
+}
+async function trEn(text) {
+  const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&q=" + encodeURIComponent(text));
+  return (await r.json())[0].map(x => x[0]).join("").trim();
+}
+function drawLookups() {
+  const box = $("#lkList"); if (!box) return;
+  const ws = (D.lookups.words || []).filter(x => !x.known);
+  if (!ws.length) { box.innerHTML = `<p class="empty">Nothing yet. Words you click two or more times while reading show up here.</p>`; return; }
+  box.innerHTML = `<table><tr><th>Word</th><th>Times</th><th class="hide-s">Last seen in</th><th></th></tr>${ws.slice(0, 60).map((x, k) => `<tr>
+    <td><b style="font:17px 'Hiragino Mincho ProN',serif">${esc(x.surface || x.word)}</b> <span class="hint">${esc(x.reading || "")}${x.lv ? " · " + x.lv : ""}</span></td>
+    <td>${x.n}×</td>
+    <td class="hide-s hint" title="${esc(x.sentence)}">${x.text_id ? `<a href="/#t${x.text_id}">${esc((x.title || "").slice(0, 18))}</a> · ` : ""}${esc((x.sentence || "").slice(0, 30))}${(x.sentence || "").length > 30 ? "…" : ""}</td>
+    <td style="white-space:nowrap"><button data-lk="${k}" data-do="anki" title="Card for your sentence deck: that sentence, this word in red, with audio">＋ Anki</button>
+      <button data-lk="${k}" data-do="known" title="I know it now">✓ Known</button></td></tr>`).join("")}</table>`;
+  box.querySelectorAll("button[data-lk]").forEach(b => b.onclick = async () => {
+    const x = ws[+b.dataset.lk]; b.disabled = true;
+    try {
+      if (b.dataset.do === "known") { await api("/api/words/bulk", {words: [x.word], state: "known"}); b.closest("tr").remove(); toast(`✓ ${x.surface} marked known`); return; }
+      if (!x.sentence) throw new Error("no sentence saved for this word");
+      const ex = await api("/api/anki/sentence?text=" + encodeURIComponent(x.sentence));
+      if (ex.exists && !confirm("That sentence is already in your deck. Add it again?")) { b.disabled = false; return; }
+      b.textContent = "Adding…";
+      const en = await trEn(x.sentence).catch(() => "");
+      const r = await api("/api/anki/sentence", {text: x.sentence, english: en, highlight: x.surface, force: !!ex.exists});
+      b.textContent = "✓ added"; toast(`＋ Card added${r.audio ? " with audio" : ""}: ${x.surface} in red`);
+    } catch (e) { b.disabled = false; b.textContent = "＋ Anki"; toast(e.message); }
+  });
 }
 function drawKnown() {
   const box = $("#kline"); if (!box) return;

@@ -14,6 +14,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
   or send any web article with the 📥 bookmarklet.
 - Furigana only on words you don't know yet. Known words are drawn plainly, colored or underlined, your choice.
 - Kanji you haven't studied get a soft tint. Unknown JLPT words up to the level you pick get a dotted underline.
+- At the end of a chapter (or on any manga page), tick the words you already know in one go; 😕 I forgot this word brings furigana back.
+- Words you click are remembered: 📊 Stats lists the ones you keep looking up, with ＋ Anki and ✓ Known.
 - Click a word for its meaning, reading and JLPT level, and press 🔊 to hear it: a native recording from
   JapanesePod101 like Yomitan uses, or the offline VOICEVOX voice when there is none. Mark it known and its furigana goes away.
 - People's names (二美子, ハリー) are found automatically or set with 👤 It's a name: no furigana, not counted as words.
@@ -26,7 +28,7 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 **Understanding**
 - ◦ menu on each sentence: play it aloud ([VOICEVOX](https://voicevox.hiroshiba.jp/), offline), show its grammar points, or translate it in a pop-up.
 - Grammar points come from your own Anki sentence cards (for example Bunpro-style notes), with meaning and explanation.
-  Points you already know can be hidden with 🙈.
+  Points you already know can be hidden with 🙈; a wrong match can be removed from that sentence with ✗.
 - Audio player: each word lights up as it is spoken. Go back, replay, pause, skip ahead, 🔁 repeat one sentence,
   go on by itself (off by default; ⚙ Settings), or slow it down (0.6×–1.3×). Click any word to hear just that word again, as it was said in the sentence.
 - 🗣 Shadowing mode: plays each sentence, pauses for you to repeat, then goes on.
@@ -39,6 +41,9 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
   (with how much of your reading you'd recognize after the next 50/100/250/500), a chart of how many words you know over time, JLPT words known and left per level,
   a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
 - Finished articles leave the list after 10 days (📌 Keep stops that); your stats stay even when texts or files are deleted.
+
+**Safety**
+- A copy of your reading data every day (the last 30 are kept); ⚙ Settings shows them and has Back up now.
 
 **Files**
 - A drop folder (`userdata/drop` by default, or any folder you choose in ⚙ Settings): put a PDF, EPUB, MOBI, TXT, ZIP or RAR in it and it is added on its own (books to the library, image files to 📚 Manga).

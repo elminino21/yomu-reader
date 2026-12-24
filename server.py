@@ -58,6 +58,7 @@ DEFAULT_CONFIG = {
     "sentence_field_reading": "Reading",     # Anki furigana: 宿題[しゅくだい]
     "sentence_field_meaning": "English",
     "sentence_tags": ["reader"],
+    "sentence_audio_field": "Expression",    # VOICEVOX audio goes on the end of this field; empty = no audio
     "kanji_field": "Kanji",
     # Anki search for your sentence cards (grammar notes are read from here), e.g. "deck:Japanese"
     "sentence_scope": "",
@@ -88,6 +89,8 @@ DEFAULT_CONFIG = {
     "data_dir": "",              # empty = ./userdata
     "manga_dir": "",             # where imported manga pages are kept; empty = <data>/manga
     "books_dir": "",             # safe copies of imported book files; empty = <data>/books
+    "backup_dir": "",            # daily copies of reader.db; empty = <data>/backups
+    "backup_keep": 30,           # how many daily backups to keep
 }
 
 # AnkiConnect actions this helper may call. Reading only, except the three used by the
@@ -144,6 +147,7 @@ SETTINGS = [
     ("sentence_field_reading", "Anki", "Field: reading (optional)", "text", "Gets the sentence with Anki furigana: 宿題[しゅくだい]", False),
     ("sentence_field_meaning", "Anki", "Field: meaning", "text", "Gets the English", False),
     ("sentence_tags", "Anki", "Tags for new sentence cards", "list", "Comma-separated. The grammar point and its level are added too", False),
+    ("sentence_audio_field", "Anki", "Field for the sentence audio", "text", "VOICEVOX reads the sentence and the sound goes at the end of this field. Empty = no audio", False),
     ("confirm_needed", "Known words", "Checks before a word counts as learned", "int", "For words whose kanji you've all studied", False),
     ("confirm_gap_days", "Known words", "Days between checks", "int", "", False),
     ("link_keep_days", "Library", "Remove read articles after (days)", "int", "Stats stay. 📌 Keep stops removal", False),
@@ -157,6 +161,8 @@ SETTINGS = [
     ("data_dir", "Files", "Data folder", "text", "Database, audio cache, manga and books. Empty = ./userdata", True),
     ("manga_dir", "Files", "Manga folder", "text", "Where imported manga pages are kept. Empty = inside the data folder", True),
     ("books_dir", "Files", "Books folder", "text", "Safe copies of imported book files. Empty = inside the data folder", True),
+    ("backup_dir", "Files", "Backup folder", "text", "A copy of your reading data every day. Empty = inside the data folder", True),
+    ("backup_keep", "Files", "Daily backups to keep", "int", "", False),
     ("port", "Files", "Port", "int", "", True),
 ]
 
@@ -607,6 +613,12 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS grammar_seen_p ON grammar_seen(point)")
         c.execute("CREATE TABLE IF NOT EXISTS weak_pending(point TEXT PRIMARY KEY, op TEXT, ts REAL)")
         c.execute("CREATE TABLE IF NOT EXISTS hidden_grammar(point TEXT PRIMARY KEY, ts REAL)")
+        # a grammar match you said is wrong in one sentence
+        c.execute("CREATE TABLE IF NOT EXISTS grammar_wrong(point TEXT, sent TEXT, ts REAL, PRIMARY KEY(point, sent))")
+        # words you clicked while reading (the ones you keep looking up are worth a card)
+        c.execute("CREATE TABLE IF NOT EXISTS lookups(word TEXT, surface TEXT, reading TEXT, text_id INTEGER, chapter INTEGER, "
+                  "idx INTEGER, sentence TEXT, ts REAL)")
+        c.execute("CREATE INDEX IF NOT EXISTS lookups_word ON lookups(word)")
         # your place in each chapter (books) or text; texts.chapter says which chapter you're on
         c.execute("CREATE TABLE IF NOT EXISTS positions(text_id INTEGER, chapter INTEGER, idx INTEGER, off REAL DEFAULT 0, ts REAL, "
                   "PRIMARY KEY(text_id, chapter))")
@@ -660,7 +672,7 @@ def manga_pages(c, tid, vol):
 
 def _clean_block(lines):
     t = "".join(x.strip() for x in lines)
-    t = t.replace("．．．", "…").replace("...", "…").replace("．．", "‥")
+    t = t.replace("．．．", "…").replace("...", "…").replace("．．", "‥").replace("：：", "…").replace("::", "…")
     return re.sub(r"\s+", "", t)
 
 
@@ -1063,6 +1075,23 @@ def backfill_grammar_seen():
 def seen_counts(since=0):
     with db() as c:
         return {r[0]: r[1] for r in c.execute("SELECT point, COUNT(*) FROM grammar_seen WHERE ts > ? GROUP BY point", (since,))}
+
+
+def lookups_summary(min_times=2):
+    """Words you looked up at least min_times (each counted once per 10 minutes), most looked-up first."""
+    manual = manual_words()
+    with db() as c:
+        rows = c.execute("SELECT word, COUNT(*) n, MAX(ts) last FROM lookups GROUP BY word HAVING n >= ? ORDER BY n DESC, last DESC LIMIT 200",
+                         (min_times,)).fetchall()
+        out = []
+        for r in rows:
+            e = c.execute("SELECT surface, reading, text_id, chapter, idx, sentence FROM lookups WHERE word=? ORDER BY ts DESC LIMIT 1", (r["word"],)).fetchone()
+            t = c.execute("SELECT title FROM texts WHERE id=?", (e["text_id"],)).fetchone() if e["text_id"] else None
+            out.append({"word": r["word"], "n": r["n"], "last": r["last"], "surface": e["surface"], "reading": e["reading"],
+                        "sentence": e["sentence"], "text_id": e["text_id"], "chapter": e["chapter"], "idx": e["idx"],
+                        "title": t["title"] if t else "", "known": manual.get(r["word"]) == "known", "lv": JLPT_WORDS.get(r["word"])})
+        total = c.execute("SELECT COUNT(*), COUNT(DISTINCT word) FROM lookups").fetchone()
+    return {"words": out, "lookups": total[0], "distinct": total[1]}
 
 
 def known_history(days=365):
@@ -2284,9 +2313,20 @@ def anki_sentence_add(b):
         lv = IX.points.get(point, {}).get("level")
         if lv:
             tags.append(lv)
-    nid = anki("addNote", note={"deckName": deck, "modelName": model, "tags": tags,
-                                "options": {"allowDuplicate": bool(b.get("force"))}, "fields": fields})
-    return {"id": nid, "deck": deck, "tags": tags}
+    note = {"deckName": deck, "modelName": model, "tags": tags,
+            "options": {"allowDuplicate": bool(b.get("force"))}, "fields": fields}
+    audio = False
+    if CFG.get("sentence_audio_field") and b.get("audio", True):
+        try:
+            import base64
+            wav = synth(text)
+            note["audio"] = [{"data": base64.b64encode(wav).decode(), "fields": [CFG["sentence_audio_field"]],
+                              "filename": f"yomu_{hashlib.sha1(text.encode()).hexdigest()[:16]}.wav"}]
+            audio = True
+        except OSError:
+            pass                 # VOICEVOX not running: the card is added without sound
+    nid = anki("addNote", note=note)
+    return {"id": nid, "deck": deck, "tags": tags, "audio": audio}
 
 
 def kanji_add(k):
@@ -2541,6 +2581,12 @@ class H(BaseHTTPRequestHandler):
                               [(cur.lastrowid, k, v) for k, v in rd.items()])
             threading.Thread(target=ensure_levels, daemon=True).start()
             return self.send(200, {"id": cur.lastrowid})
+        if p == "/api/backups":
+            if method == "POST":
+                return self.send(200, {"made": backup_now().name})
+            fs = sorted(backup_dir().glob("reader-*.db"), key=lambda f: f.stat().st_mtime, reverse=True)
+            return self.send(200, {"folder": str(backup_dir()).replace(str(Path.home()), "~"),
+                                   "backups": [{"name": f.name, "size": f.stat().st_size} for f in fs]})
         if p == "/api/name" and method == "POST":
             b = self.body()
             tid = int(b.get("text_id") or 0) if b.get("scope") != "all" else 0
@@ -2772,9 +2818,40 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if p == "/api/render" and method == "POST":
             return self.send(200, {"toks": render_sentence(self.body()["text"], manual_words(), manual_readings())})
+        if p == "/api/grammar/wrong" and method == "POST":
+            b = self.body()
+            with db() as c:
+                if b.get("undo"):
+                    c.execute("DELETE FROM grammar_wrong WHERE point=? AND sent=?", (b["point"], b["text"].strip()))
+                else:
+                    c.execute("INSERT OR REPLACE INTO grammar_wrong(point, sent, ts) VALUES(?,?,?)", (b["point"], b["text"].strip(), time.time()))
+                n = c.execute("SELECT COUNT(*) FROM grammar_wrong WHERE point=?", (b["point"],)).fetchone()[0]
+            return self.send(200, {"ok": True, "times": n})
+        if p == "/api/lookup" and method == "POST":
+            b = self.body()
+            with db() as c:
+                # clicking the same word again within 10 minutes is the same lookup
+                if not c.execute("SELECT 1 FROM lookups WHERE word=? AND ts>?", (b["word"], time.time() - 600)).fetchone():
+                    c.execute("INSERT INTO lookups VALUES(?,?,?,?,?,?,?,?)", (b["word"], b.get("surface"), b.get("reading"), b.get("text_id"),
+                              b.get("chapter") or 0, b.get("idx"), (b.get("sentence") or "")[:300], time.time()))
+            return self.send(200, {"ok": True})
+        if p == "/api/lookups":
+            return self.send(200, lookups_summary(int(q.get("min", 2))))
+        if p == "/api/words/bulk" and method == "POST":
+            b = self.body()
+            st = b.get("state") if b.get("state") in ("known", "unknown") else None
+            with db() as c:
+                for w in b.get("words", [])[:2000]:
+                    if st:
+                        c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (w, st, time.time()))
+                    else:
+                        c.execute("DELETE FROM words WHERE word=?", (w,))
+            return self.send(200, {"ok": True, "n": len(b.get("words", []))})
         if p == "/api/grammar":
             hidden = hidden_grammar()
-            ms = match_grammar(q["text"])
+            with db() as c:
+                wrong = {r[0] for r in c.execute("SELECT point FROM grammar_wrong WHERE sent=?", (q["text"].strip(),))}
+            ms = [m for m in match_grammar(q["text"]) if m["point"] not in wrong]
             return self.send(200, {"matches": [m for m in ms if m["point"] not in hidden],
                                    "hidden_here": sorted({m["point"] for m in ms if m["point"] in hidden}),
                                    "hidden_total": len(hidden)})
@@ -2852,6 +2929,36 @@ class H(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
+def backup_dir():
+    return Path(os.path.expanduser(CFG.get("backup_dir") or str(DATA / "backups")))
+
+
+def backup_now():
+    """Copy reader.db (texts, progress, stats, known words) safely while it's in use; keep the last N days."""
+    d = backup_dir(); d.mkdir(parents=True, exist_ok=True)
+    target = d / f"reader-{time.strftime('%Y-%m-%d')}.db"
+    src = sqlite3.connect(str(DB_PATH)); dst = sqlite3.connect(str(target))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close(); src.close()
+    daily = sorted(d.glob("reader-????-??-??.db"))
+    for old in daily[:-max(1, int(CFG.get("backup_keep") or 30))]:
+        old.unlink()
+    return target
+
+
+def backup_loop():
+    """Once a day (checked every hour), and once at start if today's copy is missing."""
+    while True:
+        try:
+            if not (backup_dir() / f"reader-{time.strftime('%Y-%m-%d')}.db").exists():
+                backup_now()
+        except Exception as ex:  # noqa: BLE001
+            print("backup failed:", ex)
+        time.sleep(3600)
+
+
 def anki_autosync(every=1800):
     """Re-read Anki every 30 minutes (and once soon after start), so kanji you start studying count
     without pressing Refresh. Quietly skipped while Anki is closed."""
@@ -2874,6 +2981,7 @@ def main():
             IX.error = str(ex)
             print("Anki not reachable; furigana/grammar data empty until you press Refresh:", ex)
     threading.Thread(target=anki_autosync, daemon=True).start()
+    threading.Thread(target=backup_loop, daemon=True).start()
     port = int(os.environ.get("READER_PORT") or CFG["port"])
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
