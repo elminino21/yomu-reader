@@ -1712,6 +1712,7 @@ def text_payload(tid, ch=None):
         pin = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         saved = c.execute("SELECT idx, off FROM positions WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+        extra["last_pin"] = last_pin(c, tid)
     manual, conf = manual_words(), confirms_map()
     mread = {**book_readings(tid), **manual_readings()}
     nm = names_for(tid)
@@ -1720,6 +1721,12 @@ def text_payload(tid, ch=None):
             "finished_n": fin[0], "finished_at": fin[1], "kept": bool(t["kept"]), "is_link": is_link(t["source"]), "stats": stats, **extra,
             "sentences": [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
                            "toks": render_sentence(s, manual, mread, conf, nm)} for i, (p, s) in enumerate(sents)]}
+
+
+def last_pin(c, tid):
+    """The 📍 placed most recently in this text, in any chapter / volume."""
+    r = c.execute("SELECT chapter, idx FROM pins WHERE text_id=? ORDER BY ts DESC LIMIT 1", (tid,)).fetchone()
+    return {"chapter": r[0], "idx": r[1]} if r else None
 
 
 # ---------------------------------------------------------------- books (EPUB / TXT)
@@ -2687,7 +2694,7 @@ class H(BaseHTTPRequestHandler):
                     pin = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
                     fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
                     extra.update(counted=counted, pin=pin[0] if pin else None, pin_hi=pin[1] if pin else None,
-                                 just_finished=just_finished, finished_n=fin[0], finished_at=fin[1])
+                                 just_finished=just_finished, finished_n=fin[0], finished_at=fin[1], last_pin=last_pin(c, tid))
             return self.send(200, {"stats": st, "status": status, **extra})
         if p == "/api/summary":
             return self.send(200, summary())

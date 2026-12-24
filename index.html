@@ -1147,6 +1147,7 @@ function renderText() {
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut">A−</button><span id="zVal"></span><button id="zIn">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
+      ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
@@ -1168,6 +1169,7 @@ function renderText() {
   bindReadBanner();
   $("#keepBtn")?.addEventListener("click", toggleKeep);
   $("#shadowBtn").onclick = startShadow;
+  $("#pinGo")?.addEventListener("click", goPin);
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
   $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
@@ -1209,6 +1211,7 @@ function renderManga() {
         </div>
         <div class="mnav"><button class="primary" id="mRead" title="Count this page's text as read and turn the page (Space)">${pageRead && !d.rereading ? "Next page ←" : "✓ Page read · next ←"}</button>
           <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
+          ${d.last_pin ? `<button id="mPin" title="Jump to the page with your 📍 pin${d.last_pin.chapter !== d.chapter ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another volume") + ")" : ""}">📍 Go to pin</button>` : ""}
           <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut">−</button><span id="mzVal"></span><button id="mzIn">＋</button></span></div>
       </div>
@@ -1227,6 +1230,7 @@ function renderManga() {
   bindPageZoom();
   applyMfs();
   $("#mfsIn").onclick = () => setMfs(+1);
+  $("#mPin")?.addEventListener("click", e => { e.stopPropagation(); goPin(); });
   $("#mWords").onclick = e => { e.stopPropagation(); wordCheck(e.currentTarget, sents, "this page"); };
   $("#mSwap").onclick = () => { mLayout.side = mLayout.side === "left" ? "right" : "left"; saveLayout(); renderManga(); };
   $("#mHide").onclick = () => { mLayout.hidden = true; saveLayout(); renderManga(); };
@@ -1548,10 +1552,34 @@ async function openText(id, keep, ch) {
   loadLib();
 }
 
+// jump back to the most recent 📍 (another chapter / volume too), in case you lost your place
+async function goPin() {
+  const lp = cur?.last_pin;
+  if (!lp) return toast("No 📍 pin yet · tap ◦ on a sentence → 📍 to place one");
+  if (cur.chapters && lp.chapter !== (cur.chapter || 0)) await goChapter(lp.chapter);
+  const s = cur.sentences[lp.idx];
+  if (!s) return toast("That 📍 isn't in this text anymore");
+  if (cur.kind === "manga") {
+    const p = cur.pages.findIndex(pg => pg.blocks.some(b => b.k === s.p));
+    if (p >= 0 && p !== mPage) mangaGo(p);
+    toast(`📍 Page ${mPage + 1}`);
+  }
+  const el = $("#s" + lp.idx);
+  if (!el) return;
+  if (cur.kind === "manga") {          // scroll only the text beside the page (phones: the page itself)
+    const box = $("#text");
+    if (getComputedStyle(box).position === "sticky") box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+    else el.scrollIntoView({block: "center"});
+  }
+  else { scrollToSentence(el); savePos(true); }
+  el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
+  if (cur.kind !== "manga") toast(`📍 Sentence ${lp.idx + 1}${cur.chapters ? " · " + cur.chapters[cur.chapter].title : ""}`);
+}
+
 // 📍 count from the last pin (or the start) up to sentence i; the rest is counted later
 async function readUpTo(i) {
   const r = await api(`/api/texts/${cur.id}/readto`, {chapter: cur.chapter || 0, idx: i});
-  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi;
+  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi; if ("last_pin" in r) cur.last_pin = r.last_pin;
   cur.finished_n = r.finished_n; cur.finished_at = r.finished_at; if (r.just_finished) cur.rereading = false;
   if (r.book_stats) { cur.book_stats = r.book_stats; cur.chapters[cur.chapter].read = r.stats.read_unique; }
   keepScroll(renderText);
@@ -1564,7 +1592,7 @@ async function readUpTo(i) {
 
 async function markRead() {
   const r = await api(`/api/texts/${cur.id}/read`, {chapter: cur.chapter || 0});
-  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi;
+  cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi; if ("last_pin" in r) cur.last_pin = r.last_pin;
   cur.finished_n = r.finished_n; cur.finished_at = r.finished_at; if (r.just_finished) cur.rereading = false;
   if (r.book_stats) { cur.book_stats = r.book_stats; const c = cur.chapters[cur.chapter]; c.read = c.n; }
   keepScroll(renderText);
