@@ -2508,6 +2508,18 @@ class H(BaseHTTPRequestHandler):
                               [(cur.lastrowid, k, v) for k, v in rd.items()])
             threading.Thread(target=ensure_levels, daemon=True).start()
             return self.send(200, {"id": cur.lastrowid})
+        m_reset = re.fullmatch(r"/api/texts/(\d+)/reset", p)
+        if m_reset and method == "POST":
+            tid, forget = int(m_reset.group(1)), bool(self.body().get("forget"))
+            with db() as c:
+                n = c.execute("SELECT COUNT(*) FROM reads WHERE text_id=?", (tid,)).fetchone()[0]
+                c.execute("UPDATE texts SET status='unread', position=0, chapter=0, updated=? WHERE id=?", (time.time(), tid))
+                c.execute("DELETE FROM positions WHERE text_id=?", (tid,))
+                c.execute("DELETE FROM pins WHERE text_id=?", (tid,))
+                if forget:      # also take its sentences out of your stats
+                    c.execute("DELETE FROM reads WHERE text_id=?", (tid,))
+                    c.execute("DELETE FROM finished WHERE text_id=?", (tid,))
+            return self.send(200, {"ok": True, "reads": n, "forgot": forget})
         m = re.fullmatch(r"/api/texts/(\d+)(/\w+)?", p)
         if m:
             tid, sub = int(m.group(1)), m.group(2)
@@ -2529,8 +2541,8 @@ class H(BaseHTTPRequestHandler):
                 if sub == "/position":
                     c.execute("INSERT OR REPLACE INTO positions(text_id, chapter, idx, off, ts) VALUES(?,?,?,?,?)",
                               (tid, ch, int(b["position"]), max(-3000.0, min(500.0, float(b.get("offset") or 0))), now))
-                    c.execute("UPDATE texts SET position=?, chapter=?, updated=?, status=CASE WHEN status='unread' "
-                              "THEN 'in_progress' ELSE status END WHERE id=?", (int(b["position"]), ch, now, tid))
+                    # just looking doesn't start a text: it becomes "in progress" when you mark something read
+                    c.execute("UPDATE texts SET position=?, chapter=?, updated=? WHERE id=?", (int(b["position"]), ch, now, tid))
                 elif sub in ("/read", "/readto"):
                     just_finished = False
                     pr = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()

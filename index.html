@@ -125,6 +125,8 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .ankiform input,.ankiform select,.ankiform textarea{font:13px/1.4 inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .ankiform .aftext{font:16px/1.7 "Hiragino Mincho ProN",serif;background:var(--bg);border-radius:6px;padding:6px 8px}.ankiform .red{color:#e05a5a}
 .ankiform .row{display:flex;gap:6px}.pop.wide{max-width:min(440px,calc(100vw - 24px))}
+.resetpop{display:flex;flex-direction:column;gap:8px;max-width:300px}.resetpop label{display:flex;gap:6px;align-items:flex-start;font-size:13px}
+.resetpop .row{display:flex;gap:6px}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -1120,6 +1122,7 @@ function renderText() {
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
+      <button id="resetBtn" title="Move it back to Unread (not started)">↺ Unread</button>
       <button id="delBtn" title="Delete this text">🗑</button>
     </div>
     <div class="text${textCls()}${book ? " book" : ""}${isReadLook() ? " isread" : ""}" id="text">${paras.filter(Boolean).map(p => `<p${/^[「『（(]/.test(p[0].text) ? ' class="q"' : ""}>${p.map(sentenceHTML).join("")}</p>`).join("")}</div>
@@ -1139,6 +1142,7 @@ function renderText() {
   $("#shadowBtn").onclick = startShadow;
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
+  $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
   $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
   watchPosition();
 }
@@ -1177,6 +1181,7 @@ function renderManga() {
         </div>
         <div class="mnav"><button class="primary" id="mRead" title="Count this page's text as read and turn the page (Space)">${pageRead && !d.rereading ? "Next page ←" : "✓ Page read · next ←"}</button>
           <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
+          <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut">−</button><span id="mzVal"></span><button id="mzIn">＋</button></span></div>
       </div>
       <div class="mtext text${textCls()}" id="text">
@@ -1193,6 +1198,7 @@ function renderManga() {
   $("#mNext").onclick = () => mangaGo(mPage + 1);
   $("#mPrev").onclick = () => mangaGo(mPage - 1);
   $("#mRead").onclick = mangaPageRead;
+  $("#mReset").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
   $("#mVol").onchange = e => goChapter(+e.target.value);
   $("#mzIn").onclick = () => { mZoom = Math.min(3, +(mZoom + .1).toFixed(2)); store.set("mZoom", mZoom); applyMangaZoom(); };
   $("#mzOut").onclick = () => { mZoom = Math.max(.5, +(mZoom - .1).toFixed(2)); store.set("mZoom", mZoom); applyMangaZoom(); };
@@ -1333,6 +1339,26 @@ async function mangaPageRead() {
 
 // ---- finished look: "✓ Read" banner with ↻ Reread; links can be 📌 kept so they don't leave the list
 const isReadLook = () => cur.finished_n > 0 && cur.pin == null && !cur.rereading;
+// ↺ back to Unread: for something you opened just to look, or marked read by mistake
+function resetText(btn) {
+  const n = cur.stats?.read_total ?? cur.book_stats?.read_total ?? 0;
+  const what = cur.kind === "manga" ? "manga" : cur.kind === "book" ? "book" : "text";
+  const p = placePop(btn, `<div class="resetpop"><b>Move this ${what} back to Unread?</b>
+    <div class="hint">Your place${cur.kind !== "text" ? " in every " + (cur.kind === "manga" ? "volume" : "chapter") : ""} and any 📍 pin are cleared.</div>
+    ${n ? `<label><input type="checkbox" id="rsForget"> Also take its ${n.toLocaleString()} read sentence${n > 1 ? "s" : ""} out of my stats</label>
+      <div class="hint">Leave this off if you really read them: your totals and calendar keep them.</div>` : ""}
+    <div class="row"><button class="primary" id="rsGo">↺ Move to Unread</button><button id="rsNo">Cancel</button></div></div>`);
+  $("#rsNo", p).onclick = closePop;
+  $("#rsGo", p).onclick = async () => {
+    const forget = !!$("#rsForget", p)?.checked;
+    if (forget && !confirm(`Remove ${n} sentences from your reading stats? This can't be undone.`)) return;
+    await api(`/api/texts/${cur.id}/reset`, {forget});
+    closePop(); toast(forget ? "Back to Unread · its sentences are out of your stats" : "Back to Unread");
+    const id = cur.id; loadLib(); loadStats();
+    await openText(id, false, 0); scrollTo(0, 0);
+  };
+}
+
 function readBanner() {
   if (!cur.finished_n) return "";
   const when = new Date(cur.finished_at * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
