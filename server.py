@@ -581,6 +581,9 @@ def init_db():
             chars INTEGER, PRIMARY KEY(text_id, idx));
         CREATE TABLE IF NOT EXISTS book_readings(text_id INTEGER, surface TEXT, reading TEXT,
             PRIMARY KEY(text_id, surface));
+        -- people's names you set (is_name=1) or "not a name" overrides (0); text_id 0 = every book
+        CREATE TABLE IF NOT EXISTS names(surface TEXT, text_id INTEGER DEFAULT 0, is_name INTEGER, ts REAL,
+            PRIMARY KEY(surface, text_id));
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(texts)")}
         for col, ddl in (("kind", "TEXT DEFAULT 'text'"), ("chapter", "INTEGER DEFAULT 0"), ("author", "TEXT"), ("level", "TEXT"),
@@ -1523,12 +1526,39 @@ def estimate_level(texts, min_words=15):
     return "N1"
 
 
-def render_sentence(text, manual, mreadings, confirms=None):
+def names_for(tid):
+    """{surface: True/False} for this text: your own names, then 'every book' ones."""
+    with db() as c:
+        rows = c.execute("SELECT surface, text_id, is_name FROM names WHERE text_id IN (0, ?) ORDER BY text_id", (tid or 0,)).fetchall()
+    return {r["surface"]: bool(r["is_name"]) for r in rows}      # this book's choice comes last and wins
+
+
+def _name_chars(text):
+    """Character positions the tokenizer tags as a person's name (清川 / 二美子 / ハリー)."""
+    with TOK_LOCK:
+        ms = list(TOK.tokenize(text, SplitMode.B))
+    return {i for m in ms if m.part_of_speech()[1:3] == ("固有名詞", "人名") for i in range(m.begin(), m.end())}
+
+
+def render_sentence(text, manual, mreadings, confirms=None, names=None):
     confirms = confirms_map() if confirms is None else confirms
+    names = names or {}
     toks = apply_reading_fixes(tokenize(text), mreadings)
+    auto = _name_chars(text)
     out = []
     for s, rd, norm, dform, pos, b, e in toks:
         item = {"s": s, "b": b, "e": e}
+        is_name = names.get(s)
+        if is_name is None and auto and all(i in auto for i in range(b, e)) and re.search(r"[一-鿿ァ-ヺ]", s):
+            is_name = "auto"
+        if is_name:
+            # a person's name: not a word to learn, not counted, no furigana in the text
+            item.update({"w": s, "d": s, "pos": "名前", "r": hira(rd), "ruby": ruby_parts(s, rd) if has_kanji(s) else [[s, None]],
+                         "name": True, "name_auto": is_name == "auto", "known": True, "st": "name", "lv": None,
+                         "why": "a name (found automatically)" if is_name == "auto" else "a name (you set it)",
+                         "k": {c: IX.kanji.get(c, "missing") for c in s if is_kanji(c) and c not in "々〆ヶ"}})
+            out.append(item)
+            continue
         if has_kanji(s):
             item.update(word_state(norm, s, manual, confirms))
             prev = out[-1]["s"] if out else ""
@@ -1653,11 +1683,12 @@ def text_payload(tid, ch=None):
         saved = c.execute("SELECT idx, off FROM positions WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
     manual, conf = manual_words(), confirms_map()
     mread = {**book_readings(tid), **manual_readings()}
+    nm = names_for(tid)
     return {"id": tid, "keep_days": CFG["link_keep_days"], "kind": t["kind"], "title": t["title"], "source": t["source"], "status": t["status"], "level": t["level"],
             "position": saved[0] if saved else (t["position"] if same_ch else 0), "offset": saved[1] if saved else 0, "pin": pin[0] if pin else None, "pin_hi": pin[1] if pin else None,
             "finished_n": fin[0], "finished_at": fin[1], "kept": bool(t["kept"]), "is_link": is_link(t["source"]), "stats": stats, **extra,
             "sentences": [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
-                           "toks": render_sentence(s, manual, mread, conf)} for i, (p, s) in enumerate(sents)]}
+                           "toks": render_sentence(s, manual, mread, conf, nm)} for i, (p, s) in enumerate(sents)]}
 
 
 # ---------------------------------------------------------------- books (EPUB / TXT)
@@ -2510,6 +2541,16 @@ class H(BaseHTTPRequestHandler):
                               [(cur.lastrowid, k, v) for k, v in rd.items()])
             threading.Thread(target=ensure_levels, daemon=True).start()
             return self.send(200, {"id": cur.lastrowid})
+        if p == "/api/name" and method == "POST":
+            b = self.body()
+            tid = int(b.get("text_id") or 0) if b.get("scope") != "all" else 0
+            with db() as c:
+                if b.get("is_name") is None:
+                    c.execute("DELETE FROM names WHERE surface=? AND text_id IN (0, ?)", (b["surface"], int(b.get("text_id") or 0)))
+                else:
+                    c.execute("INSERT OR REPLACE INTO names(surface, text_id, is_name, ts) VALUES(?,?,?,?)",
+                              (b["surface"], tid, 1 if b["is_name"] else 0, time.time()))
+            return self.send(200, {"ok": True})
         m_reset = re.fullmatch(r"/api/texts/(\d+)/reset", p)
         if m_reset and method == "POST":
             tid, forget = int(m_reset.group(1)), bool(self.body().get("forget"))

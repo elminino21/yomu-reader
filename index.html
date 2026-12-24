@@ -127,6 +127,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .ankiform .row{display:flex;gap:6px}.pop.wide{max-width:min(440px,calc(100vw - 24px))}
 .resetpop{display:flex;flex-direction:column;gap:8px;max-width:300px}.resetpop label{display:flex;gap:6px;align-items:flex-start;font-size:13px}
 .resetpop .row{display:flex;gap:6px}
+.w.nm{border-bottom:1px dotted color-mix(in srgb,var(--muted) 45%,transparent)}
 .lib li:hover{background:var(--bg)}.lib li.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--accent)}
 .lib .t{font-family:"Hiragino Mincho ProN",serif;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib .m{font-size:11px;color:var(--muted)}
@@ -1062,6 +1063,7 @@ function showNew() {
 function wordHTML(t) {
   if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
+  if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;   // a person's name: plain
   const kanjiSpan = ch => {
     const st = t.k[ch];
     return st ? `<span class="kj${st === "studied" ? "" : " uk"}" data-k="${esc(ch)}">${esc(ch)}</span>` : esc(ch);
@@ -1978,8 +1980,26 @@ function bindSay(p, t) {
   p.querySelector("[data-say]")?.addEventListener("click", e => { e.stopPropagation(); sayWord(e.currentTarget, w, t.kana ? w : ""); });
 }
 
+async function setName(t, isName, scope) {
+  await api("/api/name", {surface: t.s, text_id: cur.id, scope, is_name: isName});
+  closePop(); await refreshText(); loadStatus();
+  toast(isName === true ? `👤 ${t.s} is a name${scope === "all" ? " in every book" : " in this book"} · not counted as a word`
+    : isName === false ? `${t.s} counts as a word again` : `${t.s}: back to automatic`);
+}
+function namePop(wEl, t) {
+  const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}<span class="lvb none">👤 name</span></div>
+    <div class="rd">${esc(t.r)}</div>
+    <div class="why">${esc(t.why)} · not counted as a word, no furigana</div>
+    <div class="row"><button data-nn>Not a name: count it as a word</button></div>
+    <div class="row">${t.name_auto ? "" : `<button data-auto title="Let the reader decide again">Undo</button>`}</div>`);
+  bindSay(p, t);
+  p.querySelector("[data-nn]").onclick = e => { e.stopPropagation(); setName(t, false, "book"); };
+  p.querySelector("[data-auto]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, null, "book"); });
+}
+
 function wordPop(wEl) {
   const t = tokenFor(wEl);
+  if (t.name) return namePop(wEl, t);
   if (t.kana) {
     const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
       <div class="defs"><div class="empty">Looking up…</div></div>`);
@@ -2014,9 +2034,13 @@ function wordPop(wEl) {
     <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
     <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button>
       <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
-    <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button></div>
+    <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button>
+      <button data-name title="A person's name: don't count it as a word or show furigana (in this ${cur.kind === "text" ? "text" : "book"})">👤 It's a name</button>
+      <button data-nameall title="A name in every book">👤 … in every book</button></div>
     <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
   loadDefs(p, t);
+  p.querySelector("[data-name]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, true, "book"); });
+  p.querySelector("[data-nameall]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, true, "all"); });
   p.querySelector("[data-anki]")?.addEventListener("click", e => { e.stopPropagation(); const sEl = wEl.closest(".s"); if (sEl) ankiSentence(+sEl.dataset.i, wEl, t.s); });
   bindSay(p, t);
   p.querySelector("[data-reveal]")?.addEventListener("click", e => {
