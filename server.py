@@ -3200,8 +3200,8 @@ def related_points(point, limit=8):
     mine = _parts(point)
     out = []
     for q, e in IX.points.items():
-        if q == point:
-            continue
+        if q == point or q.replace("～", "〜").replace("~", "〜") == point.replace("～", "〜").replace("~", "〜"):
+            continue      # the same point spelled with a different tilde
         qp = _parts(q)
         if mine & qp or any(len(a) >= 2 and (a in b or b in a) for a in mine for b in qp if len(b) >= 2):
             out.append((-len(e["notes"]), q))
