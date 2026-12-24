@@ -334,6 +334,9 @@ a{color:var(--accent)}
 .pop.kbig .mn{font-size:14px}.pop.kbig .kwords li{font-size:13px}.pop.kbig .kwords .kw{font-size:18px}
 .pop.kbig .kwords .km{white-space:normal}
 .pop .fix{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.pop .fix input{padding:2px 6px}
+.tip{position:fixed;z-index:200;max-width:280px;padding:6px 9px;border-radius:7px;background:var(--fg);color:var(--bg);font:12px/1.4 -apple-system,"Hiragino Sans",sans-serif;
+  box-shadow:var(--shadow);pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .12s,transform .12s}.tip.on{opacity:.96;transform:none}
+@media (hover:none){.tip{display:none}}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .text.book p{text-indent:1em}.text.book p.q{text-indent:0}
@@ -478,8 +481,8 @@ async function loadStatus() {
   try {
     const s = await api("/api/status"), a = s.anki;
     const html = a.built
-      ? `Kanji deck: <b>${a.kanji_studied}</b> kanji studied · <b>${a.known_words.toLocaleString()}</b> marked known<br><span style="color:var(--kn)">✦</span> <b>${a.learned}</b> learned · <b>${a.growing}</b> in progress (${a.confirm_needed} checks, a week apart)<br>${a.points} grammar points · synced ${esc(a.built)}<br><button class="refresh">Refresh from Anki</button>`
-      : `Anki data not loaded${a.error ? ": " + esc(a.error) : ""}<br><button class="refresh">Load from Anki</button>`;
+      ? `Kanji deck: <b>${a.kanji_studied}</b> kanji studied · <b>${a.known_words.toLocaleString()}</b> marked known<br><span style="color:var(--kn)">✦</span> <b>${a.learned}</b> learned · <b>${a.growing}</b> in progress (${a.confirm_needed} checks, a week apart)<br>${a.points} grammar points · synced ${esc(a.built)}<br><button class="refresh" title="Re-read your studied kanji and sentence cards from Anki now (it also does this every 30 minutes)">Refresh from Anki</button>`
+      : `Anki data not loaded${a.error ? ": " + esc(a.error) : ""}<br><button class="refresh" title="Read your studied kanji and sentence cards from Anki">Load from Anki</button>`;
     document.querySelectorAll("#anki, #ankiSet").forEach(b => b.innerHTML = html);
     document.querySelectorAll(".refresh").forEach(b => b.onclick = async e => {
       e.target.disabled = true; e.target.textContent = "Reading Anki…";
@@ -741,7 +744,7 @@ async function loadCalendar(month) {
   const avg = T.days ? Math.round(T[u] / T.days) : 0;
   box.innerHTML = `<div class="cal">
       <div class="calhead"><button id="calPrev" title="Previous month">‹</button><b>${esc(d.title)}</b><button id="calNext" title="Next month" ${d.next ? "" : "disabled"}>›</button>
-        <span class="sp"></span>${d.month !== d.today.slice(0, 7) ? `<button id="calNow">This month</button>` : ""}</div>
+        <span class="sp"></span>${d.month !== d.today.slice(0, 7) ? `<button id="calNow" title="Jump back to the current month">This month</button>` : ""}</div>
       <div class="calgrid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<div class="wd">${w}</div>`).join("")}${cells.join("")}</div>
       <div class="callegend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · numbers are ${UN[u]} · ✓ daily goal (${n(tgt)}) met</div>
       <div class="dayinfo" id="dayInfo"></div></div>
@@ -844,7 +847,7 @@ async function showSettings() {
     </form>` : `<p class="empty">Couldn't load the reader's settings.</p>`}
   </div>`;
   loadStatus();
-  const bk = async () => { const d = await api("/api/backups"); $("#bkSet").innerHTML = `${d.backups.length} cop${d.backups.length === 1 ? "y" : "ies"} of your reading data in <code>${esc(d.folder)}</code>${d.backups[0] ? ` · newest ${esc(d.backups[0].name)}` : ""} · one a day, kept 30 days <button id="bkNow">Back up now</button>`;
+  const bk = async () => { const d = await api("/api/backups"); $("#bkSet").innerHTML = `${d.backups.length} cop${d.backups.length === 1 ? "y" : "ies"} of your reading data in <code>${esc(d.folder)}</code>${d.backups[0] ? ` · newest ${esc(d.backups[0].name)}` : ""} · one a day, kept 30 days <button id="bkNow" title="Copy your reading data (marks, progress, stats) to the backup folder now">Back up now</button>`;
     $("#bkNow").onclick = async () => { await api("/api/backups", {}); toast("Backed up"); bk(); }; };
   bk().catch(() => {});
   api("/api/stats").then(st => { const f = $("#goalSet"); if (!f) return; f.querySelector("input").value = st.goal.target; f.querySelector("select").value = st.goal.unit; });
@@ -877,7 +880,7 @@ async function showSaved(filter = "all") {
   leaveViews(); history.replaceState(null, "", "#saved");
   const [items, kept] = await Promise.all([api("/api/saved"), api("/api/kept")]);
   const list = items.filter(x => filter === "all" || x.reason === filter);
-  const cats = `<div class="cats">${[["all", "All"], ["confused", "？ Didn't get it"], ["saved", "★ Saved"]].map(([k, l]) => `<button data-f="${k}" class="${k === filter ? "on" : ""}">${l} (${items.filter(x => k === "all" || x.reason === k).length})</button>`).join("")}<button data-f="kept" class="${filter === "kept" ? "on" : ""}">📌 Kept articles (${kept.length})</button></div>`;
+  const cats = `<div class="cats">${[["all", "All"], ["confused", "？ Didn't get it"], ["saved", "★ Saved"]].map(([k, l]) => `<button data-f="${k}" class="${k === filter ? "on" : ""}">${l} (${items.filter(x => k === "all" || x.reason === k).length})</button>`).join("")}<button data-f="kept" class="${filter === "kept" ? "on" : ""}" title="Articles you chose to keep after reading">📌 Kept articles (${kept.length})</button></div>`;
   if (filter === "kept") {
     const day = ts => ts ? new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
     $("#view").innerHTML = `<div id="savedView"><h2 class="title">★ Saved</h2>${cats}
@@ -1128,11 +1131,11 @@ function chapterNav(d, where) {
   if (d.kind !== "book") return "";
   const ch = d.chapter, n = d.chapters.length;
   return `<div class="chnav">
-    <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""}>← 前の章</button>
+    <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""} title="Previous chapter">← 前の章</button>
     <select class="chsel" aria-label="Chapter">${d.chapters.map(c => `<option value="${c.i}" ${c.i === ch ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
     <span class="sp"></span>
-    ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1">Read ✓ · 次の章 →</button>` : ""}
-    <button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""}>次の章 →</button></div>`;
+    ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1" title="Mark this chapter read and open the next one">Read ✓ · 次の章 →</button>` : ""}
+    <button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">次の章 →</button></div>`;
 }
 
 function renderText() {
@@ -1149,7 +1152,7 @@ function renderText() {
     ${readBanner()}
     <div class="bar">
       <span id="stats">${statsText(st)}</span><span class="sp"></span>
-      <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut">A−</button><span id="zVal"></span><button id="zIn">A+</button></span>
+      <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
@@ -1218,7 +1221,7 @@ function renderManga() {
           <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
           ${d.last_pin ? `<button id="mPin" title="Jump to the page with your 📍 pin${d.last_pin.chapter !== d.chapter ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another volume") + ")" : ""}">📍 Go to pin</button>` : ""}
           <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
-          <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut">−</button><span id="mzVal"></span><button id="mzIn">＋</button></span></div>
+          <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut" title="Smaller page">−</button><span id="mzVal"></span><button id="mzIn" title="Bigger page">＋</button></span></div>
       </div>
       <div class="msplit" id="mSplit" title="Drag to make the page or the text wider (remembered)"></div>
       <button class="mshow" id="mShow" title="Show the text beside the page">文 Show text</button>
@@ -1463,9 +1466,9 @@ function endReadHTML() {
   const link = /^https?:/.test(cur.source || "");
   return `<span>End of ${what} · ${all ? `<span class="done">✓ read ${st.read_unique}/${st.sentences}</span>` : `read ${st.read_unique}/${st.sentences}`}</span>
     ${cur.pin != null ? `<span>📍 counted up to sentence ${cur.pin_hi + 1}</span>` : ""}
-    ${cur.pin != null ? `<button class="primary" id="readBtn2">Mark the rest read (+${st.sentences - cur.pin_hi - 1})</button>`
+    ${cur.pin != null ? `<button class="primary" id="readBtn2" title="Count the sentences after your 📍 pin as read">Mark the rest read (+${st.sentences - cur.pin_hi - 1})</button>`
       : isReadLook() ? `<button id="rereadBtn2" title="Read it again with what you know now; it counts again">↻ Reread</button>`
-      : `<button class="primary" id="readBtn2">${all ? `Mark read again (+${st.sentences})` : `Mark ${what} read`}</button>`}
+      : `<button class="primary" id="readBtn2" title="Count this again as a reread (adds to total sentences read)">${all ? `Mark read again (+${st.sentences})` : `Mark ${what} read`}</button>`}
     ${link && all ? `<span class="hint">This link leaves your list ${cur.keep_days || 10} days after reading; your stats stay.</span>` : ""}
     ${chapterWords().length ? `<button id="wcBtn" title="Tick the words here you already know">✓ Words in this ${what} (${chapterWords().length} not marked known)</button>` : ""}`;
 }
@@ -1486,7 +1489,7 @@ function wordCheck(anchor, sents, label) {
     <div class="hint">Tap the ones you know (nothing is ticked for you). Teal = all its kanji are studied.</div>
     <div class="wcl">${ws.map((x, k) => `<button class="wc${x.st === "candidate" ? " cand" : ""}" data-k="${k}" title="${esc(x.r)}${x.n > 1 ? ` · ${x.n}× here` : ""}">
       <span class="ww">${esc(x.s)}</span><span class="wr">${esc(x.r)}</span>${x.lv ? `<span class="wl">${x.lv}</span>` : ""}</button>`).join("")}</div>
-    <div class="row"><button class="primary" id="wcGo" disabled>Mark 0 known</button><button id="wcAll">Select all</button><button id="wcNo">Close</button></div></div>`);
+    <div class="row"><button class="primary" id="wcGo" disabled title="Mark the ticked words as known (their furigana goes away)">Mark 0 known</button><button id="wcAll" title="Tick every word in the list">Select all</button><button id="wcNo">Close</button></div></div>`);
   p.classList.add("wide");
   const upd = () => { const b = $("#wcGo", p); b.textContent = `Mark ${sel.size} known`; b.disabled = !sel.size; };
   p.querySelectorAll(".wc").forEach(b => b.onclick = e => { e.stopPropagation(); const k = +b.dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); b.classList.toggle("on", sel.has(k)); upd(); });
@@ -1873,16 +1876,16 @@ async function fillGrammar(i, panel, showHidden) {
     g.items.push(mi);
   });
   groups.forEach(g => g.items.sort((a, b) => matches[b].notes - matches[a].notes));
-  const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}">
+  const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}" title="Click: highlight it in the sentence and show the explanation and examples">
       ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
-      ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+      ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag" title="You marked this weak: Anki shows 2 of its cards every day">🛑 weak</span>` : ""}
       <span class="mn">${esc(m.meaning)}</span>
-      ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
-      <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't in this sentence">✗</button>
-      <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: stop showing it">🙈</button></div>`; }).join("");
+      ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}" title="Same words can be this point too: click to see it">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
+      <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't really in this sentence. Hides it for this sentence only (no change in Anki)">✗</button>
+      <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: hide this point everywhere in the reader. Bring it back from the &quot;hidden points&quot; link (no change in Anki)">🙈</button></div>`; }).join("");
   const hiddenRow = hiddenHere.length ? `<div class="ghidden">${showHidden
       ? `<span class="hint">Hidden here:</span>${hiddenHere.map(p => `<button data-show="${esc(p)}" title="Show it again">${esc(p)} ↺</button>`).join("")}`
-      : `<a href="#" class="showhid">${hiddenHere.length} hidden point${hiddenHere.length > 1 ? "s" : ""} in this sentence</a>`}</div>` : "";
+      : `<a href="#" class="showhid" title="Points you hid with 🙈 that also match here: click to see them and bring one back">${hiddenHere.length} hidden point${hiddenHere.length > 1 ? "s" : ""} in this sentence</a>`}</div>` : "";
   panel.innerHTML = `<div class="head"><b>Grammar in this sentence</b><span class="hint">from your Anki sentence decks</span><span class="sp"></span><button class="x">Close</button></div>
     ${list || `<div class="empty">${hiddenHere.length ? "Nothing new here: everything that matched is hidden." : "No grammar points from your decks matched this sentence."}</div>`}
     ${hiddenRow}
@@ -1967,12 +1970,12 @@ async function showPoint(box, point) {
   };
   box.innerHTML = `
     <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>
-      <span class="sp"></span><span class="hint">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} cards reviewed</span>
+      <span class="sp"></span><span class="hint" title="How often the reader has found this point in what you read · how many of its Anki cards you've studied">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} cards reviewed</span>
       ${weakButton(d.point, d.weak)}</div>
     ${d.meaning ? `<div class="gsec">Meaning</div><div class="gmean">${esc(d.meaning)}</div>` : ""}
     ${d.explain ? `<div class="gsec">How it works</div><div class="explain">${d.explain}</div>` : `<div class="empty">No explanation in your notes.</div>`}
     ${d.examples.length ? `<div class="gsec">Examples from your deck</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)} · <a href="#" data-nid="${x.nid}">open in Anki</a></small></div>`).join("") : ""}
-    ${d.related.length ? `<div class="gsec">Related in your deck</div><div class="rel">${d.related.map(r => `<button data-p="${esc(r.point)}">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div>` : ""}`;
+    ${d.related.length ? `<div class="gsec">Related in your deck</div><div class="rel">${d.related.map(r => `<button data-p="${esc(r.point)}" title="Open this related point">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div>` : ""}`;
   styleExplain(box.querySelector(".explain"), d.point);
   bindWeak(box, () => showPoint(box, point));
   box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
@@ -2148,7 +2151,7 @@ function namePop(wEl, t) {
   const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}<span class="lvb none">👤 name</span></div>
     <div class="rd">${esc(t.r)}</div>
     <div class="why">${esc(t.why)} · not counted as a word, no furigana</div>
-    <div class="row"><button data-nn>Not a name: count it as a word</button></div>
+    <div class="row"><button data-nn title="It was detected as a name by mistake: treat it as a normal word again">Not a name: count it as a word</button></div>
     <div class="row">${t.name_auto ? "" : `<button data-auto title="Let the reader decide again">Undo</button>`}</div>`);
   bindSay(p, t);
   p.querySelector("[data-nn]").onclick = e => { e.stopPropagation(); setName(t, false, "book"); };
@@ -2171,29 +2174,29 @@ function wordPop(wEl) {
   let status, buttons;
   if (t.st === "candidate") {
     status = `<div class="why kn">✦ ${esc(t.why)}</div>${dots(0, t.need)}`;
-    buttons = `<button data-a="confirm" class="primary">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
+    buttons = `<button data-a="confirm" class="primary" title="Counts 1 of 3: it asks again in about a week; 3 yeses = learned">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
   } else if (t.st === "check") {
     status = `<div class="why kn">Still know it? ${esc(t.why.split(" · ")[0])}</div>${dots(t.conf, t.need)}`;
-    buttons = `<button data-a="confirm" class="primary">✓ Still know it</button><button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
+    buttons = `<button data-a="confirm" class="primary" title="Weekly check: you still know it (3 checks a week apart = learned)">✓ Still know it</button><button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
   } else if (t.st === "growing") {
     status = `<div class="why kn">${esc(t.why)}</div>${dots(t.conf, t.need)}`;
     buttons = `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
   } else {
     status = `<div class="why ${t.known ? "k" : ""}">${t.known ? "✓ known" : "not known"}: ${esc(t.why)}</div>`;
     buttons = t.conf ? `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`
-      : (t.known ? `<button data-a="unknown" title="Furigana comes back; mark it known again any time">😕 I forgot this word</button>` : `<button data-a="known" class="primary">Mark known</button>`) +
-        (/marked|your choice/.test(t.why) ? `<button data-a="reset">Undo mark</button>` : "");
+      : (t.known ? `<button data-a="unknown" title="Furigana comes back; mark it known again any time">😕 I forgot this word</button>` : `<button data-a="known" class="primary" title="You know this word: hide its furigana and count it as known">Mark known</button>`) +
+        (/marked|your choice/.test(t.why) ? `<button data-a="reset" title="Forget your mark: back to how the reader judged it">Undo mark</button>` : "");
   }
   // furigana hidden in the text -> hide the answer here too until asked: recall first
   const recall = false;   // clicking a word always shows everything: reading, meaning, audio (review is fine)
   const p = placePop(wEl, `
     <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
     <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
-    ${recall ? `<div class="row"><button data-reveal>Show reading & meaning</button></div>` : ""}
+    ${recall ? `<div class="row"><button data-reveal title="You've studied it: try to recall it first, then check">Show reading & meaning</button></div>` : ""}
     ${status}
     <div class="row">${buttons}</div>
     <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
-    <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix">Fix reading</button>
+    <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix" title="The furigana is wrong: type the right reading (you choose: everywhere or only this book)">Fix reading</button>
       <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
     <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button>
       <button data-name title="A person's name: don't count it as a word or show furigana (in this ${cur.kind === "text" ? "text" : "book"})">👤 It's a name</button>
@@ -2296,7 +2299,7 @@ function renderKanji(p, d, kEl) {
     <div class="row">
       ${d.status === "new" || d.status === "suspended" ? `<button class="primary" id="kadd" title="Make this kanji's card due today in Anki ">＋ Add to today's kanji reviews</button>` : ""}
       ${d.status === "missing" ? `<button class="primary" id="kadd" title="Create a kanji card in Anki, due today">＋ Add to kanji deck</button>` : ""}
-      ${d.nid ? `<button data-nid="${d.nid}">Open card in Anki</button>` : ""}</div>
+      ${d.nid ? `<button data-nid="${d.nid}" title="Show this note in Anki's browser">Open card in Anki</button>` : ""}</div>
     ${d.status === "missing" && (d.meanings || []).length ? `<div class="hint">Dictionary: ${esc(d.meanings.join(", "))}</div>` : ""}`;
   const toggle = e => { if (e) { e.preventDefault(); e.stopPropagation(); } kanjiBig = !kanjiBig; store.set("kanjiBig", kanjiBig); renderKanji(p, d, kEl); placeKanji(p, kEl); };
   p.querySelector(".kexp").onclick = toggle;
@@ -2454,6 +2457,33 @@ addEventListener("hashchange", () => {
   const items = await api("/api/texts");
   const last = items.find(i => i.status === "in_progress") || items[0];
   last ? openText(last.id) : showNew();
+})();
+
+// quick tooltips: anything with a title shows it in a small box after a short pause (the browser's own is slow)
+(() => {
+  const tip = document.createElement("div"); tip.className = "tip"; document.body.appendChild(tip);
+  let t = 0, on = null;
+  const hide = () => { clearTimeout(t); tip.classList.remove("on"); on = null; };
+  document.addEventListener("mouseover", e => {
+    const el = e.target.closest?.("[title],[data-tip]");
+    if (el === on) return;
+    hide();
+    if (!el) return;
+    if (el.title) { el.dataset.tip = el.title; el.removeAttribute("title"); }
+    if (!el.dataset.tip) return;
+    on = el;
+    t = setTimeout(() => {
+      if (on !== el || !el.isConnected) return;
+      tip.textContent = el.dataset.tip;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      let x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+      let y = r.bottom + 6; if (y + h > innerHeight - 8) y = r.top - h - 6;
+      tip.style.left = x + "px"; tip.style.top = y + "px"; tip.classList.add("on");
+    }, 350);
+  });
+  document.addEventListener("mousedown", hide, true);
+  addEventListener("scroll", hide, {capture: true, passive: true});
+  addEventListener("blur", hide);
 })();
 </script>
 </body>

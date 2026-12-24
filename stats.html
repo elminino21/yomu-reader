@@ -88,6 +88,9 @@ td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
 .kc .kn{font-size:11px;color:var(--muted)}.kc button{font-size:11px;padding:2px 6px;margin-top:4px;align-self:flex-start}
 .kc.done{opacity:.55}
 .cover{display:flex;flex-direction:column;gap:6px;max-width:560px}.cover .mixrow>span{width:150px}
+.tip{position:fixed;z-index:200;max-width:280px;padding:6px 9px;border-radius:7px;background:var(--fg);color:var(--bg);font:12px/1.4 -apple-system,"Hiragino Sans",sans-serif;
+  box-shadow:var(--shadow);pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .12s,transform .12s}.tip.on{opacity:.96;transform:none}
+@media (hover:none){.tip{display:none}}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .empty{color:var(--muted)}
@@ -421,6 +424,33 @@ function detailGrammar(el) {
 addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); }, 150); });
 addEventListener("focus", () => load().catch(() => {}));     // fresh numbers when you come back from reading
 load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't running (${esc(e.message)}).</p>`);
+
+// quick tooltips: anything with a title shows it in a small box after a short pause (the browser's own is slow)
+(() => {
+  const tip = document.createElement("div"); tip.className = "tip"; document.body.appendChild(tip);
+  let t = 0, on = null;
+  const hide = () => { clearTimeout(t); tip.classList.remove("on"); on = null; };
+  document.addEventListener("mouseover", e => {
+    const el = e.target.closest?.("[title],[data-tip]");
+    if (el === on) return;
+    hide();
+    if (!el) return;
+    if (el.title) { el.dataset.tip = el.title; el.removeAttribute("title"); }
+    if (!el.dataset.tip) return;
+    on = el;
+    t = setTimeout(() => {
+      if (on !== el || !el.isConnected) return;
+      tip.textContent = el.dataset.tip;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      let x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+      let y = r.bottom + 6; if (y + h > innerHeight - 8) y = r.top - h - 6;
+      tip.style.left = x + "px"; tip.style.top = y + "px"; tip.classList.add("on");
+    }, 350);
+  });
+  document.addEventListener("mousedown", hide, true);
+  addEventListener("scroll", hide, {capture: true, passive: true});
+  addEventListener("blur", hide);
+})();
 </script>
 </body>
 </html>
