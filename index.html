@@ -2272,7 +2272,8 @@ function bookPlay(i, quiet = false) {
   player.i = i; plBar();
   const a = bookAudio(part);
   player.audio = a; player.book = true; player.slice = null;
-  a.onplay = a.onpause = a.onended = plUpdate;
+  a.onplay = a.onpause = plUpdate;
+  a.onended = () => { plUpdate(); if (player.auto && player.book) bookNextPart(); };
   bookSeek(a, t0 - 0.05);
   bookMark(i);
   if (!quiet) a.play().catch(() => toast("Couldn't play the audiobook"));
@@ -2337,6 +2338,15 @@ async function bookTick() {
     }
   }
   BK.raf = requestAnimationFrame(bookTick);
+}
+// the audiobook file ended (前編 → 後編): carry on with the first sentence of the next part
+async function bookNextPart() {
+  const want = BK.part + 1;
+  for (let guard = 0; guard < 400; guard++) {
+    const hit = Object.entries(cur.sync.times).filter(([, v]) => v[0] === want).sort((x, y) => x[1][1] - y[1][1])[0];
+    if (hit) return bookPlay(+hit[0]);
+    if (!(await bookNextChapter())) return;
+  }
 }
 // 🎧 Listen: start from the first sentence on screen that has audio
 function bookListen() {
