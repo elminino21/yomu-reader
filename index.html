@@ -189,6 +189,17 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .s.readmark{}
 .s.playing{background:var(--hl)}
 .speaking{background:color-mix(in srgb,var(--accent) 38%,transparent);border-radius:3px;box-shadow:0 2px 0 var(--accent)}
+#dock{position:fixed;top:12px;z-index:30;max-height:calc(100vh - 24px);overflow:auto;display:none;font-size:13px}
+#dock.on{display:block}#dock .gpanel{margin:0}#dock .gpanel .head{flex-wrap:wrap}#dock .gpanel .head .hint{flex-basis:100%;order:3}#dock .gpanel .src{font-size:16px;line-height:1.8}
+#dock .gm{flex-wrap:wrap;row-gap:2px}#dock .gm .pt{white-space:nowrap}#dock .gm .mn{flex:1 1 140px;min-width:0}
+#dock .gm .alt{flex-basis:100%;margin-left:0}#dock .gm .alt button{white-space:nowrap}#dock .gm .hidept{opacity:.6}
+#dock .detail{font-size:13px}
+#dock .dcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+#dock .dcard h4{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+#dock .r{display:flex;justify-content:space-between;gap:10px;line-height:1.5;color:var(--muted)}#dock .r b{color:var(--fg)}
+#dock .bar{height:4px;border-radius:2px;background:var(--line);margin:2px 0 8px;overflow:hidden}#dock .bar i{display:block;height:100%;background:var(--accent)}
+#dock .tips{color:var(--muted);line-height:1.6;margin:0;padding-left:1.1em}#dock .dbtn{width:100%;margin-top:4px}
+.wrap.docked{margin-left:var(--dockML,auto);margin-right:0}
 #progW{position:fixed;right:16px;bottom:50px;z-index:39;min-width:150px;padding:7px 11px 8px;border-radius:10px;background:var(--pop);border:1px solid var(--line);
   box-shadow:var(--shadow);font-size:12px;color:var(--muted);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .35s,transform .35s}
 #progW.on{opacity:.9;transform:none;pointer-events:auto}#progW:hover{opacity:1}
@@ -439,6 +450,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   <main><button id="sideShow" title="Show the panel ( [ key )">☰</button><div class="wrap" id="view"></div></main>
 </div>
 <div class="toast" id="toast"></div>
+<div id="dock" role="complementary" aria-label="Side panel"></div>
 <div id="progW" aria-live="off"></div>
 <button id="pinChip" title="Jump back to your 📍 pin">📍 Go to pin</button>
 <div class="dropzone" id="dropzone"><div>Drop an EPUB or TXT to add it</div></div>
@@ -1585,6 +1597,7 @@ function updatePinChip() {
       }
     }
   }
+  if (docked) show = false;
   chip.textContent = "📍 Go to pin" + arrow;
   chip.classList.toggle("on", show);
 }
@@ -1618,7 +1631,8 @@ function part(chFrac) {
   return r;
 }
 function showProg() {
-  const w = $("#progW"), p = progInfo();
+  const w = $("#progW"), p = docked ? null : progInfo();
+  if (docked && !$("#dock .gpanel")) dockHome();
   if (!p) { w.classList.remove("on"); return; }
   const unit = cur.kind === "manga" ? "Volume" : cur.chapters?.length > 1 ? "Chapter" : "Text";
   const row = (label, f) => { const done = Math.round(f * 100); return `<div class="r"><span>${label}</span><span><b>${100 - done}%</b> left</span></div><div class="bar"><i style="width:${done}%"></i></div>`; };
@@ -1631,6 +1645,50 @@ const progSoon = () => { if (!progRaf) progRaf = requestAnimationFrame(() => { p
 addEventListener("scroll", progSoon, {passive: true});
 new MutationObserver(() => { if (!$("#view #text")) $("#progW").classList.remove("on"); else if (cur?.kind === "manga") progSoon(); })
   .observe(document.getElementById("view"), {childList: true});
+
+// right-side panel when the window has room beside the text: grammar opens here, otherwise progress + pin + tips
+const DOCK_MIN = 300, DOCK_MAX = 440, DOCK_GAP = 28;
+let docked = false;
+function layoutDock() {
+  const wrap = $("#view"), dock = $("#dock"), main = wrap.parentElement;
+  const isText = !!(cur && $("#view #text") && cur.kind !== "manga");
+  const mr = main.getBoundingClientRect(), avail = mr.width - 32 - DOCK_GAP;
+  const textW = Math.min(780, avail - DOCK_MIN);           // the text gives up a little width (down to 600) so the panel fits
+  const room = avail - textW;
+  const want = isText && textW >= 600 && innerWidth > 900;
+  if (want !== docked && gOpen !== null) closeGrammar();
+  docked = want;
+  wrap.classList.toggle("docked", docked);
+  dock.classList.toggle("on", docked);
+  if (!docked) { wrap.style.removeProperty("--dockML"); wrap.style.removeProperty("max-width"); return; }
+  wrap.style.maxWidth = textW + "px";
+  const dw = Math.min(DOCK_MAX, room);
+  const ml = Math.max(16, (mr.width - textW - DOCK_GAP - dw) / 2);
+  wrap.style.setProperty("--dockML", ml + "px");
+  dock.style.left = (mr.left + ml + textW + DOCK_GAP) + "px";
+  dock.style.width = dw + "px";
+  if (!dock.querySelector(".gpanel")) dockHome();
+}
+function dockHome() {
+  if (!docked || $("#dock .gpanel")) return;
+  const p = progInfo(), lp = cur?.last_pin;
+  const unit = cur?.chapters?.length > 1 ? "Chapter" : "Text";
+  const row = (label, f) => { const d = Math.round(f * 100); return `<div class="r"><span>${label}</span><span><b>${100 - d}%</b> left</span></div><div class="bar"><i style="width:${d}%"></i></div>`; };
+  const html = `
+    ${p ? `<div class="dcard"><h4>WHERE YOU ARE</h4>${row(unit, p.ch)}${p.book != null ? row("Book", p.book) : ""}
+      ${lp ? `<button class="dbtn" id="dockPin" title="Jump back to your 📍 pin">📍 Go to pin${cur.chapters && lp.chapter !== (cur.chapter || 0) ? " · other chapter" : ""}</button>` : ""}</div>` : ""}
+    <div class="dcard"><h4>TIPS</h4><ul class="tips">
+      <li>Click <b>◦</b> before a sentence → <b>文 Grammar</b>: it opens here, beside the text.</li>
+      <li>Click a word for its meaning, 🔊 and level.</li>
+      <li><b>📍 Read up to here</b> counts what you've read and leaves a pin.</li></ul></div>`;
+  const dock = $("#dock");
+  if (dock.dataset.h === html && dock.childElementCount) return;
+  dock.dataset.h = html; dock.innerHTML = html;
+  $("#dockPin")?.addEventListener("click", e => { e.stopPropagation(); goPin(); });
+}
+addEventListener("resize", () => requestAnimationFrame(layoutDock));
+new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.getElementById("view"), {childList: true});
+new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.querySelector(".app"), {attributes: true, attributeFilter: ["class"]});
 
 // jump back to the most recent 📍 (another chapter / volume too), in case you lost your place
 async function goPin() {
@@ -1855,6 +1913,7 @@ function closeGrammar() {
     if (el && s) el.innerHTML = s.toks.map(wordHTML).join("");
   }
   gOpen = null;
+  if (docked) dockHome();
 }
 
 function highlightSentence(i, matches, strongIdx) {
@@ -1895,7 +1954,8 @@ async function openGrammar(i, btn) {
   const panel = document.createElement("div");
   panel.className = "gpanel";
   panel.innerHTML = `<div class="empty">Looking for grammar…</div>`;
-  $("#s" + i).closest("p").after(panel);
+  if (docked) { const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; }
+  else $("#s" + i).closest("p").after(panel);
   await fillGrammar(i, panel);
 }
 
@@ -1931,6 +1991,7 @@ async function fillGrammar(i, panel, showHidden) {
       ? `<span class="hint">Hidden here:</span>${hiddenHere.map(p => `<button data-show="${esc(p)}" title="Show it again">${esc(p)} ↺</button>`).join("")}`
       : `<a href="#" class="showhid" title="Points you hid with 🙈 that also match here: click to see them and bring one back">${hiddenHere.length} hidden point${hiddenHere.length > 1 ? "s" : ""} in this sentence</a>`}</div>` : "";
   panel.innerHTML = `<div class="head"><b>Grammar in this sentence</b><span class="hint">from your Anki sentence decks</span><span class="sp"></span><button class="x">Close</button></div>
+    ${panel.closest("#dock") ? `<div class="src">${esc(s.text)}</div>` : ""}
     ${list || `<div class="empty">${hiddenHere.length ? "Nothing new here: everything that matched is hidden." : "No grammar points from your decks matched this sentence."}</div>`}
     ${hiddenRow}
     <div class="detail" hidden></div>`;
