@@ -19,6 +19,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import sqlite3
 import threading
 import unicodedata
@@ -30,6 +31,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from sudachipy import Dictionary, SplitMode
+
+import offline     # 📴 offline book bundles for the phone app + /api/offline/sync
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
@@ -1680,13 +1683,14 @@ def define(keys, reading):
     """Jitendex entries for the first key found; the entry whose reading fits the token comes first."""
     con = dict_con()
     for key in dict.fromkeys(k for k in keys if k):
-        rows = con.execute("SELECT reading, gloss FROM term WHERE term=? AND source_id="
-                           "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1)", (key,)).fetchall()
+        # +source_id / ORDER BY rowid: look up by term (the source index scanned all of Jitendex), same row order
+        rows = con.execute("SELECT reading, gloss FROM term WHERE term=? AND +source_id="
+                           "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1) ORDER BY rowid", (key,)).fetchall()
         if not rows and not has_kanji(key):
             # ほとんど is filed under 殆ど: look it up by reading, kana-usual entries first
             kata = "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in key)
-            rows = con.execute("SELECT reading, gloss, term FROM term WHERE reading IN (?,?) AND source_id="
-                               "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1)", (hira(key), kata)).fetchall()
+            rows = con.execute("SELECT reading, gloss, term FROM term WHERE reading IN (?,?) AND +source_id="
+                               "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1) ORDER BY rowid", (hira(key), kata)).fetchall()
             rows = sorted(rows, key=lambda x: "usually written using kana" not in (x[1] or "")
                           and "kana" not in (x[1] or "").split("@@tags")[-1][:200])
             rows = [(rd, g) for rd, g, _t in rows]
@@ -4186,6 +4190,8 @@ class H(BaseHTTPRequestHandler):
         p = u.path
         if method == "GET" and p in ("/", "/index.html"):
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if p.startswith("/api/offline/"):
+            return offline.handle(self, method, p, q)
         mm = re.fullmatch(r"/manga/(\d+)/(\d+)/(\d+)", p)
         if method == "GET" and mm:
             with db() as c:
@@ -4483,7 +4489,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 d = text_payload(tid, q.get("ch"))
                 return self.send(200 if d else 404, d or {"error": "not found"})
             b = self.body() if method == "POST" else {}
-            now = time.time()
+            now = getattr(self, "offline_now", None) or time.time()    # replayed offline events keep their own time
             with db() as c:
                 t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
                 book = t["kind"] in MULTI
@@ -4874,6 +4880,7 @@ def main():
         except Exception as ex:  # noqa: BLE001
             IX.error = str(ex)
             print("Anki not reachable; furigana/grammar data empty until you press Refresh:", ex)
+    offline.setup(sys.modules[__name__])
     threading.Thread(target=anki_autosync, daemon=True).start()
     threading.Thread(target=backup_loop, daemon=True).start()
     port = int(os.environ.get("READER_PORT") or CFG["port"])
