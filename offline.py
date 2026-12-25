@@ -14,6 +14,7 @@ import shutil
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import jobs
@@ -25,7 +26,7 @@ _LOCK = threading.Lock()
 _SYNC_LOCK = threading.Lock()
 
 # rough bytes per character of book text, used before a bundle exists (measured on real books)
-EST = {"text": 95, "dict": 60}
+EST = {"text": 100, "dict": 90}
 
 
 def enc(s):
@@ -214,15 +215,15 @@ def _build(params, report):
             report(0.35 + 0.2 * k / max(1, len(keys)), f"dictionary {k}/{len(keys)}")
     kanji = list(dict.fromkeys(ch for x in toks if x.get("k") and not x.get("name") for ch, v in x["k"].items() if v))
     kanji_err = 0
-    for k, ch in enumerate(kanji):
-        key = f"/api/kanji?k={enc(ch)}"
-        st, d = call_json(key)
-        if st == 200:
-            kanji_t[key] = d
-        else:
-            kanji_err += 1
-        if k % 100 == 0:
-            report(0.55 + 0.1 * k / max(1, len(kanji)), f"kanji {k}/{len(kanji)}")
+    kkeys = [f"/api/kanji?k={enc(ch)}" for ch in kanji]
+    with ThreadPoolExecutor(4) as ex:       # each one is an AnkiConnect round trip: a few at a time
+        for k, (key, (st, d)) in enumerate(zip(kkeys, ex.map(call_json, kkeys))):
+            if st == 200:
+                kanji_t[key] = d
+            else:
+                kanji_err += 1
+            if k % 100 == 0:
+                report(0.55 + 0.1 * k / max(1, len(kanji)), f"kanji {k}/{len(kanji)}")
     points = set()
     for k, s in enumerate(sents):
         key = f"/api/grammar?text={enc(s)}"

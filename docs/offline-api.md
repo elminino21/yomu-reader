@@ -186,11 +186,16 @@ the last successful online response (cache any 200 GET JSON) or these stubs:
 
 ## 8. Offline bundle endpoints (server, `offline.py`)
 
+Like everything else, these need `Authorization: Bearer <device token>` when not called from the Mac itself.
+A real build of a 39-chapter light novel with a 2-part audiobook takes about 5 minutes (mostly the AnkiConnect
+kanji lookups) and is ~546 MB, 492 MB of it audio.
+
+
 | Request | Answer |
 |---|---|
 | `GET /api/offline/estimate?tid=<id>&audio=1` | `{tid, bytes, parts:{text, dict, audio}, ready, built?}` (estimated until a bundle exists, then exact) |
-| `POST /api/offline/prepare {tid, audio:true, device_id?}` | enqueues job kind `offline_book` → `{job:{id, state, progress, ...}}` |
-| `GET /api/offline/list[?device=<id>]` | `{bundles:[{tid, title, state, bytes, built, expires, files, job?}]}` |
+| `POST /api/offline/prepare {tid, audio:true, rebuild?:false}` | enqueues job kind `offline_book` (jobs.py, one heavy job at a time) → `{job:{id, state, progress, eta_s, msg, ...}}`. Same book again → the same job (a `ready` one while its bundle exists); `rebuild:true` builds a fresh version. Follow it with `GET /api/jobs/<id>`; stop it with `POST /api/jobs/<id>/cancel` |
+| `GET /api/offline/list` | `{bundles:[{tid, title, state: ready\|updating\|queued\|processing\|failed\|cancelled, bytes, files, built, expires, audio, index_version, job?:{id,state,progress,eta_s,msg,error}}]}` |
 | `GET /api/offline/book_<tid>/manifest.json` | the manifest (below) |
 | `GET /api/offline/book_<tid>/<path>` | one bundle file; honours `Range: bytes=a-b` (206) for resume |
 | `POST /api/offline/remove {tid}` | deletes the bundle on the Mac |
@@ -247,7 +252,8 @@ each downloaded file's sha256 too, and treat a changed manifest (`built` differs
 ]}
 ```
 
-`ts` = Unix seconds (float) when it happened on the phone; it must be unique per event on that device (use ms
+`device_id` is taken from the device token when the request comes from a paired device (the body value is
+only used for loopback callers). `ts` = Unix seconds (float) when it happened on the phone; it must be unique per event on that device (use ms
 precision). The server applies each event through the reader's own `POST /api/texts/<tid>/<sub>` code path, with
 the event's `ts` as the time (so reading stats land on the day you read). Idempotent: each
 `(device_id, type, tid, ch, idx, ts)` is applied once; sending a batch again is a no-op. Positions: the newest
