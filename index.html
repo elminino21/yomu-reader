@@ -3736,6 +3736,13 @@ function namePop(wEl, t) {
   p.querySelector("[data-auto]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, null, "book"); });
 }
 
+// after ✓ / Mark known / forgot: redraw. In the anime player the subtitles aren't a book: update their words in place
+async function refreshAfterWord(t, known) {
+  if (!PV) return refreshText();
+  if (known != null) for (const c of PV.cues || []) for (const x of c.toks || [])
+    if (x.w && (x.w === t.w || x.s === t.s)) { x.known = known; x.st = known ? "known" : "unknown"; }
+  PV.cueI = -2; onTime();
+}
 function wordPop(wEl) {
   const t = tokenFor(wEl);
   if (t.name) return namePop(wEl, t);
@@ -3796,7 +3803,7 @@ function wordPop(wEl) {
       const r = await api("/api/confirm", {word: t.w});
       closePop();
       setTimeout(async () => {
-        await refreshText(); glowWord(t.w); loadStatus();
+        await refreshAfterWord(t, true); glowWord(t.w); loadStatus();
         toast(r.learned ? `✦ ${t.s} learned! No more furigana.` : `✦ ${t.s} ${r.conf}/${r.need} · check again in a week`);
       }, 350);
       return;
@@ -3806,7 +3813,7 @@ function wordPop(wEl) {
       ...(p.querySelector(".fixscope input")?.checked ? {text_id: cur.id, scope: "book"} : {})});
     else await api("/api/word", {word: t.w, state: a === "reset" ? null : a});
     if (a === "known") sparkle(wEl);
-    closePop(); await refreshText(); loadStatus();
+    closePop(); await refreshAfterWord(t, a === "known" ? true : a === "fix" ? null : false); loadStatus();
     if (a === "known") glowWord(t.w);
     toast(a === "fix" ? `Reading saved for ${t.s}` : a === "known" ? `${t.s} marked known` : a === "unknown" ? `😕 ${t.s}: furigana back on · mark it known again when it sticks`
       : a === "forgot" ? `Furigana back for ${t.s}; it starts over` : "Mark removed");
