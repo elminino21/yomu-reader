@@ -1998,6 +1998,171 @@ def _ai_extra(key, make):
     return d
 
 
+
+# ---------------------------------------------------------------- word patterns, kanji history, 日本語で説明
+# Sources: Wiktionary (CC BY-SA, fetched once per page and cached), Jitendex, your Anki vocabulary, and the
+# Japanese–Japanese dictionary built by tools/import_ja_dict.py (Japanese Wiktionary via kaikki.org).
+JA_DICT = DATA / "dict_ja.db"
+WIKT_CACHE = CACHE / "wikt"
+
+
+def wikt_raw(title, site="en"):
+    """Raw wikitext of a Wiktionary page ('' if missing); cached on disk so it works offline afterwards."""
+    WIKT_CACHE.mkdir(parents=True, exist_ok=True)
+    f = WIKT_CACHE / f"{site}_{hashlib.sha1(title.encode()).hexdigest()[:16]}.txt"
+    if f.exists():
+        return f.read_text(encoding="utf-8")
+    import urllib.request, urllib.parse, urllib.error
+    url = f"https://{site}.wiktionary.org/w/index.php?title={urllib.parse.quote(title)}&action=raw"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "yomu-reader/1.0 (personal Japanese reading app)"})
+        txt = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+    except urllib.error.HTTPError as ex:
+        txt = "" if ex.code == 404 else None
+    except Exception:      # noqa: BLE001  offline: try again next time
+        txt = None
+    if txt is None:
+        raise RuntimeError("Wiktionary isn't reachable right now")
+    f.write_text(txt, encoding="utf-8")
+    return txt
+
+
+def wikt_section(txt, lang, sub=None, limit=3500):
+    m = re.search(rf"^=={re.escape(lang)}==\s*$(.*?)(?=^==[^=]|\Z)", txt, re.S | re.M)
+    if not m:
+        return ""
+    body = m.group(1)
+    if sub:
+        parts = re.findall(rf"^===+\s*{sub}[^=]*===+\s*$(.*?)(?=^===|\Z)", body, re.S | re.M)
+        body = "\n".join(parts)
+    return body.strip()[:limit]
+
+
+def jitendex_common(pattern, limit=6, exclude=()):
+    """Common (★) Jitendex words matching a LIKE pattern, shortest first."""
+    try:
+        rows = dict_con().execute("SELECT DISTINCT term, reading FROM term WHERE source_id=1 AND term LIKE ? AND length(term) BETWEEN 2 AND 4 "
+                                  "AND gloss LIKE '%@@entrymeta%★%' ORDER BY length(term) LIMIT 60", (pattern,)).fetchall()
+    except sqlite3.Error:
+        return []
+    return [(t, hira(r or "")) for t, r in rows if t not in exclude][:limit]
+
+
+def known_vocab():
+    out = set(manual_words_known())
+    out |= {w for w in IX.vocab if IX.vocab_known(w)}
+    return out
+
+
+def ja_define(word, reading=""):
+    """日本語の辞書: Japanese Wiktionary entries; follows 「〜の漢字表記」 pointers once."""
+    if not JA_DICT.exists():
+        return {"entries": [], "missing": True}
+    con = sqlite3.connect(f"file:{JA_DICT}?mode=ro", uri=True)
+    out = []
+    try:
+        for w in [word]:
+            rows = con.execute("SELECT term, reading, pos, glosses, examples FROM term WHERE term=? LIMIT 8", (w,)).fetchall()
+            for t, r, pos, g, ex in rows:
+                gl = json.loads(g)
+                m = re.match(r"^(.+?)の(漢字表記|別表記|異表記|旧字体|略|古い表記)。?$", gl[0]) if len(gl) == 1 else None
+                if m and m.group(1) != word:
+                    for t2, r2, pos2, g2, ex2 in con.execute("SELECT term, reading, pos, glosses, examples FROM term WHERE term=? LIMIT 4", (m.group(1),)):
+                        out.append({"term": word, "reading": r2 or m.group(1), "pos": pos2, "glosses": json.loads(g2)[:5], "examples": json.loads(ex2)[:1]})
+                    continue
+                out.append({"term": t, "reading": r, "pos": pos, "glosses": gl[:5], "examples": json.loads(ex)[:1]})
+    finally:
+        con.close()
+    return {"entries": out[:4], "source": "Japanese Wiktionary (CC BY-SA)", "url": f"https://ja.wiktionary.org/wiki/{word}"}
+
+
+LANG_NOTE = {"en": "Write the explanations in clear, simple English.",
+             "ja": "説明はすべて、やさしい日本語（N3レベル、短い文）で書いてください。英語は使わないでください。"}
+
+
+def word_patterns(word, reading="", lang="en"):
+    lang = "ja" if lang == "ja" else "en"
+    def make():
+        known = known_vocab()
+        ks = [c for c in word if is_kanji(c)]
+        cands = []
+        for i, c in enumerate(ks[:4]):
+            pos = "end" if word.endswith(c) and len(word) > 1 else "start" if word.startswith(c) and len(word) > 1 else "any"
+            pat = {"end": f"%{c}", "start": f"{c}%", "any": f"%{c}%"}[pos]
+            fam = sorted(w for w in known if c in w and w != word and len(w) <= 4
+                         and (pos == "any" or (w.endswith(c) if pos == "end" else w.startswith(c))))[:6]
+            new = [t for t, _r in jitendex_common(pat, 8, exclude=set(fam) | {word}) if t not in known][:5]
+            cands.append(f"{c} ({pos}): familiar (the learner knows these): {', '.join(fam) or 'none'}; new: {', '.join(new) or 'none'}")
+        try:
+            ety = wikt_section(wikt_raw(word), "Japanese", "Etymology", 1500)
+        except RuntimeError:
+            ety = ""
+        try:
+            d = define([word], reading)
+            gloss = "; ".join(str(x) for x in (d.get("entries") or [{}])[0].get("senses", [])[:3])
+        except Exception:      # noqa: BLE001
+            gloss = ""
+        prompt = f"""A Japanese learner (around N3, working towards N2/N1) looked up the word 「{word}」{f'（{reading}）' if reading else ''}. Dictionary meaning: {gloss or 'unknown'}.
+
+Explain how the word is built, for the reader's "Word patterns & origins" box. {LANG_NOTE[lang]}
+
+Candidate related words per kanji (pick from these; prefer one FAMILIAR word and one NEW word that share the same building block, so the pattern clicks):
+{chr(10).join(cands) or 'none'}
+
+Wiktionary etymology text for the word (the ONLY source you may use for the origin; may be empty):
+<<<{ety or ''}>>>
+
+Return ONLY JSON:
+{{"parts":[{{"part":"…","reading":"…","meaning":"…","role":"stem|prefix|suffix|kanji"}}],
+ "pattern":"1-3 short sentences: what each part contributes, especially a productive prefix/suffix (like ～化 = to make/become …)",
+ "examples":[{{"word":"…","reading":"…","meaning":"…","familiar":true}},{{"word":"…","reading":"…","meaning":"…","familiar":false}}],
+ "origin":"one or two sentences on where the word comes from, ONLY if the Wiktionary text supports it, else null",
+ "origin_uncertain":false}}
+Use 1-2 examples. Readings in hiragana. Keep it short."""
+        r = claude_json(prompt, timeout=120)
+        r["origin_url"] = f"https://en.wiktionary.org/wiki/{word}#Japanese" if ety and r.get("origin") else None
+        return r
+    return _ai_extra(f"wpat:{lang}:{word}:{reading}", make)
+
+
+def kanji_history(k, lang="en"):
+    lang = "ja" if lang == "ja" else "en"
+    def make():
+        raw = wikt_raw(k)
+        ja = wikt_section(raw, "Japanese", None, 4000)
+        kyu = re.search(r"\|kyu=([^|}\s]+)", ja) or re.search(r"\{\{ja-kanji forms\|[^|}]+\|([^|}]+)", ja)
+        old = kyu.group(1) if kyu and kyu.group(1) != k else ""
+        src = {"k": k, "japanese": ja, "glyph": wikt_section(raw, "Chinese", "Glyph origin", 2000) or wikt_section(raw, "Translingual", "Glyph origin", 2000)}
+        if old:
+            raw2 = wikt_raw(old)
+            src["old_glyph"] = wikt_section(raw2, "Chinese", "Glyph origin", 2500) or wikt_section(raw2, "Translingual", "Glyph origin", 2500)
+        known = known_vocab()
+        comp = [t for t, _r in jitendex_common(f"%{k}%", 12)]
+        comp = sorted(comp, key=lambda w: (w not in known, len(w)))[:6]
+        prompt = f"""Explain the history of the kanji 「{k}」 for a Japanese learner. {LANG_NOTE[lang]}
+Use ONLY the Wiktionary wikitext below for historical claims (older forms, how the character was formed, sound/meaning components).
+If something isn't in the text, leave it out; if the text marks it as uncertain or debated, say so in "uncertain".
+
+Japanese section of 「{k}」:
+<<<{src['japanese']}>>>
+Glyph origin of 「{k}」:
+<<<{src['glyph']}>>>
+{f'Glyph origin of its older form 「{old}」:{chr(10)}<<<{src.get("old_glyph", "")}>>>' if old else ''}
+
+Modern compounds to show (pick 2-3, readings in hiragana): {', '.join(comp) or 'none'}
+
+Return ONLY JSON:
+{{"old_forms":[{{"form":"…","note":"e.g. kyūjitai, the form used before 1946"}}],
+ "formation":"pictogram | ideogram | compound ideogram | phono-semantic compound | simplified form | unknown",
+ "components":[{{"part":"…","role":"meaning|sound|shape","note":"…"}}],
+ "story":"2-3 short sentences tying it together",
+ "uncertain":"what is debated or unclear, or null",
+ "compounds":[{{"word":"…","reading":"…","meaning":"…"}}]}}"""
+        r = claude_json(prompt, timeout=120)
+        r["sources"] = [f"https://en.wiktionary.org/wiki/{k}"] + ([f"https://en.wiktionary.org/wiki/{old}"] if old else [])
+        return r
+    return _ai_extra(f"khist:{lang}:{k}", make)
+
 def book_recap(tid, ch, idx):
     """📜 "Previously on…": a short, spoiler-free reminder of where you are, from what you've read only."""
     def make():
@@ -4583,6 +4748,15 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             with db() as c:
                 rows = c.execute("SELECT point FROM hidden_grammar ORDER BY ts DESC").fetchall()
             return self.send(200, {"points": [{"point": r[0], "level": (IX.points.get(r[0]) or {}).get("level"), "meaning": (IX.points.get(r[0]) or {}).get("meaning", "")} for r in rows]})
+        if p == "/api/define_ja":
+            return self.send(200, ja_define(q.get("w") or "", q.get("r") or ""))
+        if p in ("/api/word_patterns", "/api/kanji_history"):
+            try:
+                d = word_patterns(q.get("w") or "", q.get("r") or "", q.get("lang") or "en") if p == "/api/word_patterns" \
+                    else kanji_history(q.get("k") or "", q.get("lang") or "en")
+                return self.send(200, {"data": d})
+            except Exception as ex:      # noqa: BLE001
+                return self.send(200, {"error": str(ex)})
         if p == "/api/grammar/library":
             lv = [x for x in (q.get("levels") or "N1,N2").split(",") if x]
             return self.send(200, grammar_library(set(lv)))

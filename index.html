@@ -538,6 +538,15 @@ a{color:var(--accent)}
 .hpanel table.kw{width:100%;border-collapse:collapse}.hpanel .kw td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .hpanel .kw .w{font-size:20px;white-space:nowrap}.hpanel .kw rt{font-size:11px;color:var(--muted)}.hpanel .kw .m{font-size:13px}.hpanel .kw .t{color:var(--muted);font-size:12px;white-space:nowrap}
 .hpanel .kw tr.done{opacity:.45}
+.wx{margin:8px 0 2px}.wx .jsw{font-size:12px}
+.wpat,.khist{margin-top:6px;border-top:1px solid var(--line);padding-top:6px}.wpat summary,.khist summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.wpb,.khbox{font-size:13px;line-height:1.55}.wpb p{margin:6px 0}
+.wparts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}.wparts span{padding:2px 8px;border:1px solid var(--line);border-radius:8px}.wparts b{font:600 16px "Hiragino Mincho ProN",serif}.wparts i{color:var(--muted)}
+.wex{margin:4px 0;padding-left:18px}.wex b,.kcpd b{font:600 15px "Hiragino Mincho ProN",serif}
+.khrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.khb{font:600 15px "Hiragino Mincho ProN",serif}.khb.on{border-color:var(--accent,#d98b4a)}
+.khbox{padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:4px}
+.khh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kbigc{font:600 34px "Hiragino Mincho ProN",serif}.kold b{font:600 26px "Hiragino Mincho ProN",serif}
+.kform{font-size:12px;color:var(--muted);text-transform:capitalize}.kcomp{margin:4px 0;padding-left:18px}.kcpd{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
 .xtag{display:inline-block;font:600 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px dashed var(--muted);color:var(--muted);margin:0 4px;vertical-align:.15em;white-space:nowrap}
 .comfbtn.on{border-color:var(--known);color:var(--known)}
 .glib{font-size:13px;color:var(--muted);margin:6px 0 2px}
@@ -3800,10 +3809,62 @@ function defsHTML(d) {
 
 async function loadDefs(p, t) {
   const box = p.querySelector(".defs");
+  const word = t.d || t.w || t.s, ja = explLang === "ja";
   try {
-    const d = await api(`/api/define?d=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}&w=${encodeURIComponent(t.w)}&r=${encodeURIComponent(t.r || "")}`);
-    if (pop === p) box.innerHTML = defsHTML(d);
+    if (ja) {
+      const d = await api(`/api/define_ja?w=${encodeURIComponent(word)}&r=${encodeURIComponent(t.r || "")}`);
+      if (pop !== p) return;
+      box.innerHTML = d.entries?.length ? d.entries.map(e => `<div class="ent"><div class="hw">${esc(e.term)}${e.reading ? `【${esc(e.reading)}】` : ""}</div>
+          <ol>${e.glosses.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.examples?.[0] ? `<div class="ex">${esc(e.examples[0])}</div>` : ""}</div>`).join("")
+          + `<div class="hint">国語辞典: <a href="${esc(d.url)}" target="_blank" rel="noopener">Wiktionary</a> (CC BY-SA)</div>`
+        : `<div class="empty">${d.missing ? "The Japanese dictionary isn't installed (tools/import_ja_dict.py)." : "この言葉は国語辞典にありません。"}</div>`;
+    } else {
+      const d = await api(`/api/define?d=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}&w=${encodeURIComponent(t.w)}&r=${encodeURIComponent(t.r || "")}`);
+      if (pop === p) box.innerHTML = defsHTML(d);
+    }
   } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  if (pop === p && /[\u4e00-\u9fff]/.test(word)) wordExtras(p, box, t, word);
+}
+// 日本語で説明 (English stays the default) + 🧩 Word patterns & origins, folded until you open it
+let explLang = store.get("explLang", "en");
+function wordExtras(p, box, t, word) {
+  const ja = explLang === "ja";
+  box.insertAdjacentHTML("beforeend", `<div class="wx"><button class="jsw" title="${ja ? "Back to English" : "Short explanations in plain Japanese, and a Japanese–Japanese dictionary"}">${ja ? "English" : "日本語で説明"}</button></div>
+    <details class="wpat"${store.get("wpatOpen", false) ? " open" : ""}><summary>🧩 ${ja ? "言葉のしくみと由来" : "Word patterns & origins"}</summary><div class="wpb"></div></details>`);
+  box.querySelector(".jsw").onclick = e => { e.stopPropagation(); explLang = ja ? "en" : "ja"; store.set("explLang", explLang); loadDefs(p, t); };
+  const det = box.querySelector(".wpat"), wpb = det.querySelector(".wpb");
+  const fill = async () => {
+    if (wpb.dataset.done) return; wpb.dataset.done = 1;
+    wpb.innerHTML = `<span class="hint">${ja ? "考えています…" : "Working it out…"}</span> <span class="plspin"></span>`;
+    const r = await api(`/api/word_patterns?w=${encodeURIComponent(word)}&r=${encodeURIComponent(t.r || "")}&lang=${explLang}`).catch(e => ({error: e.message}));
+    if (pop !== p) return;
+    if (r.error || !r.data) { wpb.innerHTML = `<div class="empty">${esc(r.error || "no answer")}</div>`; delete wpb.dataset.done; return; }
+    const d = r.data;
+    wpb.innerHTML = `<div class="wparts">${((d.parts || []).some(x => x.role !== "kanji") ? d.parts.filter(x => x.role !== "kanji") : d.parts || []).map(x => `<span><b>${esc(x.part)}</b> <small>${esc(x.reading || "")}</small> ${esc(x.meaning || "")}</span>`).join("<i>+</i>")}</div>
+      <p>${esc(d.pattern || "")}</p>
+      ${(d.examples || []).length ? `<ul class="wex">${d.examples.map(x => `<li><b>${esc(x.word)}</b> <small>${esc(x.reading || "")}</small> ${esc(x.meaning || "")}${x.familiar ? ` <span class="xtag">${ja ? "知っている" : "you know this"}</span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${d.origin ? `<p class="worig">📜 ${esc(d.origin)}${d.origin_uncertain ? ` <span class="xtag">${ja ? "不確か" : "uncertain"}</span>` : ""}${d.origin_url ? ` <a href="${esc(d.origin_url)}" target="_blank" rel="noopener">source</a>` : ""}</p>` : ""}
+      <div class="khrow">${[...new Set([...word].filter(c => /[\u4e00-\u9fff]/.test(c)))].map(c => `<button class="khb" data-k="${esc(c)}" title="${ja ? "この漢字の歴史" : "This kanji's history: older forms, how it was built"}">${esc(c)} 📜</button>`).join("")}</div>
+      <div class="khbox" hidden></div><div class="hint">${ja ? "Claudeが作成。細かい点は間違うことがあります。" : "Written by Claude from the dictionary, your Anki words and Wiktionary; a detail can be off."}</div>`;
+    wpb.querySelectorAll(".khb").forEach(b => b.onclick = e => { e.stopPropagation(); wpb.querySelectorAll(".khb").forEach(x => x.classList.toggle("on", x === b)); kanjiHistory(wpb.querySelector(".khbox"), b.dataset.k); });
+  };
+  det.addEventListener("toggle", () => { store.set("wpatOpen", det.open); if (det.open) fill(); });
+  if (det.open) fill();
+}
+// 📜 a kanji's history: older forms, how it was built (sound / meaning parts), modern words; sources linked
+async function kanjiHistory(box, k) {
+  const ja = explLang === "ja";
+  box.hidden = false; box.innerHTML = `<span class="hint">${ja ? "調べています…" : "Looking it up…"}</span> <span class="plspin"></span>`;
+  const r = await api(`/api/kanji_history?k=${encodeURIComponent(k)}&lang=${explLang}`).catch(e => ({error: e.message}));
+  if (r.error || !r.data) { box.innerHTML = `<div class="empty">${esc(r.error || "no answer")}</div>`; return; }
+  const d = r.data;
+  box.innerHTML = `<div class="khh"><span class="kbigc">${esc(k)}</span>${(d.old_forms || []).map(o => `<span class="kold" title="${esc(o.note || "")}">← <b>${esc(o.form)}</b> <small>${esc(o.note || "")}</small></span>`).join("")}</div>
+    ${d.formation && d.formation !== "unknown" ? `<div class="kform">${esc(d.formation)}</div>` : ""}
+    ${(d.components || []).length ? `<ul class="kcomp">${d.components.map(c => `<li><b>${esc(c.part)}</b> <span class="xtag">${esc(c.role)}</span> ${esc(c.note || "")}</li>`).join("")}</ul>` : ""}
+    <p>${esc(d.story || "")}</p>
+    ${d.uncertain ? `<p class="hint">⚠ ${esc(d.uncertain)}</p>` : ""}
+    ${(d.compounds || []).length ? `<div class="kcpd">${d.compounds.map(c => `<span><b>${esc(c.word)}</b> <small>${esc(c.reading || "")}</small> ${esc(c.meaning || "")}</span>`).join("")}</div>` : ""}
+    <div class="hint">${ja ? "出典" : "Sources"}: ${(d.sources || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split("/wiki/")[1] || u))}</a>`).join(", ")} (Wiktionary)</div>`;
 }
 
 // 🔊 word pronunciation: native recording (JapanesePod101, like Yomitan) or VOICEVOX
@@ -3990,6 +4051,7 @@ function renderKanji(p, d, kEl) {
         <span class="kw">${inText.has(w.w) ? "◆ " : ""}${esc(w.w)}</span><span class="kr">${esc(w.r)}</span>
         ${w.lv ? `<span class="lvb${LVN[w.lv] >= 3 ? " easy" : ""}">${esc(w.lv)}</span>` : ""}<span class="km">${esc(w.m)}</span></li>`).join("")}</ul>
       ${!kanjiBig && words.length > 4 ? `<a href="#" class="kmore">+${words.length - 4} more words…</a>` : ""}` : ""}
+    <details class="khist"><summary>📜 ${explLang === "ja" ? "漢字の歴史" : "Character history"}</summary><div class="khbox"></div></details>
     <div class="row">
       ${d.status === "new" || d.status === "suspended" ? `<button class="primary" id="kadd" title="Make this kanji's card due today in Anki ">＋ Add to today's kanji reviews</button>` : ""}
       ${d.status === "missing" ? `<button class="primary" id="kadd" title="Create a kanji card in Anki, due today">＋ Add to kanji deck</button>` : ""}
@@ -3997,6 +4059,8 @@ function renderKanji(p, d, kEl) {
     ${d.status === "missing" && (d.meanings || []).length ? `<div class="hint">Dictionary: ${esc(d.meanings.join(", "))}</div>` : ""}`;
   const toggle = e => { if (e) { e.preventDefault(); e.stopPropagation(); } kanjiBig = !kanjiBig; store.set("kanjiBig", kanjiBig); renderKanji(p, d, kEl); placeKanji(p, kEl); };
   p.querySelector(".kexp").onclick = toggle;
+  const kh = p.querySelector(".khist");
+  kh.addEventListener("toggle", () => { if (kh.open && !kh.dataset.done) { kh.dataset.done = 1; kanjiHistory(kh.querySelector(".khbox"), d.k); } });
   p.querySelector(".kmore")?.addEventListener("click", toggle);
   p.querySelectorAll(".kplay").forEach(b => b.onclick = () => new Audio("/api/audio?text=" + encodeURIComponent(b.dataset.say)).play().catch(() => toast("VOICEVOX not reachable")));
   p.querySelector("button[data-nid]")?.addEventListener("click", () => api("/api/open_note?nid=" + d.nid).then(() => toast("Opened in Anki's browser")));
