@@ -1738,6 +1738,7 @@ def text_payload(tid, ch=None):
         fin = c.execute("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         saved = c.execute("SELECT idx, off FROM positions WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
         extra["last_pin"] = last_pin(c, tid)
+        extra["last_read"] = last_read(c, tid)        # for 📜 "previously on…" after a break
         if book and t["kind"] == "book":
             sp = sync_payload(c, tid, ch)
             if sp:

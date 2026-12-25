@@ -526,6 +526,17 @@ a{color:var(--accent)}
 .bookhead{color:var(--muted);font-size:12px;margin-bottom:2px}
 .chnav{display:flex;gap:8px;align-items:center;margin:28px 0 8px;font-size:13px}
 .chnav .sp{flex:1}
+.hp-back{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45)}
+.hpanel{position:absolute;right:0;top:0;bottom:0;width:min(520px,94vw);background:var(--bg);border-left:1px solid var(--line);display:flex;flex-direction:column;box-shadow:-4px 0 24px rgba(0,0,0,.4)}
+.hpanel .chh{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.hpanel .chh b{flex:1;font-size:15px}
+.hpanel .hpb{padding:14px 18px;overflow-y:auto;font:15px/1.7 -apple-system,"Hiragino Sans",sans-serif}
+.hpanel .recap li{margin-bottom:8px}.hpanel h4{margin:16px 0 6px}
+.hpanel .who{list-style:none;padding:0;margin:0}.hpanel .who li{padding:8px 0;border-bottom:1px solid var(--line)}.hpanel .who b{font-size:17px}.hpanel .who .rd{color:var(--muted);font-size:13px;margin-left:6px}
+.hpanel .who div{font-size:14px;color:var(--muted)}
+.hpanel table.kw{width:100%;border-collapse:collapse}.hpanel .kw td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.hpanel .kw .w{font-size:20px;white-space:nowrap}.hpanel .kw rt{font-size:11px;color:var(--muted)}.hpanel .kw .m{font-size:13px}.hpanel .kw .t{color:var(--muted);font-size:12px;white-space:nowrap}
+.hpanel .kw tr.done{opacity:.45}
+.recapoffer{display:flex;gap:10px;align-items:center;padding:10px 14px;margin:0 0 12px;border:1px solid var(--accent);border-radius:10px;background:var(--panel)}
 .chdrawer-back{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45)}
 .chdrawer{position:absolute;left:0;top:0;bottom:0;width:min(420px,92vw);background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column;box-shadow:4px 0 24px rgba(0,0,0,.4)}
 .chdrawer .chh{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.chdrawer .chh b{flex:1;font-size:14px}
@@ -805,26 +816,32 @@ const LENS = [["short", "Short", c => c < 80000], ["medium", "Medium", c => c >=
 const genreOk = i => !LIB.genre || new RegExp(LIB.genre, "i").test(i.genre || "");
 const lenOk = i => !LIB.len || (i.kind === "book" && (LENS.find(l => l[0] === LIB.len) || [, , () => true])[2](i.chars || 0));
 // the series a volume belongs to: 狼と香辛料XII (電撃文庫) -> 狼と香辛料 · 涼宮ハルヒの退屈 「涼宮ハルヒ」シリーズ -> 涼宮ハルヒ
-const _skey = new Map(); let LIB_BR = [];
-function libSeriesNames() {     // series named somewhere as 「X」シリーズ, longest first
-  LIB_BR = [...new Set(libItems.map(i => (i.title.normalize("NFKC").match(/「([^」]{3,})」シリーズ/) || [])[1]).filter(Boolean))].sort((a, b) => b.length - a.length);
+const _skey = new Map(); let LIB_BR = [], LIB_KEYS = [];
+// first guess at a book's series from its title alone
+function rawSeries(title) {
+  let t = title.normalize("NFKC").replace(/^([【\[][^】\]]*[】\]]\s*)+/, "");     // 【小説30巻】本好きの… -> 本好きの…
+  const br = t.match(/[「『]([^」』]{2,})[」』]シリーズ/);
+  if (br) return br[1];
+  t = t.replace(/([\s　]*[(（【\[][^)）】\]]*[)）】\]])+\s*$/, "");
+  const r = t.match(/^(.*?[^\x00-\x7F])[IVXL]+(?=$|[^A-Za-z])/);
+  let k = (r ? r[1] : t.split(/[\s　]*[0-9(（【\[]/)[0] || "").trim();
+  // the name before the subtitle: 本好きの下剋上~司書に… · 天と地の守り人 第三部 · 響け! ユーフォニアム 北宇治…
+  const m = k.match(/^(.{4,}?)[\s　〜～~「『第:]/);
+  return (m ? m[1] : k).replace(/[\s　:：\-‐~〜～!！]+$/, "").trim() || k || t.trim();
+}
+function libSeriesNames() {     // every series name in the library, shortest first: a longer one that starts with it joins it
+  LIB_BR = [...new Set(libItems.map(i => (i.title.normalize("NFKC").match(/[「『]([^」』]{3,})[」』]シリーズ/) || [])[1]).filter(Boolean))];
+  LIB_KEYS = [...new Set([...LIB_BR, ...libItems.filter(i => i.kind === "book").map(i => rawSeries(i.title))])].filter(k => k.length >= 4).sort((a, b) => a.length - b.length);
   _skey.clear();
 }
+// the series a volume belongs to: 狼と香辛料XII (電撃文庫) -> 狼と香辛料 · 涼宮ハルヒの退屈 「涼宮ハルヒ」シリーズ -> 涼宮ハルヒ
 const libSeriesKey = i => {
   // manga: one card per series, whatever the edition tag (【特典ペーパー付き】【カラーページ増量版】【同人版】…)
   if (i.kind === "manga") return i.title.normalize("NFKC").replace(/[【\[(（][^】\])）]*[】\])）]/g, "").replace(/[\s　]*[:：]?\s*\d+$/, "").trim();
   if (i.kind !== "book") return "";
   if (_skey.has(i.title)) return _skey.get(i.title);
-  let t = i.title.normalize("NFKC"), k;
-  const br = t.match(/「([^」]{2,})」シリーズ/);
-  if (br) k = br[1];
-  else {
-    t = t.replace(/([\s　]*[(（【\[][^)）】\]]*[)）】\]])+\s*$/, "");
-    const r = t.match(/^(.*?[^\x00-\x7F])[IVXL]+(?=$|[^A-Za-z])/);
-    k = (r ? r[1] : t.split(/[\s　]*[～〜~0-9(（【\[]/)[0] || "").trim();
-    // 涼宮ハルヒの憂鬱 joins 涼宮ハルヒ when other volumes name that series
-    for (const b of LIB_BR) if (k !== b && k.startsWith(b)) { k = b; break; }
-  }
+  let k = rawSeries(i.title);
+  for (const b of LIB_KEYS) if (b !== k && k.startsWith(b)) { k = b; break; }     // Re:ゼロから始める異世界生活Ex -> Re:ゼロから始める異世界生活
   _skey.set(i.title, k); return k;
 };
 const libPct = i => i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
@@ -979,7 +996,8 @@ function drawLibGrid() {
     // no volume numbers to go by (涼宮ハルヒの憂鬱, …の溜息, …): reading order worked out once by Claude, remembered
     const order = (LIB.order ||= {})[LIB.series];
     if (order) sel.sort((a, b) => (order.indexOf(a.title) + 1 || 1e9) - (order.indexOf(b.title) + 1 || 1e9));
-    else if (sel.length > 2 && sel.filter(i => !libVol(i.title)).length > 1 && !LIB.orderAsked?.[LIB.series]) {
+    else if (sel.length > 2 && (sel.filter(i => !libVol(i.title)).length > 1 || new Set(sel.map(i => libVol(i.title))).size < sel.length * 0.8)
+             && !LIB.orderAsked?.[LIB.series]) {     // numbers missing or repeating (第一部 I, 第二部 I…): ask
       (LIB.orderAsked ||= {})[LIB.series] = true;
       const s0 = LIB.series;
       api("/api/series_order", {series: s0, titles: sel.map(i => i.title)}).then(r => {
@@ -1688,6 +1706,59 @@ function chapterNav(d, where) {
     ${ch >= n - 1 && nextVolume(d) ? `<button class="primary" data-nextvol="${nextVolume(d).id}" title="Open ${esc(nextVolume(d).title)}">次の巻 → ${esc(nextVolume(d).title.slice(0, 24))}</button>`
       : `<button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">次の章 →</button>`}</div>`;
 }
+// 📜 👥 🔑 one side panel for the reading helpers
+function helperPanel(title, html) {
+  document.querySelector(".hp-back")?.remove();
+  const back = document.createElement("div"); back.className = "hp-back";
+  back.innerHTML = `<div class="hpanel"><div class="chh"><b>${title}</b><button class="x" title="Close (Esc)">✕</button></div><div class="hpb">${html}</div></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); removeEventListener("keydown", k); };
+  const k = e => { if (e.key === "Escape") close(); };
+  addEventListener("keydown", k);
+  back.addEventListener("click", e => { if (e.target === back || e.target.closest(".x")) close(); });
+  return back.querySelector(".hpb");
+}
+const whereNow = () => { const [pos] = topSentence(); return {tid: cur.id, ch: cur.chapter || 0, idx: Math.max(0, pos || cur.position || 0)}; };
+const whoHTML = xs => `<ul class="who">${(xs || []).map(w => `<li><b>${esc(w.name)}</b> <span class="rd">${esc(w.reading || "")}</span><div>${esc(w.note || "")}</div></li>`).join("")}</ul>`;
+// 📜 back after a few days: a reminder of the story so far (asked for, or offered when you've been away 3+ days)
+async function showRecap(asked) {
+  const away = cur.last_read ? (Date.now() / 1000 - cur.last_read) / 86400 : 0;
+  if (!asked) {
+    if (away < 3 || !(cur.position > 0 || cur.chapter > 0) || sessionStorage.getItem("recap:" + cur.id)) return;
+    sessionStorage.setItem("recap:" + cur.id, "1");
+    $("#view").insertAdjacentHTML("afterbegin", `<div class="recapoffer" id="recapOffer">📜 It's been ${Math.round(away)} days. <button class="primary" id="recapYes">Previously on…</button><button id="recapNo">✕</button></div>`);
+    $("#recapYes").onclick = () => { $("#recapOffer")?.remove(); showRecap(true); };
+    $("#recapNo").onclick = () => $("#recapOffer")?.remove();
+    return;
+  }
+  const box = helperPanel("📜 Previously on… " + esc(cur.title), `<p class="hint">Reading what you've read so far (only that, no spoilers)…</p><span class="plspin"></span>`);
+  const r = await api("/api/recap", whereNow()).catch(e => ({error: e.message}));
+  if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't make a recap: ${esc(r.error || "no answer")}</p>`; return; }
+  box.innerHTML = `<ul class="recap">${(r.data.recap || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${r.data.who?.length ? `<h4>Who's who right now</h4>${whoHTML(r.data.who)}` : ""}
+    <p class="hint">From the pages you've read only. Written by Claude, so a detail can be off.</p>`;
+}
+async function showCharacters() {
+  const box = helperPanel("👥 Characters so far", `<p class="hint">Finding the people in what you've read…</p><span class="plspin"></span>`);
+  const r = await api("/api/characters", whereNow()).catch(e => ({error: e.message}));
+  if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't list them: ${esc(r.error || "no answer")}</p>`; return; }
+  box.innerHTML = whoHTML(r.data) + `<p class="hint">Only from the chapters you've read (up to this one). Made by Claude, so a reading can be off.</p>`;
+}
+// 🔑 the few words worth learning first for the rest of this book
+async function showKeyWords() {
+  const box = helperPanel("🔑 Key words for the rest of this book", `<p class="hint">Counting the words you don't know yet…</p><span class="plspin"></span>`);
+  const ws = await api(`/api/book_words/${cur.id}?ch=${cur.chapter || 0}`).catch(() => []);
+  if (!ws.length) { box.innerHTML = `<p class="hint">Nothing stands out: you know the words that come up often. 🎉</p>`; return; }
+  box.innerHTML = `<p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
+    <table class="kw">${ws.map(w => `<tr data-w="${esc(w.word)}"><td class="w"><ruby>${esc(w.word)}<rt>${esc(w.reading)}</rt></ruby></td>
+      <td class="m">${esc(w.meaning)}${w.lv ? ` <span class="lvb">${esc(w.lv)}</span>` : ""}</td><td class="t">${w.times}×</td>
+      <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>`;
+  box.onclick = async e => {
+    const b = e.target.closest(".kwk"); if (!b) return;
+    const w = b.closest("tr").dataset.w;
+    await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save"));
+    b.closest("tr").classList.add("done"); b.textContent = "✓ known"; b.disabled = true;
+  };
+}
 // ☰ every chapter with how much you've read, as a drawer
 function chapterDrawer() {
   document.querySelector(".chdrawer-back")?.remove();
@@ -1725,6 +1796,9 @@ function renderText() {
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>` : ""}
+      ${book ? `<button id="recapBtn" title="📜 Previously on…: a short spoiler-free reminder of where you are">📜 Recap</button>
+        <button id="charsBtn" title="👥 Characters so far, with readings (only from what you've read)">👥</button>
+        <button id="kwBtn" title="🔑 Key words: the words you don't know yet that come up most in the rest of this book">🔑</button>` : ""}
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
@@ -1749,6 +1823,10 @@ function renderText() {
   bindReadBanner();
   $("#keepBtn")?.addEventListener("click", toggleKeep);
   $("#shadowBtn").onclick = startShadow;
+  $("#recapBtn")?.addEventListener("click", () => showRecap(true));
+  $("#charsBtn")?.addEventListener("click", showCharacters);
+  $("#kwBtn")?.addEventListener("click", showKeyWords);
+  if (book) showRecap(false);
   $("#listenBtn")?.addEventListener("click", bookListen);
   $("#topBtn").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#pinGo")?.addEventListener("click", goPin);
