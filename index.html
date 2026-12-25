@@ -3286,6 +3286,8 @@ async function playMedia(id, autoplay) {
       <button id="subNow" title="Press when the next line starts being spoken: lines the subtitles up in one go">⏱ Line starts now</button>
       <span class="sp"></span>
       <button id="subRep" title="Hear the current line again (S)">↺ Line</button>
+      <button id="subEach" title="Pause after every line, so you can read it and look words up (press play to go on)">⏸ Each line</button>
+      <button id="subShadow" title="Shadowing: after each line the video pauses long enough for you to say it out loud, then goes on">🗣 Shadow</button>
       <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
       <button id="subList" title="All lines; click one to jump there">☰ All lines</button>
       <button id="pFs" title="Full screen with the subtitles on the picture (F, or double-click the video)">⛶ Full screen</button></div>
@@ -3298,6 +3300,9 @@ async function playMedia(id, autoplay) {
   $$("[data-off]").forEach(b => b.onclick = () => setOffset(PV.offset + +b.dataset.off));
   $("#subNow").onclick = lineStartsNow;
   $("#subRep").onclick = replayLine;
+  const modeBtns = () => { $("#subEach").classList.toggle("on", PV.lineMode === "each"); $("#subShadow").classList.toggle("on", PV.lineMode === "shadow"); };
+  $("#subEach").onclick = () => { PV.lineMode = PV.lineMode === "each" ? null : "each"; modeBtns(); toast(PV.lineMode ? "⏸ Pauses after each line" : "Plays straight through"); };
+  $("#subShadow").onclick = () => { PV.lineMode = PV.lineMode === "shadow" ? null : "shadow"; modeBtns(); toast(PV.lineMode ? "🗣 Shadowing: say each line after it's spoken" : "Plays straight through"); };
   $("#sfIn").onclick = () => { store.set("subFs", Math.min(44, subFs() + 2)); applySubFs(); };
   $("#sfOut").onclick = () => { store.set("subFs", Math.max(16, subFs() - 2)); applySubFs(); };
   $("#pFs").onclick = toggleFs; $("#fsExit").onclick = toggleFs;
@@ -3413,6 +3418,15 @@ function onTime() {
   savePV();
   if (!PV.cues.length) return;
   const k = cueAt(v.currentTime - PV.offset);
+  // ⏸ each line / 🗣 shadow: stop once the line just spoken is over
+  const done = PV.lastShown != null ? PV.cues[PV.lastShown] : null;
+  if (PV.lineMode && done && !v.paused && PV.stoppedAt !== PV.lastShown && v.currentTime - PV.offset >= done.t1) {
+    PV.stoppedAt = PV.lastShown; v.pause();
+    if (PV.lineMode === "shadow") {
+      clearTimeout(PV.shadowT);
+      PV.shadowT = setTimeout(() => { if (PV && v.paused && PV.lineMode === "shadow") v.play(); }, ((done.t1 - done.t0) * 1.3 + 0.8) * 1000);
+    }
+  }
   if (k === PV.cueI) return;
   PV.cueI = k;
   const line = $("#subLine");
@@ -3602,9 +3616,12 @@ async function ankiSentence(i, el, word) {
   $("#afAdd", p).onclick = async () => {
     const b = $("#afAdd", p); b.disabled = true; b.textContent = "Adding…";
     try {
+      const s = cur.sentences[i], bt = cur.sync && bookTime(i);
+      const clip = PV && s && s.t1 != null ? {media: PV.id, t0: s.t0 + PV.offset, t1: s.t1 + PV.offset}
+        : bt ? {book: cur.id, part: bt[0], t0: bt[1], t1: bt[2]} : null;
       const r = await api("/api/anki/sentence", {text, english: $("#afEn", p).value, point: $("#afPoint", p).value,
-        highlight: $("#afHl", p).value, force: !!b.dataset.force});
-      closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.audio ? " · 🔊 with audio" : ""}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
+        highlight: $("#afHl", p).value, force: !!b.dataset.force, ...(clip ? {clip} : {})});
+      closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.audio === "voice" ? (PV ? " · 🎙 with the real line and a screenshot" : " · 🎙 with the narrator's voice") : r.audio ? " · 🔊 with audio" : ""}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
     } catch (e) { b.disabled = false; b.textContent = "Add card"; $("#afWarn", p).textContent = e.message.replace(/^Anki: /, ""); }
   };
 }
