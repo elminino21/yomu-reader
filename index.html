@@ -844,7 +844,7 @@ function libSeriesNames() {     // every series name in the library, shortest fi
 // the series a volume belongs to: 狼と香辛料XII (電撃文庫) -> 狼と香辛料 · 涼宮ハルヒの退屈 「涼宮ハルヒ」シリーズ -> 涼宮ハルヒ
 const libSeriesKey = i => {
   // manga: one card per series, whatever the edition tag (【特典ペーパー付き】【カラーページ増量版】【同人版】…)
-  if (i.kind === "manga") return i.title.normalize("NFKC").replace(/[【\[(（][^】\])）]*[】\])）]/g, "").replace(/[\s　]*[:：]?\s*\d+$/, "").trim();
+  if (i.kind === "manga") return i.title.normalize("NFKC").replace(/[【\[(（][^】\])）]*[】\])）]/g, "").replace(/[\s　]*[:：]?\s*第?\d+巻?$/, "").trim();
   if (i.kind !== "book") return "";
   if (_skey.has(i.title)) return _skey.get(i.title);
   let k = rawSeries(i.title);
