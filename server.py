@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sqlite3
 import threading
+import unicodedata
 import time
 import urllib.parse
 import urllib.request
@@ -455,6 +456,7 @@ class AnkiIndex:
             d = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
             self.kanji, self.vocab, self.points, self.built = d["kanji"], d.get("vocab", {}), d["points"], d["built"]
             self.kanji_first = d.get("kanji_first", {})
+            merge_extra_grammar(self.points)
             return True
         return False
 
@@ -559,6 +561,7 @@ class AnkiIndex:
         CACHE.mkdir(exist_ok=True)
         INDEX_FILE.write_text(json.dumps({"kanji": kanji, "points": points, "kanji_first": first,
                                           "vocab": vocab, "built": self.built}, ensure_ascii=False), encoding="utf-8")
+        merge_extra_grammar(self.points)       # after saving: the extras never go into the Anki cache
         return {"seconds": round(time.time() - t0, 1), **self.summary()}
 
     def vocab_known(self, word):
@@ -628,6 +631,11 @@ def init_db():
         c.execute("""CREATE TABLE IF NOT EXISTS saved(id INTEGER PRIMARY KEY, text_id INTEGER, chapter INTEGER, idx INTEGER,
                      text TEXT, reason TEXT, note TEXT, points TEXT, ts REAL)""")
         c.execute("CREATE TABLE IF NOT EXISTS grammar_seen(point TEXT, text_id INTEGER, chapter INTEGER, idx INTEGER, ts REAL)")
+        # 📈 grammar across the whole library (sampled per book) and a few real sentences per point
+        c.execute("CREATE TABLE IF NOT EXISTS grammar_lib(text_id INTEGER, point TEXT, n INTEGER, PRIMARY KEY(text_id, point))")
+        c.execute("CREATE TABLE IF NOT EXISTS grammar_lib_done(text_id INTEGER PRIMARY KEY, sig TEXT, sampled INTEGER, ts REAL)")
+        c.execute("""CREATE TABLE IF NOT EXISTS grammar_lib_ex(point TEXT, text_id INTEGER, chapter INTEGER, idx INTEGER, sent TEXT,
+                     PRIMARY KEY(point, text_id))""")
         c.execute("CREATE INDEX IF NOT EXISTS grammar_seen_p ON grammar_seen(point)")
         c.execute("CREATE TABLE IF NOT EXISTS weak_pending(point TEXT PRIMARY KEY, op TEXT, ts REAL)")
         c.execute("CREATE TABLE IF NOT EXISTS hidden_grammar(point TEXT PRIMARY KEY, ts REAL)")
@@ -666,6 +674,7 @@ def init_db():
     sync_db_init()
     threading.Thread(target=media_cleanup_loop, daemon=True).start()
     threading.Thread(target=known_pct_loop, daemon=True).start()
+    threading.Thread(target=grammar_lib_loop, daemon=True).start()
 
 
 def sentence_size(text):
@@ -2285,6 +2294,166 @@ def known_pct_loop():
         time.sleep(300)
 
 
+# ---------------------------------------------------------------- 📈 grammar you actually meet
+# Extra points (not in your deck) come from Hanabira's free JLPT lists (CC BY 4.0, hanabira.org): only the N1/N2
+# points your deck doesn't have. They're shown in the reader marked "not in deck" and never written to Anki.
+EXTRA_DIR = Path(os.path.expanduser(_user_cfg.get("grammar_extra_dir") or str(DATA.parent / "jlpt_sources" / "hanabira_json")))
+EXTRA = {}          # point -> {formation, explain, examples, src}
+
+
+def _gcore(s):
+    s = unicodedata.normalize("NFKC", s)
+    return re.sub(r"\(.*?\)|（.*?）|[A-Za-z~〜～・、。/\s\-…+]", "", s)
+
+
+def merge_extra_grammar(points):
+    if not EXTRA_DIR.is_dir():
+        return
+    try:
+        deck = {_gcore(k.split(" · ")[0]) for k in points if not points[k].get("extra")}
+        deck = {d for d in deck if len(d) >= 2}
+        added = {}
+        for lv in ("N1", "N2"):
+            f = EXTRA_DIR / f"grammar_{lv}.json"
+            if not f.exists():
+                continue
+            for it in json.loads(f.read_text(encoding="utf-8")):
+                title = it.get("title") or ""
+                core = _gcore(title)
+                if not core or any(core in d or d in core for d in deck):
+                    continue                                   # your deck already has it
+                t = re.sub(r"[\(（][^)）]*[)）]", " ", title)
+                t = re.sub(r"[A-Za-z]+|[+。、！？!?]", " ", t)
+                parts = [x for x in re.split(r"[\s〜～~・…]+", t) if re.search(r"[ぁ-んァ-ヶ一-龯]", x)]
+                sig = [[grammar_key(tok) for tok in tokenize(x, SplitMode.A) if tok[4] != "補助記号"] for x in parts]
+                sig = [x for x in sig if x]
+                if not sig or core in ("それが",):          # それが "however" can't be told from それが "that one"
+                    continue
+                flat = [k for x in sig for k in x if k not in ("た/助動詞", "だ/助動詞")]
+                if len(flat) == 1 and flat[0].split("/")[1] in ("動詞", "名詞", "形容詞"):
+                    continue                                   # 抜く alone is just the verb
+                exs = [e for e in it.get("examples", []) if e.get("jp")]
+                hits = sum(bool(find_parts([grammar_key(tk) for tk in tokenize(e["jp"], SplitMode.A)], sig)) for e in exs)
+                if not exs or hits * 2 < len(exs):
+                    continue                                   # the pattern doesn't find its own examples: skip it
+                name = "〜".join(parts)
+                if name in points and not points[name].get("extra"):
+                    continue
+                added[name] = {"level": lv, "meaning": (it.get("short_explanation") or "").strip(), "notes": [], "reviewed": 0,
+                               "sigs": [sig], "shared": [], "extra": "hanabira"}
+                EXTRA[name] = {"formation": it.get("formation") or "", "explain": it.get("long_explanation") or "",
+                               "examples": [{"jp": e["jp"], "en": e.get("en", "")} for e in exs[:3]], "title": title}
+        points.update(added)
+        print(f"extra grammar: {len(added)} points not in your deck (Hanabira N1/N2)")
+    except Exception as ex:      # noqa: BLE001
+        print("extra grammar:", ex)
+
+
+def grammar_lib_sig():
+    return f"{len(IX.points)}:{IX.built}:2"
+
+
+def grammar_lib_loop():
+    """Counts every grammar point across the library (up to 240 sentences per book, spread evenly), in the background."""
+    time.sleep(90)
+    while True:
+        try:
+            sig = grammar_lib_sig()
+            with db() as c:
+                todo = [r[0] for r in c.execute(
+                    "SELECT t.id FROM texts t LEFT JOIN grammar_lib_done d ON d.text_id=t.id WHERE t.removed IS NULL "
+                    "AND t.kind IN ('book','manga') AND (d.sig IS NULL OR d.sig != ?) ORDER BY t.updated DESC", (sig,))]
+                ex_n = Counter(r[0] for r in c.execute("SELECT point FROM grammar_lib_ex"))
+            for tid in todo:
+                if not IX.points:
+                    break
+                with db() as c:
+                    sents = [(ch, i, x) for ch, b in c.execute("SELECT idx, body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))
+                             for i, (_p, x) in enumerate(split_sentences(b or ""))]
+                sents = [s for s in sents if len(s[2]) >= 6]
+                step = max(1, len(sents) // 240)
+                cnt, ex = Counter(), []
+                for ch, i, x in sents[::step]:
+                    for m in {mm["point"] for mm in match_grammar(x)}:
+                        cnt[m] += 1
+                        if ex_n[m] < 8 and len(x) <= 90:
+                            ex_n[m] += 1; ex.append((m, tid, ch, i, x))
+                    time.sleep(0.001)
+                with db() as c:
+                    c.execute("DELETE FROM grammar_lib WHERE text_id=?", (tid,))
+                    c.executemany("INSERT INTO grammar_lib(text_id, point, n) VALUES(?,?,?)", [(tid, p, n) for p, n in cnt.items()])
+                    c.executemany("INSERT OR IGNORE INTO grammar_lib_ex(point, text_id, chapter, idx, sent) VALUES(?,?,?,?,?)", ex)
+                    c.execute("INSERT OR REPLACE INTO grammar_lib_done(text_id, sig, sampled, ts) VALUES(?,?,?,?)",
+                              (tid, sig, len(sents[::step]), time.time()))
+        except Exception as ex:      # noqa: BLE001
+            print("grammar library loop:", ex)
+        time.sleep(600)
+
+
+def grammar_library(levels):
+    hidden, weak = hidden_grammar(), weak_state()["points"]
+    seen = seen_counts()
+    with db() as c:
+        lib = {r[0]: (r[1], r[2]) for r in c.execute(
+            "SELECT g.point, SUM(g.n), COUNT(*) FROM grammar_lib g JOIN texts t ON t.id=g.text_id WHERE t.removed IS NULL GROUP BY g.point")}
+        done = c.execute("SELECT COUNT(*) FROM grammar_lib_done d JOIN texts t ON t.id=d.text_id WHERE t.removed IS NULL AND d.sig=?",
+                         (grammar_lib_sig(),)).fetchone()[0]
+        total = c.execute("SELECT COUNT(*) FROM texts WHERE removed IS NULL AND kind IN ('book','manga')").fetchone()[0]
+    out = []
+    for p, e in IX.points.items():
+        if levels and e["level"] not in levels:
+            continue
+        n, books = lib.get(p, (0, 0))
+        out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")),
+                    "lib": n, "books": books, "seen": seen.get(p, 0), "hidden": p in hidden, "weak": weak.get(p),
+                    "notes": len(e["notes"]), "reviewed": e["reviewed"]})
+    out.sort(key=lambda x: (-x["books"], -x["lib"], x["point"]))
+    return {"points": out, "scanned": done, "total": total}
+
+
+_CH_GRAMMAR = {}
+
+def chapter_grammar(tid, ch):
+    """文 the N1/N2 grammar in one chapter (each point counted once per sentence), plus extras; cached."""
+    key = (tid, ch, grammar_lib_sig())
+    if key not in _CH_GRAMMAR:
+        with db() as c:
+            sents = chapter_sentences(c, tid, ch)
+        cnt = Counter()
+        for x in sents:
+            for m in {mm["point"] for mm in match_grammar(x)}:
+                cnt[m] += 1
+        if len(_CH_GRAMMAR) > 60:
+            _CH_GRAMMAR.clear()
+        _CH_GRAMMAR[key] = cnt
+    cnt = _CH_GRAMMAR[key]
+    hidden, weak = hidden_grammar(), weak_state()["points"]
+    seen = seen_counts()
+    with db() as c:
+        lib = {r[0]: r[1] for r in c.execute("SELECT point, COUNT(*) FROM grammar_lib GROUP BY point")}
+    out = []
+    for p, n in cnt.items():
+        e = IX.points.get(p)
+        if not e or e["level"] not in ("N1", "N2") or p in hidden:
+            continue
+        out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")), "here": n,
+                    "books": lib.get(p, 0), "seen": seen.get(p, 0), "weak": weak.get(p)})
+    out.sort(key=lambda x: (not x["weak"], -x["here"], -x["books"]))
+    return out
+
+
+def grammar_lib_examples(point, limit=4):
+    with db() as c:
+        rows = c.execute("""SELECT x.text_id, x.chapter, x.idx, x.sent, t.title FROM grammar_lib_ex x JOIN texts t ON t.id=x.text_id
+                            WHERE x.point=? AND t.removed IS NULL LIMIT ?""", (point, limit)).fetchall()
+    out = []
+    for r in rows:
+        m = next((mm for mm in match_grammar(r["sent"]) if mm["point"] == point), None)
+        out.append({"jp": r["sent"], "spans": m["spans"] if m else [], "title": r["title"], "tid": r["text_id"],
+                    "ch": r["chapter"], "idx": r["idx"]})
+    return out
+
+
 def sync_parts(c, tid):
     return [{"part": r["part"], "dur": r["dur"]} for r in c.execute(
         "SELECT part, dur FROM book_audio WHERE text_id=? ORDER BY part", (tid,))]
@@ -3381,7 +3550,8 @@ def match_grammar(text):
                 found.append({"point": p, "level": e["level"], "meaning": e["meaning"],
                               "spans": [[toks[a][5], toks[b - 1][6]] for a, b in spans],
                               "b": toks[spans[0][0]][5], "e": toks[spans[-1][1] - 1][6],
-                              "notes": len(e["notes"]), "reviewed": e["reviewed"], "shared": e.get("shared", [])})
+                              "notes": len(e["notes"]), "reviewed": e["reviewed"], "shared": e.get("shared", []),
+                              "extra": bool(e.get("extra"))})
                 break
     # drop a match fully inside a longer match (に inside にもかかわらず)
     found.sort(key=lambda m: (m["b"], -(m["e"] - m["b"])))
@@ -3452,6 +3622,18 @@ def grammar_detail(point):
     e = IX.points.get(point)
     if not e:
         return None
+    with db() as c:
+        lib = c.execute("SELECT COALESCE(SUM(n),0), COUNT(*) FROM grammar_lib WHERE point=?", (point,)).fetchone()
+    libinfo = {"lib": lib[0], "books": lib[1], "lib_examples": grammar_lib_examples(point)}
+    if e.get("extra"):
+        x = EXTRA.get(point, {})
+        expl = "".join(f"<p>{html.escape(t)}</p>" for t in [x.get("explain", "")] if t)
+        if x.get("formation"):
+            expl += f"<p><b>Formation:</b> {html.escape(x['formation'])}</p>"
+        return {"point": point, "level": e["level"], "meaning": e["meaning"], "seen": seen_counts().get(point, 0),
+                "weak": None, "hidden": point in hidden_grammar(), "extra": True, "source": "Hanabira (hanabira.org, CC BY 4.0)",
+                "explain": expl, "examples": [{"jp": ex["jp"], "spans": [], "en": ex["en"], "nid": None} for ex in x.get("examples", [])],
+                "notes": 0, "reviewed": 0, "related": related_points(point), **libinfo}
     info = notes_info(e["notes"][:40])
     best, examples = None, []
     for n in info:
@@ -3467,7 +3649,7 @@ def grammar_detail(point):
             "weak": weak_state()["points"].get(point),
             "hidden": point in hidden_grammar(),
             "explain": best.get("explain", ""), "examples": examples, "notes": len(e["notes"]),
-            "reviewed": e["reviewed"], "related": related_points(point)}
+            "reviewed": e["reviewed"], "related": related_points(point), **libinfo}
 
 
 # ---------------------------------------------------------------- kanji mnemonic
@@ -4401,6 +4583,12 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             with db() as c:
                 rows = c.execute("SELECT point FROM hidden_grammar ORDER BY ts DESC").fetchall()
             return self.send(200, {"points": [{"point": r[0], "level": (IX.points.get(r[0]) or {}).get("level"), "meaning": (IX.points.get(r[0]) or {}).get("meaning", "")} for r in rows]})
+        if p == "/api/grammar/library":
+            lv = [x for x in (q.get("levels") or "N1,N2").split(",") if x]
+            return self.send(200, grammar_library(set(lv)))
+        mcg = re.fullmatch(r"/api/chapter_grammar/(\d+)", p)
+        if mcg:
+            return self.send(200, chapter_grammar(int(mcg.group(1)), int(q.get("ch") or 0)))
         if p == "/api/grammar/point":
             d = grammar_detail(q["point"])
             return self.send(200 if d else 404, d or {"error": "unknown point"})

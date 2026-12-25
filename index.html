@@ -538,6 +538,20 @@ a{color:var(--accent)}
 .hpanel table.kw{width:100%;border-collapse:collapse}.hpanel .kw td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .hpanel .kw .w{font-size:20px;white-space:nowrap}.hpanel .kw rt{font-size:11px;color:var(--muted)}.hpanel .kw .m{font-size:13px}.hpanel .kw .t{color:var(--muted);font-size:12px;white-space:nowrap}
 .hpanel .kw tr.done{opacity:.45}
+.xtag{display:inline-block;font:600 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px dashed var(--muted);color:var(--muted);margin:0 4px;vertical-align:.15em;white-space:nowrap}
+.comfbtn.on{border-color:var(--known);color:var(--known)}
+.glib{font-size:13px;color:var(--muted);margin:6px 0 2px}
+#gmeet .gmtabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.gmlist{display:flex;flex-direction:column}
+.gmr{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}.gmr:hover,.gmr.on{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.gmr .pt{font:600 16px "Hiragino Mincho ProN",serif}.gmr .mn{flex:1;min-width:180px;font-size:13px;color:var(--muted)}
+.gmr .n{font-size:12px;color:var(--muted);white-space:nowrap}.gmr .bar{width:80px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.gmr .bar i{display:block;height:100%;background:var(--accent,#d98b4a)}
+.gmd,.kwd{margin:4px 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.chprev{position:fixed;left:16px;bottom:70px;z-index:40;display:flex;gap:2px;opacity:.92;transition:opacity 1.2s}
+.chprev.gone{opacity:0;pointer-events:none}
+.chprev button{font-size:13px;background:var(--bg);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.chprev .go u{text-decoration-color:var(--muted)}
 .recapoffer{display:flex;gap:10px;align-items:center;padding:10px 14px;margin:0 0 12px;border:1px solid var(--accent);border-radius:10px;background:var(--panel)}
 .chdrawer-back{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45)}
 .chdrawer{position:absolute;left:0;top:0;bottom:0;width:min(420px,92vw);background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column;box-shadow:4px 0 24px rgba(0,0,0,.4)}
@@ -639,7 +653,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
       <div class="anki" id="anki">Anki…</div>
     </div>
     <button class="primary" id="newBtn" style="width:100%">+ New text</button>
-    <div class="side-row"><button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click">🎬 Watch</button></div>
+    <div class="side-row"><button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click">🎬 Watch</button><button id="gramBtn" title="📈 The N1/N2 grammar you actually meet in your books: how often, how you feel about it">📈 Grammar</button></div>
     <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
     <div class="side-row"><button id="statsBtn" title="Stats dashboard (opens in its own tab)">📊 Stats ↗</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
@@ -1139,7 +1153,7 @@ function toggleSide() { sideOn = !sideOn; if (!sideOn) { statsOn = readOpen = re
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn, #gramBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -1750,16 +1764,72 @@ async function showCharacters() {
   if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't list them: ${esc(r.error || "no answer")}</p>`; return; }
   box.innerHTML = whoHTML(r.data) + `<p class="hint">Only from the chapters you've read (up to this one). Made by Claude, so a reading can be off.</p>`;
 }
-// 🔑 the few words worth learning first for the rest of this book
+// 📈 the N1/N2 grammar you actually meet: across the library, how you feel about each point
+const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null};
+async function showGrammarMeet() {
+  leaveViews(); history.replaceState(null, "", "#grammar");
+  $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar you meet</h2><p class="empty">Counting…</p></div>`;
+  const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => null);
+  const root = $("#gmeet"); if (!root || !d) return;
+  const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
+  const max = Math.max(1, ...d.points.map(p => p.books));
+  const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
+  root.innerHTML = `<h2 class="title">📈 Grammar you meet</h2>
+    <p class="hint">Every N1/N2 point, ranked by how many of your books use it${d.scanned < d.total ? ` · still counting the library: ${d.scanned}/${d.total} books so far, so numbers will grow` : ""}.
+      The ones near the top are the ones that pay off. Mark what you're <b>✓ comfortable</b> with (hidden from previews), and <b>🛑 weak</b> what gives you trouble (Anki prioritizes it).
+      “not in deck” points are extras from Hanabira's free list, just so you notice them.</p>
+    <div class="ltabs gmtabs">${[["N1,N2", "N1 + N2"], ["N2", "N2"], ["N1", "N1"]].map(l => chip("lv", l, GM.lv)).join("")}<span class="sp"></span>
+      ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
+    <div class="gmlist">${pts.slice(0, 300).map(p => `<div class="gmr${GM.open === p.point ? " on" : ""}" data-p="${esc(p.point)}">
+        <span class="lv">${p.level}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+        <span class="mn">${esc(p.meaning || "")}</span>
+        <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
+        <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
+        ${GM.open === p.point ? `<div class="detail gmd"></div>` : ""}`).join("") || `<p class="empty">Nothing here.</p>`}</div>`;
+  root.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
+  root.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
+  root.querySelectorAll(".gmr").forEach(r => r.onclick = () => { GM.open = GM.open === r.dataset.p ? null : r.dataset.p; const y = scrollY; showGrammarMeet().then(() => scrollTo(0, y)); });
+  const det = root.querySelector(".gmd"); if (det) showPoint(det, GM.open);
+}
+// 文 + 🔑 before a chapter: a small note that fades by itself; nothing pops over the text
+const previewed = new Set();
+async function chapterPreview() {
+  if (cur?.kind !== "book" || store.get("chPreview", true) === false) return;
+  const key = cur.id + ":" + (cur.chapter || 0); if (previewed.has(key)) return; previewed.add(key);
+  const id = cur.id, ch = cur.chapter || 0;
+  const gs = await api(`/api/chapter_grammar/${id}?ch=${ch}`).catch(() => []);
+  if (!cur || cur.id !== id || (cur.chapter || 0) !== ch) return;
+  const fresh = gs.filter(g => (g.weak && g.weak !== "removing") || g.here >= 3 || (!g.seen && g.here >= 2));
+  if (!fresh.length) return;
+  document.querySelector(".chprev")?.remove();
+  const el = document.createElement("div"); el.className = "chprev";
+  el.innerHTML = `<button class="go" title="See them before you start (or any time with 🔑)">文 This chapter: ${fresh.length} N1/N2 grammar point${fresh.length > 1 ? "s" : ""}${fresh.some(g => g.weak) ? " · incl. 🛑 weak" : ""} · <u>preview</u></button><button class="x" title="Don't show these notes (turn back on in 🔑)">✕</button>`;
+  document.body.appendChild(el);
+  let t = setTimeout(() => el.classList.add("gone"), 7000);
+  el.onmouseenter = () => { clearTimeout(t); el.classList.remove("gone"); };
+  el.onmouseleave = () => { t = setTimeout(() => el.classList.add("gone"), 2500); };
+  el.addEventListener("transitionend", () => el.classList.contains("gone") && el.remove());
+  el.querySelector(".go").onclick = () => { el.remove(); showKeyWords(); };
+  el.querySelector(".x").onclick = () => { el.remove(); store.set("chPreview", false); toast("Chapter notes off · turn them back on in 🔑"); };
+}
+// 🔑 before you read: this chapter's N1/N2 grammar, then the few words worth learning for the rest of the book
 async function showKeyWords() {
-  const box = helperPanel("🔑 Key words for the rest of this book", `<p class="hint">Counting the words you don't know yet…</p><span class="plspin"></span>`);
-  const ws = await api(`/api/book_words/${cur.id}?ch=${cur.chapter || 0}`).catch(() => []);
-  if (!ws.length) { box.innerHTML = `<p class="hint">Nothing stands out: you know the words that come up often. 🎉</p>`; return; }
-  box.innerHTML = `<p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
+  const box = helperPanel("🔑 Before you read", `<p class="hint">Looking at this chapter…</p><span class="plspin"></span>`);
+  const [gs, ws] = await Promise.all([api(`/api/chapter_grammar/${cur.id}?ch=${cur.chapter || 0}`).catch(() => []), api(`/api/book_words/${cur.id}?ch=${cur.chapter || 0}`).catch(() => [])]);
+  const on = store.get("chPreview", true) !== false;
+  const gHTML = gs.length ? `<h4>文 Grammar in this chapter <span class="hint">N1/N2, most used first · click one for the explanation</span></h4>
+    <div class="gmlist">${gs.slice(0, 15).map(g => `<div class="gmr" data-p="${esc(g.point)}"><span class="lv">${g.level}</span><b class="pt">${esc(g.point)}</b>${g.extra ? `<span class="xtag">not in deck</span>` : ""}${g.weak && g.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+      <span class="mn">${esc(g.meaning || "")}</span><span class="n">${g.here}× here${g.seen ? "" : " · new to you"}</span></div>`).join("")}</div><div class="detail kwd" hidden></div>` : "";
+  const wHTML = ws.length ? `<h4>🔑 Key words for the rest of this book</h4><p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
     <table class="kw">${ws.map(w => `<tr data-w="${esc(w.word)}"><td class="w"><ruby>${esc(w.word)}<rt>${esc(w.reading)}</rt></ruby></td>
       <td class="m">${esc(w.meaning)}${w.lv ? ` <span class="lvb">${esc(w.lv)}</span>` : ""}</td><td class="t">${w.times}×</td>
-      <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>`;
+      <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>` : "";
+  box.innerHTML = (gHTML || wHTML ? gHTML + wHTML : `<p class="hint">Nothing stands out here: no new N1/N2 grammar and you know the words that come up often. 🎉</p>`)
+    + `<p class="hint"><label><input type="checkbox" id="chPrevOn" ${on ? "checked" : ""}> Show a short note when a chapter has N1/N2 grammar (it fades by itself)</label></p>`;
+  $("#chPrevOn").onchange = e => store.set("chPreview", e.target.checked);
   box.onclick = async e => {
+    const g = e.target.closest(".gmr");
+    if (g && !e.target.closest(".detail")) { const det = box.querySelector(".kwd"); box.querySelectorAll(".gmr").forEach(x => x.classList.toggle("on", x === g)); g.after(det); showPoint(det, g.dataset.p); return; }
     const b = e.target.closest(".kwk"); if (!b) return;
     const w = b.closest("tr").dataset.w;
     await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save"));
@@ -1833,7 +1903,7 @@ function renderText() {
   $("#recapBtn")?.addEventListener("click", () => showRecap(true));
   $("#charsBtn")?.addEventListener("click", showCharacters);
   $("#kwBtn")?.addEventListener("click", showKeyWords);
-  if (book) showRecap(false);
+  if (book) { showRecap(false); chapterPreview(); }
   $("#listenBtn")?.addEventListener("click", bookListen);
   $("#topBtn").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#pinGo")?.addEventListener("click", goPin);
@@ -2922,6 +2992,7 @@ async function fillGrammar(i, panel, showHidden) {
   const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}" title="Click: highlight it in the sentence and show the explanation and examples">
       ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
       ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag" title="You marked this weak: Anki shows 2 of its cards every day">🛑 weak</span>` : ""}
+      ${m.extra ? `<span class="xtag" title="Not in your Anki deck: from Hanabira's free N1/N2 list. Shown so you notice it; nothing changes in Anki">not in deck</span>` : ""}
       <span class="mn">${esc(m.meaning)}</span>
       ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}" title="Same words can be this point too: click to see it">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
       <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't really in this sentence. Hides it for this sentence only (no change in Anki)">✗</button>
@@ -3559,16 +3630,24 @@ async function showPoint(box, point) {
     for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; }
     return out + esc(x.jp.slice(pos));
   };
+  const libEx = d.lib_examples || [];
   box.innerHTML = `
-    <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>
-      <span class="sp"></span><span class="hint" title="How often the reader has found this point in what you read · how many of its Anki cards you've studied">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} cards reviewed</span>
-      ${weakButton(d.point, d.weak)}</div>
+    <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>${d.extra ? ` <span class="xtag">not in deck</span>` : ""}
+      <span class="sp"></span><span class="hint" title="How often the reader has found this point in what you read${d.extra ? "" : " · how many of its Anki cards you've studied"}">you've read it ${d.seen}×${d.extra ? "" : ` · ${d.reviewed}/${d.notes} cards reviewed`}</span>
+      ${d.extra ? "" : weakButton(d.point, d.weak)}
+      <button class="comfbtn${d.hidden ? " on" : ""}" data-comf="${esc(d.point)}" title="${d.hidden ? "Hidden as comfortable: click to show it again" : "I'm comfortable with it: hide it from the grammar views and chapter previews (no change in Anki)"}">${d.hidden ? "✓ Comfortable · undo" : "✓ Comfortable"}</button></div>
+    ${d.books ? `<div class="glib">📈 In your library: in <b>${d.books}</b> book${d.books > 1 ? "s" : ""} (${d.lib}× in the sampled pages)</div>` : ""}
     ${d.meaning ? `<div class="gsec">Meaning</div><div class="gmean">${esc(d.meaning)}</div>` : ""}
     ${d.explain ? `<div class="gsec">How it works</div><div class="explain">${d.explain}</div>` : `<div class="empty">No explanation in your notes.</div>`}
-    ${d.examples.length ? `<div class="gsec">Examples from your deck</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)} · <a href="#" data-nid="${x.nid}">open in Anki</a></small></div>`).join("") : ""}
+    ${libEx.length ? `<div class="gsec">From your books</div>` + libEx.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.title)} · <a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open there</a></small></div>`).join("") : ""}
+    ${d.examples.length ? `<div class="gsec">${d.extra ? "Examples" : "Examples from your deck"}</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)}${x.nid ? ` · <a href="#" data-nid="${x.nid}">open in Anki</a>` : ""}</small></div>`).join("") : ""}
+    ${d.extra ? `<div class="hint">Explanation: ${esc(d.source || "Hanabira")}</div>` : ""}
     ${d.related.length ? `<div class="gsec">Related in your deck</div><div class="rel">${d.related.map(r => `<button data-p="${esc(r.point)}" title="Open this related point">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div>` : ""}`;
   styleExplain(box.querySelector(".explain"), d.point);
   bindWeak(box, () => showPoint(box, point));
+  box.querySelector("[data-comf]")?.addEventListener("click", async e => { e.stopPropagation(); await hideGrammar(point, d.hidden ? "show" : "hide"); showPoint(box, point); });
+  box.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault(); document.querySelector(".hp-back")?.remove();
+    await openText(+a.dataset.goto, false, +a.dataset.ch); setTimeout(() => $("#s" + a.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
   box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
   box.querySelectorAll(".rel button").forEach(b => b.onclick = () => showPoint(box, b.dataset.p));
 }
@@ -4034,6 +4113,7 @@ document.addEventListener("keydown", e => {
 });
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
+$("#gramBtn").onclick = () => showGrammarMeet();
 $("#statsBtn").onclick = () => window.open("/stats", "yomu-stats");   // the dashboard opens in its own tab
 $("#savedBtn").onclick = () => showSaved();
 $("#watchBtn").onclick = () => showWatch();
@@ -4059,6 +4139,7 @@ addEventListener("hashchange", () => {
   if (h === "#nhk" && !inNHK) showNHK();
   else if (h === "#stats" && !$("#calBox")) showStats();
   else if (h === "#saved" && !$("#savedView")) showSaved();
+  else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h === "#settings" && !$("#settingsView")) showSettings();
   else if (h === "#library" && !$(".libview")) showLibrary();
   else if (h.startsWith("#library=") && LIB.series !== decodeURIComponent(h.slice(9))) showLibrary(decodeURIComponent(h.slice(9)));
@@ -4075,6 +4156,7 @@ addEventListener("hashchange", () => {
   if (location.hash === "#nhk") return showNHK();
   if (location.hash === "#stats") return showStats();
   if (location.hash === "#saved") return showSaved();
+  if (location.hash === "#grammar") return showGrammarMeet();
   if (location.hash === "#settings") return showSettings();
   if (location.hash === "#library") return showLibrary();
   if (location.hash.startsWith("#library=")) return showLibrary(decodeURIComponent(location.hash.slice(9)));
