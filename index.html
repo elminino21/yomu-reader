@@ -773,7 +773,12 @@ async function loadLib() {
   }
   if (!items.some(i => i.status === "in_progress") && items.length) h += `<p class="hint" style="margin-top:10px">Nothing in progress. Open the 📚 Library to pick something.</p>`;
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
-  $("#libBtn")?.addEventListener("click", () => { showLibrary(); if (sideOn) setTimeout(() => sideOn && toggleSide(), 0); });
+  // 📚 Library always opens the whole library (no Manga / genre / length filter left on from last time)
+  $("#libBtn")?.addEventListener("click", () => {
+    LIB.kind = "all"; LIB.genre = ""; LIB.len = ""; LIB.q = ""; if (LIB.tab === "picks") LIB.tab = "all";
+    store.set("libKind", "all"); store.set("libGenre", ""); store.set("libLen", ""); store.set("libTab", LIB.tab);
+    showLibrary(); if (sideOn) setTimeout(() => sideOn && toggleSide(), 0);
+  });
   $("#lib").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openText(+li.dataset.id));
   $("#lib").querySelectorAll("li[data-series]").forEach(li => li.onclick = e => {
     e.stopPropagation(); const k = li.dataset.series; seriesOpen.has(k) ? seriesOpen.delete(k) : seriesOpen.add(k); loadLib(); });
