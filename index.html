@@ -2094,16 +2094,28 @@ async function goPin() {
     if (p >= 0 && p !== mPage) mangaGo(p);
     toast(`📍 Page ${mPage + 1}`);
   }
-  const el = $("#s" + lp.idx);
+  let el = $("#s" + lp.idx);
   if (!el) return;
   if (cur.kind === "manga") {          // scroll only the text beside the page (phones: the page itself)
     const box = $("#text");
     if (getComputedStyle(box).position === "sticky") box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
     else el.scrollIntoView({block: "center"});
+    el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
+    return;
   }
-  else { scrollToSentence(el); savePos(true); }
+  // the 📍 sits at the END of the last sentence you read: land on the next one (where you carry on),
+  // with the pinned sentence still in view just above it
+  let n = lp.idx + 1;
+  if (!$("#s" + n) && cur.chapters && (cur.chapter || 0) + 1 < cur.chapters.length) {
+    await goChapter((cur.chapter || 0) + 1); n = 0;     // pinned the last sentence of a chapter: carry on in the next
+  }
+  const next = $("#s" + n);
+  if (next) { scrollToSentence(next, 90); el = next; } else scrollToSentence(el);
+  savePos(true);
+  document.querySelectorAll(".s.resumed").forEach(x => x.classList.remove("resumed"));   // only one highlight: where you carry on
   el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
-  if (cur.kind !== "manga") toast(`📍 Sentence ${lp.idx + 1}${cur.chapters ? " · " + cur.chapters[cur.chapter].title : ""}`);
+  toast(next ? `📍 Carry on from sentence ${n + 1}${cur.chapters ? " · " + cur.chapters[cur.chapter].title : ""}`
+             : `📍 Sentence ${lp.idx + 1} · the end${cur.chapters ? " of " + cur.chapters[cur.chapter].title : ""}`);
 }
 
 // 📍 count from the last pin (or the start) up to sentence i; the rest is counted later
