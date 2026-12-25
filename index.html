@@ -2419,7 +2419,7 @@ async function openText(id, keep, ch) {
   closePop(); closeGrammar(); inNHK = false; stopShadow();
   if (!keep) flushPos();
   try { cur = await api(`/api/texts/${id}` + (ch != null ? `?ch=${ch}` : "")); }
-  catch { cur = null; toast("That text isn't in your library anymore (your stats for it are kept)"); return showNew(); }
+  catch { cur = null; toast(window.YomuNative && window.YomuNative.online && !window.YomuNative.online() ? "Not saved for offline: prepare it with 📲 Offline while the Mac is reachable" : "That text isn't in your library anymore (your stats for it are kept)"); return showNew(); }
   history.replaceState(null, "", "#t" + id);
   const y = scrollY;
   renderText();
