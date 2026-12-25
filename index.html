@@ -651,6 +651,47 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   .gx-back{padding:0}.gx{height:100vh;border-radius:0;padding:10px 12px 0}.gx .gxsent{font-size:20px;padding:8px 10px}
   .gx .cards{grid-template-columns:1fr}.gx .gcard{padding:10px 12px;overflow-wrap:anywhere}.gx .gcard h4{font-size:18px}
 }
+/* ⛶ full-screen read-along (Spotify-lyrics style): the reader's own #text, lifted into a full-screen layer */
+body.fs{overflow:hidden}
+body.fs #player{display:none}
+body.fs .pop{z-index:75}body.fs .toast{z-index:95}
+body.fs #text{position:fixed;inset:0;z-index:65;margin:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--bg);
+  font-size:max(24px,calc(var(--fs,20px) * 1.35));line-height:2.25;opacity:1;
+  padding:calc(42vh + env(safe-area-inset-top)) max(20px,calc(50vw - 400px),env(safe-area-inset-right)) calc(52vh + env(safe-area-inset-bottom)) max(20px,calc(50vw - 400px),env(safe-area-inset-left));
+  scrollbar-width:none;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
+body.fs #text::-webkit-scrollbar{display:none}
+body.fs #text .ctl,body.fs #text .pinmk{display:none}
+body.fs #text p{margin:0 0 1.1em}
+body.fs #text .s{opacity:.62;transition:opacity .35s,background .35s;cursor:pointer;padding:.08em 0;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+body.fs #text .s.past{opacity:.38}
+body.fs #text .s.playing{opacity:1;background:var(--hl-strong);border-radius:6px;box-shadow:0 0 0 .14em var(--hl-strong)}
+body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
+@media (hover:hover){body.fs #text .s:not(.playing):hover{opacity:.85}}
+#fsui{position:fixed;inset:0;z-index:70;pointer-events:none;font:15px/1.4 -apple-system,"Hiragino Sans",sans-serif;color:var(--fg)}
+#fsui .fstop,#fsui .fsbot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;pointer-events:none;
+  padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#fsui .fstop{top:0;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:22px;
+  background:linear-gradient(var(--bg) 62%,color-mix(in srgb,var(--bg) 0%,transparent))}
+#fsui .fsbot{bottom:0;justify-content:center;padding-top:26px;padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 38%)}
+#fsui .fstop>*,#fsui .fsbot>*{pointer-events:auto}   /* taps on the faded edges reach the text */
+#fsui button,#fsui select{min-width:48px;min-height:48px;border-radius:999px;font-size:18px;padding:0 12px;background:var(--panel);border:1px solid var(--line);color:var(--fg);cursor:pointer;flex:0 0 auto}
+#fsui select{font-size:15px;padding:0 8px;appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center;min-width:64px}
+#fsui button:disabled{opacity:.35;cursor:default}
+#fsui button.on{border-color:var(--accent);color:var(--accent)}
+#fsui .fsplay{width:68px;height:68px;font-size:26px;background:var(--accent);border-color:var(--accent);color:#fff}
+:root:not([data-theme="light"]) #fsui .fsplay{color:#1a1a1a}
+#fsui .fsinfo{flex:1;min-width:0;display:flex;flex-direction:column}
+#fsui .fsch{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fsui .fsn{font-size:12px;color:var(--muted)}
+#fsui .fstop>.fsprog{position:absolute;left:0;right:0;bottom:12px;height:3px;pointer-events:none;background:var(--line);border-radius:2px;margin:0 max(12px,env(safe-area-inset-left))}
+#fsui .fsprog i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;transition:width .4s}
+#fsui .fsback{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));pointer-events:auto;font-size:14px;min-height:40px;
+  box-shadow:var(--shadow);display:none}
+#fsui.away .fsback{display:block}
+#fsui .fsz{font-size:14px;min-width:44px;padding:0 8px}
+@media (max-width:480px){#fsui .fstop{gap:6px}#fsui .fsbot{gap:6px}#fsui button,#fsui select{min-width:46px;padding:0 8px}#fsui .fsz{display:none}#fsui .fsplay{width:64px;height:64px}}
+@media (max-width:360px){#fsui .fsbot{gap:3px}#fsui button,#fsui select{min-width:42px;padding:0 6px}}
 </style>
 </head>
 <body>
@@ -1417,7 +1458,7 @@ async function showSettings() {
   let srv = null;
   try { srv = await api("/api/settings"); } catch {}
   const groups = {};
-  (srv?.fields || []).forEach(f => (groups[f.group] ||= []).push(f));
+  (srv?.fields || []).forEach(f => f.group !== "Devices" && (groups[f.group] ||= []).push(f));   // Devices: own section
   const val = f => Array.isArray(f.value) ? f.value.join(", ") : (f.value ?? "");
   $("#view").innerHTML = `<div class="settings" id="settingsView">
     <h2 class="title">⚙ Settings</h2>
@@ -1427,6 +1468,7 @@ async function showSettings() {
       <div class="hint">The calendar on 📊 Stats marks the days you reach it.</div></div>
     <div class="row"><label>Anki</label><div class="anki" id="ankiSet">…</div></div>
     <div class="row"><label>Backups</label><div id="bkSet" class="hint">…</div></div>
+    <h3>Devices</h3><div id="devSet" class="hint">…</div>
     <h3>Display</h3>
     <div id="prevBox">${samplePrev()}</div>
     ${DISPLAY.map(d => `<div class="row"><label>${esc(d.label)}</label>${segs(d)}${d.hint ? `<div class="hint">${esc(d.hint)}</div>` : ""}</div>`).join("")}
@@ -1440,6 +1482,7 @@ async function showSettings() {
     </form>` : `<p class="empty">Couldn't load the reader's settings.</p>`}
   </div>`;
   loadStatus();
+  devicesPanel();
   const bk = async () => { const d = await api("/api/backups"); $("#bkSet").innerHTML = `${d.backups.length} cop${d.backups.length === 1 ? "y" : "ies"} of your reading data in <code>${esc(d.folder)}</code>${d.backups[0] ? ` · newest ${esc(d.backups[0].name)}` : ""} · one a day, kept 30 days <button id="bkNow" title="Copy your reading data (marks, progress, stats) to the backup folder now">Back up now</button>`;
     $("#bkNow").onclick = async () => { await api("/api/backups", {}); toast("Backed up"); bk(); }; };
   bk().catch(() => {});
@@ -1467,6 +1510,53 @@ async function showSettings() {
       if (["anki_url", "kanji_note_type", "kanji_field", "sentence_scope", "grammar_levels", "kanji_vocab_field"].some(k => k in body)) loadStatus();
     } catch (err) { toast("Not saved: " + err.message); }
   });
+}
+
+// ⚙ Settings → Devices: phones/browsers paired with this Mac, pairing requests, and which networks the reader
+// listens on. Managing devices only works on the Mac itself (the server refuses it from other devices).
+async function devicesPanel() {
+  const box = $("#devSet"); if (!box) return;
+  let d;
+  try { d = await api("/api/devices"); }
+  catch { box.innerHTML = "Devices are managed on the Mac (⚙ Settings there)."; return; }
+  const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "never";
+  const n = d.network, port = n.port || location.port;
+  const net = (key, label, info, hint) => `<div class="row"><label>${label}</label><div class="seg" data-net="${key}">
+      <button data-v="1" class="${info.enabled ? "on" : ""}">On</button><button data-v="0" class="${info.enabled ? "" : "on"}">Off</button></div>
+    <div class="hint">${info.addr ? `${info.enabled ? "Listening on" : "Would listen on"} <code>http://${esc(info.addr)}:${esc(String(port))}</code>` : "No address found right now"}${n.errors?.[info.addr] ? ` · <span style="color:var(--bad,#c33)">${esc(n.errors[info.addr])}</span>` : ""} · ${hint}</div></div>`;
+  box.classList.remove("hint");
+  box.innerHTML = `
+    ${d.pending.map(r => `<div class="row" data-pair="${esc(r.pair_id)}"><label>Pairing request: <b>${esc(r.name)}</b> <span class="hint">(${esc(r.kind)}${r.ip ? ", " + esc(r.ip) : ""})</span></label>
+      <div class="seg"><code style="font-size:20px;letter-spacing:.12em;margin-right:8px">${esc(r.code)}</code><button class="primary" data-act="approve">Approve</button><button data-act="deny">Deny</button></div>
+      <div class="hint">Approve only if the device shows the same code. Expires in ${Math.max(0, Math.round(r.expires_in / 60))} min.</div></div>`).join("")}
+    ${d.devices.length ? d.devices.map(x => `<div class="row" data-dev="${esc(x.id)}"><label>${x.revoked ? "<s>" : ""}${esc(x.name)}${x.revoked ? "</s>" : ""} <span class="hint">${esc(x.kind)}</span></label>
+      <div class="seg">${x.revoked ? `<span class="hint">revoked</span><button data-act="forget">Remove</button>` : `<button data-act="rename">Rename</button><button data-act="revoke">Revoke</button>`}</div>
+      <div class="hint">Last seen ${when(x.last_seen)}${x.last_ip ? " from " + esc(x.last_ip) : ""} · paired ${when(x.created)}</div></div>`).join("")
+      : `<div class="row"><label>Paired devices</label><div class="hint" style="grid-column:auto">None yet. Open the yomu app on your phone (or this reader's address in its browser) to pair.</div></div>`}
+    ${net("lan", "Home network", n.lan, "paired devices on the same Wi-Fi")}
+    ${net("tailscale", "Tailscale (private VPN)", n.tailscale, "paired devices on your tailnet, from anywhere")}`;
+  box.querySelectorAll("[data-pair] button").forEach(b => b.onclick = async () => {
+    try { await api("/api/pair/" + b.dataset.act, {pair_id: b.closest("[data-pair]").dataset.pair}); toast(b.dataset.act === "approve" ? "Device approved" : "Request denied"); }
+    catch (err) { toast(err.message); }
+    devicesPanel();
+  });
+  box.querySelectorAll("[data-dev] button").forEach(b => b.onclick = async () => {
+    const id = b.closest("[data-dev]").dataset.dev, act = b.dataset.act;
+    try {
+      if (act === "rename") { const name = prompt("New name for this device", d.devices.find(x => x.id === id)?.name || ""); if (!name) return; await api("/api/devices/rename", {id, name}); }
+      else if (act === "revoke") { if (!confirm("Revoke this device? It will need to pair again.")) return; await api("/api/devices/revoke", {id}); toast("Revoked"); }
+      else await api("/api/devices/forget", {id});
+    } catch (err) { toast(err.message); }
+    devicesPanel();
+  });
+  box.querySelectorAll("[data-net] button").forEach(b => b.onclick = async () => {
+    try { await api("/api/network", {[b.parentElement.dataset.net]: b.dataset.v === "1"}); } catch (err) { toast(err.message); }
+    devicesPanel();
+  });
+  // keep pairing requests fresh while Settings is open
+  clearTimeout(devicesPanel._t);
+  const tick = () => { if (!$("#devSet")) return; if (document.hidden) devicesPanel._t = setTimeout(tick, 4000); else devicesPanel(); };
+  devicesPanel._t = setTimeout(tick, 4000);
 }
 
 async function showSaved(filter = "all") {
@@ -1881,7 +1971,8 @@ function renderText() {
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
-      ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>` : ""}
+      ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>
+        <button id="fsBtn" title="Full-screen read-along: the chapter big, the sentence being read lit up and kept in the middle; tap a sentence to play from it (Esc to leave)">⛶ Full screen</button>` : ""}
       ${book ? `<button id="recapBtn" title="📜 Previously on…: a short spoiler-free reminder of where you are">📜 Recap</button>
         <button id="charsBtn" title="👥 Characters so far, with readings (only from what you've read)">👥</button>
         <button id="kwBtn" title="🔑 Key words: the words you don't know yet that come up most in the rest of this book">🔑</button>` : ""}
@@ -1914,6 +2005,7 @@ function renderText() {
   $("#kwBtn")?.addEventListener("click", showKeyWords);
   if (book) { showRecap(false); chapterPreview(); }
   $("#listenBtn")?.addEventListener("click", bookListen);
+  $("#fsBtn")?.addEventListener("click", fsEnter);
   $("#topBtn").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#pinGo")?.addEventListener("click", goPin);
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
@@ -2595,6 +2687,7 @@ function plStopAudio() {
   document.querySelectorAll(".speaking").forEach(e => e.classList.remove("speaking"));
 }
 function plClose() {
+  if (FS.on) fsExit();
   if (BL.on) blindToggle();
   plStopAudio(); player.i = null; $("#player")?.remove();
 }
@@ -2613,6 +2706,7 @@ function plBar() {
       <button data-p="reveal" class="blo primary" title="Show the sentence you just heard (then ▶ / ⏭ for the next)">👁 Show</button>
       <button data-p="sleep" class="bko" title="Sleep timer: stop the audiobook after 15 / 30 / 60 minutes or at the end of this chapter">⏾</button>
       <button data-p="follow" class="bko" title="Follow along: keep the sentence being read on screen">⇣ Follow</button>
+      <button data-p="fs" class="bko" title="Full-screen read-along (Esc to leave)">⛶</button>
       <select data-p="rate" title="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
       <button data-p="close" title="Close (Esc)">✕</button>
       <span class="plh">Click a word to hear it again</span>`;
@@ -2626,6 +2720,7 @@ function plBar() {
       else if (k === "loop") player.loop = !player.loop;
       else if (k === "auto") player.auto = !player.auto;     // this time only; the default is in ⚙ Settings
       else if (k === "close") return plClose();
+      else if (k === "fs") return fsEnter();
       else if (k === "sleep") bookSleepCycle();
       else if (k === "blind") blindToggle();
       else if (k === "reveal") blindReveal();
@@ -2658,6 +2753,7 @@ function plUpdate() {
   const sl = b.querySelector('[data-p="sleep"]');
   sl.classList.toggle("on", !!BK.sleep);
   sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ end of ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
+  if (FS.on) fsUpdate();
 }
 // replay one word as it was spoken in its sentence (click a word while the player is open)
 async function plWord(wEl) {
@@ -2790,6 +2886,7 @@ function bookMark(i) {
   document.querySelectorAll(".s.playing").forEach(e => { if (e.id !== "s" + i) e.classList.remove("playing"); });
   const el = $("#s" + i); if (!el) return;
   el.classList.add("playing");
+  if (FS.on) return fsMark(i);
   if (!BK.follow) return;
   const r = el.getBoundingClientRect();
   if (r.top < 70 || r.bottom > innerHeight - 110) el.scrollIntoView({block: "center", behavior: "smooth"});
@@ -2917,6 +3014,151 @@ function bookListen() {
   if (first < 0 || !bookTime(first)) return toast("No audio lined up in this chapter");
   bookPlay(first);
 }
+
+// ------------------------------------------------------------ ⛶ full-screen read-along (Spotify-lyrics style): the
+// chapter big on a full-screen layer, the sentence being read lit up and kept in the middle, the ones already read
+// dimmed. It's the same #text and the same 🎧 engine (bookPlay / bookTick / the player bar), only shown differently:
+// tap a sentence to play from it, tap a word for its meaning (the narration keeps going), ↺ replays.
+const FS = {on: false, lock: null, away: 0, timer: 0, vp: null, lastI: null};
+const fsText = () => document.getElementById("text");
+const fsBtnP = k => $(`#player [data-p="${k}"]`);
+function fsEnter() {
+  if (!cur?.sync || FS.on) return;
+  if (!player.book || player.i == null || BK.tid !== cur.id) bookListen();      // not reading along yet: start from what's on screen
+  if (!player.book) return;
+  FS.on = true; FS.away = 0; FS.lastI = null;
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) { FS.vp = vp.content; vp.content = FS.vp + ",viewport-fit=cover"; }    // phone: draw under the notch, padded by the safe-area insets
+  closePop();
+  document.body.classList.add("fs");
+  const ui = document.createElement("div"); ui.id = "fsui";
+  ui.innerHTML = `<div class="fstop">
+      <button data-f="exit" title="Leave full screen (Esc)" aria-label="Leave full screen">✕</button>
+      <div class="fsinfo"><span class="fsch"></span><span class="fsn"></span></div>
+      <button data-f="zout" class="fsz" title="Smaller text (− key)">A−</button><button data-f="zin" class="fsz" title="Bigger text (+ key)">A+</button>
+      <button data-f="sleep" title="Sleep timer: 15 / 30 / 60 minutes or the end of this chapter">⏾</button>
+      <div class="fsprog" title="How far into this chapter's narration"><i></i></div>
+    </div>
+    <button data-f="back" class="fsback" title="Back to the sentence being read">◎ Back to the narration</button>
+    <div class="fsbot">
+      <button data-f="replay" title="Play this sentence again" aria-label="Replay sentence">↺</button>
+      <button data-f="prev" title="Previous sentence" aria-label="Previous sentence">⏮</button>
+      <button data-f="toggle" class="fsplay" title="Play / pause (space)" aria-label="Play or pause">▶</button>
+      <button data-f="next" title="Next sentence" aria-label="Next sentence">⏭</button>
+      <select data-f="rate" title="Speed" aria-label="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
+    </div>`;
+  document.body.appendChild(ui);
+  ui.querySelectorAll("button").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const k = b.dataset.f;
+    if (k === "exit") return fsExit();
+    if (k === "back") { FS.away = 0; return fsCenter(true); }
+    if (k === "zin" || k === "zout") { zoom(k === "zin" ? 1 : -1); return setTimeout(() => fsCenter(false), 60); }
+    if (k === "replay" || k === "prev" || k === "next" || k === "toggle" || k === "sleep") { FS.away = 0; fsBtnP(k)?.click(); }   // the player bar does the work
+  });
+  ui.querySelector("select").onchange = e => { const s = $("#player select"); if (s) { s.value = e.target.value; s.dispatchEvent(new Event("change")); } };
+  const t = fsText();
+  if (t) { t.scrollTop = 0; fsBind(t); }
+  fsMark(player.i, true);
+  fsUpdate();
+  clearInterval(FS.timer);
+  FS.timer = setInterval(() => {         // a new chapter (re-rendered #text), the sleep timer's minutes, leaving the book
+    if (!fsText() || !$("#player") || !cur?.sync) return fsExit();
+    fsBind(fsText());
+    if (FS.away && Date.now() - FS.away > 5000 && !pop) { FS.away = 0; fsCenter(true); }
+    fsUpdate();
+  }, 1000);
+}
+function fsExit() {
+  if (!FS.on) return;
+  FS.on = false; clearInterval(FS.timer);
+  $("#fsui")?.remove();
+  document.body.classList.remove("fs");
+  document.querySelectorAll("#text .s.past").forEach(e => e.classList.remove("past"));
+  const vp = document.querySelector('meta[name="viewport"]'); if (vp && FS.vp != null) vp.content = FS.vp;
+  fsAwake(false);
+  fsSavePos(true);
+  const el = player.i != null && $("#s" + player.i);
+  if (el) el.scrollIntoView({block: "center"});                // back in the normal reader at the sentence being read
+}
+// you scrolled by hand (wheel / finger): stop following for a few seconds (◎ brings it back)
+function fsScrolled() {
+  if (!FS.on) return;
+  FS.away = Date.now(); $("#fsui")?.classList.add("away");
+}
+function fsBind(t) {        // once per #text (a new chapter renders a new one)
+  if (!t || t._fs) return;
+  t._fs = 1; t.addEventListener("wheel", fsScrolled, {passive: true}); t.addEventListener("touchmove", fsScrolled, {passive: true});
+}
+function fsCenter(smooth) {
+  const t = fsText(), el = player.i != null && $("#s" + player.i);
+  if (!t || !el) return;
+  $("#fsui")?.classList.remove("away");
+  const r = el.getBoundingClientRect(), tr = t.getBoundingClientRect();
+  const top = Math.max(0, t.scrollTop + r.top - tr.top + r.height / 2 - t.clientHeight * 0.44);
+  if (Math.abs(top - t.scrollTop) > 1) t.scrollTo({top, behavior: smooth ? "smooth" : "auto"});
+}
+function fsMark(i, instant) {
+  if (!FS.on || i == null) return;
+  if (i !== FS.lastI) {
+    document.querySelectorAll("#text .s").forEach(e => e.classList.toggle("past", +e.dataset.i < i));
+    FS.lastI = i; fsSavePos(false);
+  }
+  if (!FS.away && !pop) fsCenter(!instant);      // a meaning open: leave the text where it is
+  fsUpdate();
+}
+// where you are (the sentence being read), saved as you go so the other devices pick up here
+function fsSavePos(now) {
+  clearTimeout(FS.posT);
+  const go = () => { if (cur && player.i != null && cur.kind === "book") { lastPos = player.i; lastOff = 0; cur.position = player.i; cur.offset = 0;
+    api(`/api/texts/${cur.id}/position`, {position: player.i, offset: 0, chapter: cur.chapter || 0}).catch(() => {}); } };
+  if (now) go(); else FS.posT = setTimeout(go, 4000);
+}
+function fsUpdate() {
+  const ui = $("#fsui"); if (!ui || !cur) return;
+  const a = player.audio, playing = !!(a && !a.paused && !a.ended);
+  const ks = Object.keys(cur.sync?.times || {}).map(Number).sort((x, y) => x - y);
+  const j = ks.indexOf(player.i);
+  ui.querySelector(".fsch").textContent = cur.chapters?.[cur.chapter]?.title || cur.title;
+  ui.querySelector(".fsn").textContent = `${cur.title} · ${(player.i ?? 0) + 1} / ${cur.sentences.length}`;
+  ui.querySelector('[data-f="toggle"]').textContent = player.loading ? "…" : playing ? "⏸" : "▶";
+  ui.querySelector('[data-f="prev"]').disabled = !(player.i > 0);
+  ui.querySelector('[data-f="next"]').disabled = !(player.i < cur.sentences.length - 1);
+  ui.querySelector("select").value = String(player.rate);
+  const sl = ui.querySelector('[data-f="sleep"]');
+  sl.classList.toggle("on", !!BK.sleep);
+  sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
+  ui.querySelector(".fsprog i").style.width = (ks.length ? Math.max(0, j + 1) / ks.length * 100 : 0) + "%";
+  fsAwake(playing);
+}
+// keep the screen on while it's reading to you (Screen Wake Lock; in the phone app the native shell too)
+async function fsAwake(on) {
+  on = !!on && FS.on && !document.hidden;
+  if (FS.awake === on) return;
+  FS.awake = on;
+  try { window.YomuNative?.keepAwake?.(on); } catch {}
+  if (on) { try { if (!FS.lock && navigator.wakeLock) { FS.lock = await navigator.wakeLock.request("screen"); FS.lock.addEventListener?.("release", () => { FS.lock = null; }); } } catch { FS.lock = null; } }
+  else { const l = FS.lock; FS.lock = null; try { await l?.release(); } catch {} }
+}
+document.addEventListener("visibilitychange", () => { if (!FS.on) return; FS.awake = null; fsUpdate(); });   // the lock is dropped when the page is hidden: take it again
+// taps on the full-screen text: another sentence → play from it; the current one → a word shows its meaning
+// (the narration keeps going), anywhere else on it replays it
+document.addEventListener("click", e => {
+  if (!FS.on || !e.target.closest?.("#text") || e.target.closest(".pop")) return;
+  const s = e.target.closest(".s"); if (!s || getSelection().toString()) return;
+  const i = +s.dataset.i;
+  if (i === player.i && e.target.closest(".w")) return;            // the usual word popup
+  e.stopPropagation(); e.preventDefault(); closePop();
+  if (!bookTime(i)) return toast("No audio for this sentence");
+  FS.away = 0; bookPlay(i);
+}, true);
+document.addEventListener("keydown", e => {
+  if (!FS.on || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  if (e.key === "Escape") { e.stopImmediatePropagation(); if (pop) closePop(); else fsExit(); }
+  else if (e.key === " ") { e.preventDefault(); e.stopImmediatePropagation(); fsBtnP("toggle")?.click(); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); fsBtnP("prev")?.click(); }
+  else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); fsBtnP("next")?.click(); }
+}, true);
 
 
 // ------------------------------------------------------------ grammar

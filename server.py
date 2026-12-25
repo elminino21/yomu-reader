@@ -32,7 +32,9 @@ from pathlib import Path
 
 from sudachipy import Dictionary, SplitMode
 
-import offline     # 📴 offline book bundles for the phone app + /api/offline/sync
+import auth   # device pairing + tokens + extra listeners (mobile)
+import jobs   # persistent queue for slow work (mobile)
+import offline  # offline book bundles for the phone app + /api/offline/sync (mobile)
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
@@ -51,6 +53,8 @@ DICT_DB = Path(os.path.expanduser(_user_cfg.get("dictionary_db") or str(_YOMILEN
 
 DEFAULT_CONFIG = {
     "port": 8790,
+    "listen_lan": "off",        # mobile: also listen on the home network address (paired devices only)
+    "listen_tailscale": "off",  # mobile: also listen on the Tailscale address (paired devices only)
     "ai_backend": "claude-cli",
     "ai_model": "sonnet",
     "drop_stale_days": 365,
@@ -186,6 +190,9 @@ SETTINGS = [
     ("backup_dir", "Files", "Backup folder", "text", "A copy of your reading data every day. Empty = inside the data folder", True),
     ("backup_keep", "Files", "Daily backups to keep", "int", "", False),
     ("port", "Files", "Port", "int", "", True),
+    # mobile: shown as toggles in ⚙ Settings → Devices (not in the generic form)
+    ("listen_lan", "Devices", "Home network", "text", "on = paired phones on the same Wi-Fi can reach the reader", False),
+    ("listen_tailscale", "Devices", "Tailscale (private VPN)", "text", "on = paired phones on your tailnet can reach the reader", False),
 ]
 
 
@@ -4188,6 +4195,12 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         p = u.path
+        # ---- mobile: device auth for every non-loopback request (static, audio, media too), then auth/jobs endpoints
+        if not auth.check(self, p):
+            return
+        if auth.route(self, method, p, q) or jobs.route(self, method, p, q):
+            return
+        # ---- end mobile
         if method == "GET" and p in ("/", "/index.html"):
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if p.startswith("/api/offline/"):
@@ -4884,9 +4897,13 @@ def main():
     threading.Thread(target=anki_autosync, daemon=True).start()
     threading.Thread(target=backup_loop, daemon=True).start()
     port = int(os.environ.get("READER_PORT") or CFG["port"])
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    # ---- mobile: devices + job queue; loopback always, plus Tailscale / home network when switched on
+    auth.setup(DB_PATH, CFG, save_settings)
+    jobs.setup(DB_PATH)
+    jobs.start()
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
-    srv.serve_forever()
+    extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses
+    auth.Listeners(H, port, extra).serve()
 
 
 if __name__ == "__main__":

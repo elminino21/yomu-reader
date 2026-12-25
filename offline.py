@@ -16,12 +16,13 @@ import time
 import urllib.parse
 from pathlib import Path
 
+import jobs
+
 FORMAT = 1
 KIND = "offline_book"
 S = None                 # the server module (set by setup / handle)
 _LOCK = threading.Lock()
 _SYNC_LOCK = threading.Lock()
-_JOB_BY_TID = {}         # tid -> job id (this process)
 
 # rough bytes per character of book text, used before a bundle exists (measured on real books)
 EST = {"text": 95, "dict": 60}
@@ -32,79 +33,16 @@ def enc(s):
     return urllib.parse.quote(str(s), safe="-_.!~*'()")
 
 
-# ---------------------------------------------------------------- job queue (jobs.py when present, else a shim)
+# ---------------------------------------------------------------- job queue (jobs.py: persistent, one heavy job at a time)
 
-class _LocalJobs:
-    """Same register() interface as jobs.py: fn(params, report), report(progress, msg, eta_s).
-    One worker thread, one job at a time ("heavy"), dedupe on (kind, key) while queued/processing."""
-
-    def __init__(self):
-        self.fns, self.jobs, self.q, self.n = {}, {}, [], 0
-        self.cv = threading.Condition()
-        threading.Thread(target=self._run, daemon=True).start()
-
-    def register(self, kind, fn):
-        self.fns[kind] = fn
-
-    def enqueue(self, kind, params, key=None, device_id=None):
-        with self.cv:
-            for j in self.jobs.values():
-                if j["kind"] == kind and j["key"] == key and j["state"] in ("queued", "processing"):
-                    return dict(j)
-            self.n += 1
-            j = {"id": self.n, "kind": kind, "key": key, "params": params, "state": "queued", "progress": 0.0,
-                 "eta_s": None, "msg": "", "result": None, "error": None, "created": time.time(), "started": None,
-                 "finished": None, "device_id": device_id}
-            self.jobs[j["id"]] = j
-            self.q.append(j["id"])
-            self.cv.notify()
-            return dict(j)
-
-    def get(self, jid):
-        j = self.jobs.get(int(jid))
-        return dict(j) if j else None
-
-    def _run(self):
-        while True:
-            with self.cv:
-                while not self.q:
-                    self.cv.wait()
-                j = self.jobs[self.q.pop(0)]
-            j.update(state="processing", started=time.time())
-
-            def report(progress, msg="", eta_s=None, j=j):
-                j.update(progress=round(float(progress), 4), msg=msg, eta_s=eta_s)
-            try:
-                j["result"] = self.fns[j["kind"]](j["params"], report)
-                j.update(state="ready", progress=1.0)
-            except Exception as ex:  # noqa: BLE001
-                j.update(state="failed", error=str(ex)[:500])
-            j["finished"] = time.time()
-
-
-try:
-    import jobs as J     # agent A's persistent queue
-except ImportError:      # until it lands
-    J = _LocalJobs()
-
-
-def _enqueue(params, key, device_id=None):
-    for name in ("enqueue", "submit", "add"):
-        fn = getattr(J, name, None)
-        if fn:
-            try:
-                return fn(KIND, params, key=key, device_id=device_id)
-            except TypeError:
-                return fn(KIND, params)
-    raise RuntimeError("jobs module has no enqueue()")
-
-
-def _job(jid):
-    fn = getattr(J, "get", None)
-    try:
-        return fn(jid) if fn and jid is not None else None
-    except Exception:  # noqa: BLE001
-        return None
+def _book_jobs(device=None):
+    """Newest offline_book job per tid."""
+    out = {}
+    for j in jobs.list_jobs(device=device, kind=KIND, limit=200):
+        tid = (j.get("params") or {}).get("tid")
+        if tid is not None and int(tid) not in out:
+            out[int(tid)] = j
+    return out
 
 
 # ---------------------------------------------------------------- calling the reader's own endpoints in-process
@@ -194,7 +132,16 @@ def say_request(t):
 
 
 def build(params, report=lambda *a, **k: None):
-    """The offline_book job: build <DATA>/offline/book_<tid>/ (into a temp folder, swapped in when verified)."""
+    """The offline_book job (jobs.Cancelled from report() propagates; the half-built folder is removed)."""
+    try:
+        return _build(params, report)
+    except BaseException:
+        shutil.rmtree(root() / f".book_{int(params['tid'])}.building", ignore_errors=True)
+        raise
+
+
+def _build(params, report):
+    """Build: build <DATA>/offline/book_<tid>/ (into a temp folder, swapped in when verified)."""
     tid, with_audio = int(params["tid"]), bool(params.get("audio", True))
     t0 = time.time()
     with S.db() as c:
@@ -365,6 +312,9 @@ def build(params, report=lambda *a, **k: None):
             "seconds": round(time.time() - t0, 1)}
 
 
+jobs.register(KIND, build)
+
+
 def manifest(tid):
     f = bdir(tid) / "manifest.json"
     try:
@@ -414,17 +364,14 @@ def listing(device=None):
                         "index_version": man.get("index_version"),
                         "expires": man.get("expires") or man["built"] + keep_days() * 86400})
     have = {x["tid"] for x in out}
-    for tid, jid in list(_JOB_BY_TID.items()):
-        j = _job(jid)
-        if not j or (device and j.get("device_id") not in (None, device)):
-            continue
+    for tid, j in _book_jobs(device).items():
         row = next((x for x in out if x["tid"] == tid), None)
-        if row is None and j.get("state") in ("queued", "processing", "failed"):
+        if row is None and j["state"] in ("queued", "processing", "failed", "cancelled"):
             row = {"tid": tid, "title": None, "state": j["state"], "bytes": None, "built": None, "expires": None}
             out.append(row)
         if row is not None:
             row["job"] = {k: j.get(k) for k in ("id", "state", "progress", "eta_s", "msg", "error")}
-            if j.get("state") in ("queued", "processing") and tid in have:
+            if j["state"] in ("queued", "processing") and tid in have:
                 row["state"] = "updating"
     return {"bundles": out}
 
@@ -539,7 +486,6 @@ def positions(tids):
 def setup(server_module):
     global S
     S = server_module
-    J.register(KIND, build)
     try:
         prune()
     except OSError:
@@ -560,13 +506,21 @@ def handle(h, method, p, q):
             if not c.execute("SELECT 1 FROM texts WHERE id=? AND removed IS NULL", (tid,)).fetchone():
                 return h.send(404, {"error": "not found"})
         audio = bool(b.get("audio", True))
-        j = _enqueue({"tid": tid, "audio": audio}, key=f"book_{tid}:{int(audio)}", device_id=b.get("device_id"))
-        _JOB_BY_TID[tid] = j.get("id") if isinstance(j, dict) else getattr(j, "id", None)
+        # a "ready" job whose bundle is gone (removed / pruned) or an explicit rebuild: build again
+        force = bool(b.get("rebuild")) or manifest(tid) is None
+        dev = getattr(h, "device", None)
+        j = jobs.enqueue(KIND, {"tid": tid, "audio": audio}, key=f"{tid}:{int(audio)}",
+                         device_id=dev["id"] if dev else b.get("device_id"), force=force)
         return h.send(200, {"job": j})
     if p == "/api/offline/list" and method == "GET":
-        return h.send(200, listing(q.get("device")))
+        dev = getattr(h, "device", None)
+        return h.send(200, listing(q.get("device") or (dev["id"] if dev else None)))
     if p == "/api/offline/sync" and method == "POST":
-        return h.send(200, sync(h.body()))
+        b = h.body()
+        dev = getattr(h, "device", None)
+        if dev:                  # a paired phone: its own id, whatever the body says
+            b["device_id"] = dev["id"]
+        return h.send(200, sync(b))
     if p == "/api/offline/remove" and method == "POST":
         tid = int(h.body().get("tid") or 0)
         with _LOCK:
