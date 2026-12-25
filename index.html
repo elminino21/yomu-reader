@@ -80,6 +80,10 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lcard .bdg .kp,.scard .kp{color:#fff}.kp.hi{background:#059669!important}.kp.mid{background:#b45309!important}.kp.lo{background:rgba(0,0,0,.72)}
 .ltabs.lmore button{font-size:12px;padding:3px 10px}.ltabs .sep{width:1px;background:var(--line);margin:0 4px}
 .lmore-s{grid-column:1/-1;height:40px}
+.libtop{position:sticky;top:0;z-index:30;background:var(--bg);padding-bottom:4px;transition:transform .22s ease}
+.libtop.up{transform:translateY(-110%)}.libtop.stuck{box-shadow:0 6px 16px rgba(0,0,0,.35);border-bottom:1px solid var(--line)}
+.libup{position:fixed;right:18px;bottom:22px;z-index:35;width:46px;height:46px;border-radius:50%;font-size:20px;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.libup.on{opacity:.92;pointer-events:auto}
 .shelf{margin:10px 0 18px}.shelf .sh{font-weight:600;margin-bottom:6px;display:flex;gap:10px;align-items:baseline}.shelf .sh .hint{font-weight:400;font-size:12px}
 .srow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
 .scard{flex:0 0 112px;cursor:pointer;scroll-snap-align:start}.scard .cv{aspect-ratio:2/3;border-radius:7px;overflow:hidden;position:relative;border:1px solid var(--line)}
@@ -807,6 +811,8 @@ function libSeriesNames() {     // series named somewhere as 「X」シリーズ
   _skey.clear();
 }
 const libSeriesKey = i => {
+  // manga: one card per series, whatever the edition tag (【特典ペーパー付き】【カラーページ増量版】【同人版】…)
+  if (i.kind === "manga") return i.title.normalize("NFKC").replace(/[【\[(（][^】\])）]*[】\])）]/g, "").replace(/[\s　]*[:：]?\s*\d+$/, "").trim();
   if (i.kind !== "book") return "";
   if (_skey.has(i.title)) return _skey.get(i.title);
   let t = i.title.normalize("NFKC"), k;
@@ -871,7 +877,7 @@ const libAll = () => [...libItems, ...(LIB.media || [])];
 function renderLibrary() {
   const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
-  $("#view").innerHTML = `<div class="libview">
+  $("#view").innerHTML = `<div class="libview"><div class="libtop" id="libTop">
     <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
       <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["known", "📖 Easiest for you (words you know)"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
@@ -880,12 +886,14 @@ function renderLibrary() {
     ${LIB.series ? "" : `<div class="ltabs lmore" id="libMore">${GENRES.map(([re, l]) => { const n = libAll().filter(i => new RegExp(re, "i").test(i.genre || "")).length;
         return n ? `<button data-genre="${esc(re)}" class="${LIB.genre === re ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}
       <span class="sep"></span>${LENS.map(([k, l]) => `<button data-len="${k}" class="${LIB.len === k ? "on" : ""}" title="${k === "short" ? "under 80k字" : k === "medium" ? "80k–160k字" : "over 160k字"}">${l}</button>`).join("")}</div>`}
-    <div id="libShelf"></div>
+    </div><div id="libShelf"></div>
+    <button class="libup" id="libUp" title="Back to the top">⬆</button>
     <div class="lgrid" id="libGrid"></div></div>`;
   drawLibGrid();
   $("#libQ").oninput = e => { LIB.q = e.target.value; drawLibGrid(); };
   $("#libSort").onchange = e => { LIB.sort = e.target.value; store.set("libSort", LIB.sort); drawLibGrid(); };
   $("#libBack")?.addEventListener("click", () => showLibrary());
+  $("#libUp").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LIB.tab = b.dataset.tab; store.set("libTab", LIB.tab); renderLibrary(); });
   $("#view").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { LIB.kind = b.dataset.kind; store.set("libKind", LIB.kind); renderLibrary(); });
   $("#view").querySelectorAll("[data-genre]").forEach(b => b.onclick = () => { LIB.genre = LIB.genre === b.dataset.genre ? "" : b.dataset.genre; store.set("libGenre", LIB.genre); renderLibrary(); });
@@ -966,7 +974,19 @@ function drawLibGrid() {
   const recent = (a, b) => (b.updated || 0) - (a.updated || 0);
   const sorter = {fav: (a, b) => isFav(b) - isFav(a) || recent(a, b), recent, known: (a, b) => (b.known_pct ?? -1) - (a.known_pct ?? -1) || recent(a, b), title: (a, b) => a.title.localeCompare(b.title, "ja"),
                   progress: (a, b) => libPct(b) - libPct(a)}[LIB.sort] || ((a, b) => 0);
-  if (LIB.series) sel.sort((a, b) => (libVol(a.title) || 1) - (libVol(b.title) || 1) || a.title.localeCompare(b.title, "ja"));
+  if (LIB.series) {
+    sel.sort((a, b) => (libVol(a.title) || 1) - (libVol(b.title) || 1) || a.title.localeCompare(b.title, "ja"));
+    // no volume numbers to go by (涼宮ハルヒの憂鬱, …の溜息, …): reading order worked out once by Claude, remembered
+    const order = (LIB.order ||= {})[LIB.series];
+    if (order) sel.sort((a, b) => (order.indexOf(a.title) + 1 || 1e9) - (order.indexOf(b.title) + 1 || 1e9));
+    else if (sel.length > 2 && sel.filter(i => !libVol(i.title)).length > 1 && !LIB.orderAsked?.[LIB.series]) {
+      (LIB.orderAsked ||= {})[LIB.series] = true;
+      const s0 = LIB.series;
+      api("/api/series_order", {series: s0, titles: sel.map(i => i.title)}).then(r => {
+        if (r.order) { LIB.order[s0] = r.order; if (LIB.series === s0) drawLibGrid(); }
+      }).catch(() => {});
+    }
+  }
   else sel.sort(sorter);
   const STATUS = {in_progress: "Reading", unread: "To read", read: "✓ Finished", dropped: "Put aside"};
   const meta = i => i.kind === "manga" ? `vol ${i.chapter + 1}/${i.chapters} · ${libPct(i)}%`
@@ -1043,6 +1063,15 @@ function drawLibGrid() {
   };
   grid.ondblclick = e => { const c = e.target.closest(".lcard[data-id]"); if (c) openText(+c.dataset.id); };
 }
+let libLastY = 0;
+addEventListener("scroll", () => {
+  const top = $("#libTop"); if (!top) return;
+  const y = scrollY, down = y > libLastY + 4, up = y < libLastY - 4;
+  if (down && y > 260) top.classList.add("up"); else if (up || y < 120) top.classList.remove("up");
+  top.classList.toggle("stuck", y > 120);
+  $("#libUp")?.classList.toggle("on", y > 700);
+  if (down || up) libLastY = y;
+}, {passive: true});
 // 🏠 a short shelf above the grid: carry on, favourites, and good next picks (unread, most words you know)
 function drawShelf() {
   const box = $("#libShelf"); if (!box) return;

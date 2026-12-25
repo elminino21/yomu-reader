@@ -1936,6 +1936,150 @@ def describe_book(tid=None, pick=None, force=False):
     return d
 
 
+def claude_json(prompt, timeout=150):
+    """Ask Claude (the local claude command, no tools) and return the JSON object/list in its answer."""
+    st = ai_status()
+    if not st["ok"]:
+        raise RuntimeError(st["why"])
+    cmd = [claude_cli(), "-p", "--model", CFG.get("ai_model", "sonnet"), "--output-format", "json", "--tools", "",
+           "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]
+    env = {**os.environ, "PATH": os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin"}
+    wd = DATA / "ai_tmp"; wd.mkdir(exist_ok=True)
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=wd, env=env)
+    res = json.loads(r.stdout).get("result", "")
+    return json.loads(re.search(r"[\[{].*[\]}]", res, re.S).group(0))
+
+
+def text_so_far(c, tid, ch, idx, budget=14000, tail=5000):
+    """What you've read of a book up to (chapter, sentence): the last `tail` characters in full, plus evenly
+    spaced bits of everything before, so the AI only ever sees what you've already read (no spoilers)."""
+    chs = [r[0] for r in c.execute("SELECT idx FROM chapters WHERE text_id=? AND idx<=? ORDER BY idx", (tid, ch))]
+    sents = []
+    for k in chs:
+        ss = chapter_sentences(c, tid, k)
+        sents += ss[:idx + 1] if k == ch else ss
+    recent, n = [], 0
+    while sents and n < tail:
+        x = sents.pop(); recent.insert(0, x); n += len(x)
+    earlier, total = "", sum(len(x) for x in sents)
+    if sents:
+        step = max(1, total // max(1, budget - tail) )
+        acc = 0
+        for x in sents:
+            acc += len(x)
+            if acc >= step:
+                earlier += x; acc = 0
+    return earlier[-(budget - tail):], "".join(recent)
+
+
+AI_EXTRA_FILE = DATA / "ai_extra.json"      # recaps and character lists, cached
+_AI_EXTRA_LOCK = threading.Lock()
+
+
+def _ai_extra(key, make):
+    with _AI_EXTRA_LOCK:
+        allv = json.loads(AI_EXTRA_FILE.read_text()) if AI_EXTRA_FILE.exists() else {}
+    if key in allv:
+        return allv[key]
+    d = make()
+    with _AI_EXTRA_LOCK:
+        allv = json.loads(AI_EXTRA_FILE.read_text()) if AI_EXTRA_FILE.exists() else {}
+        allv[key] = d; AI_EXTRA_FILE.write_text(json.dumps(allv, ensure_ascii=False, indent=1))
+    return d
+
+
+def book_recap(tid, ch, idx):
+    """📜 "Previously on…": a short, spoiler-free reminder of where you are, from what you've read only."""
+    def make():
+        with db() as c:
+            t = c.execute("SELECT title FROM texts WHERE id=?", (tid,)).fetchone()
+            earlier, recent = text_so_far(c, tid, ch, idx)
+        prompt = f"""A Japanese learner (around JLPT N2) is coming back to the novel 「{t['title']}」 after a break.
+Below is ONLY what they have already read: some earlier bits, then the most recent pages up to where they stopped.
+Write a spoiler-free "previously on" in simple English, using ONLY this text (never anything that happens later,
+even if you know the book). Reply with JSON only:
+{{"recap": ["3 to 5 short bullet sentences: the situation so far, ending with exactly where they stopped"],
+  "who": [{{"name": "name as written in the text", "reading": "its reading in kana", "note": "who they are, a few words"}}]}}
+"who": the 3-6 people who matter right now.
+
+EARLIER BITS:
+{earlier}
+
+MOST RECENT PAGES (they stopped at the end of this):
+{recent}"""
+        return claude_json(prompt)
+    return _ai_extra(f"recap:{tid}:{ch}:{idx // 40}", make)
+
+
+def book_characters(tid, ch, idx):
+    """👥 The characters so far, with readings and a line each (only from what you've read)."""
+    def make():
+        with db() as c:
+            t = c.execute("SELECT title FROM texts WHERE id=?", (tid,)).fetchone()
+            earlier, recent = text_so_far(c, tid, ch, idx, budget=20000, tail=6000)
+        prompt = f"""From the Japanese text below (the part of 「{t['title']}」 a learner has read so far), list the characters
+that appear. Use ONLY this text, never anything later in the story. Reply with JSON only, most important first, at most 25:
+[{{"name": "as written", "reading": "kana reading", "note": "one short line in simple English: who they are / relation"}}]
+
+TEXT:
+{earlier}
+{recent}"""
+        return claude_json(prompt)
+    return _ai_extra(f"chars:{tid}:{ch}", make)
+
+
+def book_key_words(tid, ch=0, limit=30):
+    """🔑 The words you don't know yet that come up most in the rest of this book (learn these few first)."""
+    manual, confirms = manual_words(), confirms_map()
+    cnt, form = Counter(), {}
+    with db() as c:
+        bodies = [r[0] for r in c.execute("SELECT body FROM chapters WHERE text_id=? AND idx>=? ORDER BY idx", (tid, ch))]
+        names = {r[0] for r in c.execute("SELECT surface FROM names WHERE is_name=1 AND text_id IN (0, ?)", (tid,))}
+    text = "".join(bodies)
+    step = max(1, len(text) // 120000)
+    for k, (_p, x) in enumerate(s for b in bodies for s in split_sentences(b or "")):
+        if step > 1 and k % step:
+            continue
+        with TOK_LOCK:
+            ms = [(m.surface(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+        for surf, dform, rd, pos in ms:
+            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(surf) or surf in names \
+                    or all(ch_ in NUMERALS for ch_ in surf) or is_counter(surf):
+                continue
+            if word_state(dform, surf, manual, confirms).get("known"):
+                continue
+            cnt[dform] += 1; form.setdefault(dform, (surf, rd))
+    out = []
+    for w, n in cnt.most_common(limit * 2):
+        if n < 3:
+            break
+        try:
+            d = define([w, form[w][0]], hira(form[w][1]))
+        except Exception:  # noqa: BLE001
+            d = None
+        e = ((d or {}).get("entries") or [None])[0]
+        sense = "; ".join(str(x) for x in (e or {}).get("senses", [])[:2])[:90] if isinstance(e, dict) else ""
+        if not sense:
+            continue                  # not in the dictionary: almost always a name
+        out.append({"word": w, "reading": hira(e.get("reading") if isinstance(e, dict) and e.get("reading") else form[w][1]),
+                    "times": n * step, "meaning": sense, "lv": JLPT_WORDS.get(w)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def media_clip(src, t0, t1, image=False):
+    """(mp3 bytes, jpg bytes | None) cut from an audio/video file."""
+    t0, t1 = max(0.0, float(t0) - 0.15), float(t1) + 0.25
+    a = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t0:.2f}", "-to", f"{t1:.2f}", "-i", str(src),
+                        "-vn", "-ac", "1", "-b:a", "96k", "-f", "mp3", "-"], capture_output=True, timeout=60).stdout
+    jpg = None
+    if image:
+        jpg = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{(t0 + t1) / 2:.2f}", "-i", str(src), "-frames:v", "1",
+                              "-vf", "scale=640:-2", "-f", "image2", "-c:v", "mjpeg", "-"], capture_output=True, timeout=60).stdout or None
+    return a, jpg
+
+
 PICKS_FILE = DATA / "picks.json"
 _PICK_DESC = {}
 
@@ -3445,7 +3589,33 @@ def anki_sentence_add(b):
     note = {"deckName": deck, "modelName": model, "tags": tags,
             "options": {"allowDuplicate": bool(b.get("force"))}, "fields": fields}
     audio = False
-    if CFG.get("sentence_audio_field") and b.get("audio", True):
+    clip = b.get("clip") or {}
+    if CFG.get("sentence_audio_field") and clip:
+        # the real voice: the audiobook narrator or the anime line (and a screenshot of the scene)
+        import base64
+        src = None
+        with db() as c:
+            if clip.get("book") is not None:
+                r = c.execute("SELECT path FROM book_audio WHERE text_id=? AND part=?", (int(clip["book"]), int(clip.get("part", 0)))).fetchone()
+                src = Path(r[0]) if r else None
+            elif clip.get("media") is not None:
+                r = media_row(c, int(clip["media"]))
+                src = media_file(r) if r else None
+        if src and src.exists():
+            mp3, jpg = media_clip(src, clip["t0"], clip["t1"], image=clip.get("media") is not None)
+            if mp3:
+                tag = hashlib.sha1(f"{src}{clip['t0']}".encode()).hexdigest()[:16]
+                note["audio"] = [{"data": base64.b64encode(mp3).decode(), "fields": [CFG["sentence_audio_field"]], "filename": f"yomu_{tag}.mp3"}]
+                audio = "voice"
+                if jpg:
+                    try:
+                        fields_ = anki("modelFieldNames", modelName=model)
+                        imgf = CFG.get("sentence_field_image") or next((f for f in fields_ if re.search(r"image|picture|screenshot|画像", f, re.I)), None)
+                    except Exception:  # noqa: BLE001
+                        imgf = None
+                    if imgf:
+                        note["picture"] = [{"data": base64.b64encode(jpg).decode(), "fields": [imgf], "filename": f"yomu_{tag}.jpg"}]
+    if CFG.get("sentence_audio_field") and b.get("audio", True) and not audio:
         try:
             import base64
             wav = synth(text)
@@ -3702,6 +3872,29 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, describe_book(tid=b.get("tid"), pick=b.get("n"), force=bool(b.get("force"))))
         if p == "/api/picks" and method == "GET":
             return self.send(200, picks())
+        if p in ("/api/recap", "/api/characters") and method == "POST":
+            b = self.body()
+            try:
+                f = book_recap if p == "/api/recap" else book_characters
+                return self.send(200, {"data": f(int(b["tid"]), int(b.get("ch") or 0), int(b.get("idx") or 0))})
+            except Exception as ex:  # noqa: BLE001
+                return self.send(200, {"error": str(ex)[:200]})
+        if p == "/api/series_order" and method == "POST":
+            b = self.body(); titles = [str(t) for t in (b.get("titles") or [])][:80]; series = str(b.get("series") or "")[:120]
+            def make():
+                got = claude_json(f"""These are the books of the Japanese series 「{series}」 in someone's library (some are other editions or side stories).
+Put them in the order to READ them (publication order of the main series; side-story / short-story books where they belong).
+Reply with JSON only: the same titles, exactly as given, as a list in reading order.
+
+""" + "\n".join(titles))
+                return [t for t in got if t in titles] + [t for t in titles if t not in got]
+            try:
+                return self.send(200, {"order": _ai_extra("order:" + series + ":" + hashlib.sha1("|".join(sorted(titles)).encode()).hexdigest()[:10], make)})
+            except Exception as ex:  # noqa: BLE001
+                return self.send(200, {"error": str(ex)[:200]})
+        mk = re.fullmatch(r"/api/book_words/(\d+)", p)
+        if mk and method == "GET":
+            return self.send(200, book_key_words(int(mk.group(1)), int(q.get("ch") or 0)))
         if p == "/api/favorites" and method == "GET":
             with db() as c:
                 return self.send(200, [r[0] for r in c.execute("SELECT key FROM favorites ORDER BY ts DESC")])
