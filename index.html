@@ -2354,12 +2354,16 @@ function bookPlay(i, quiet = false) {
   cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick);
   plUpdate();
 }
+const bookRunning = () => !!(player.book && BK.audio && !BK.audio.paused);
+// next chapter that has audio lined up (skips ones the narrator doesn't read, like an afterword)
 async function bookNextChapter() {
-  if (!cur?.chapters || cur.chapter >= cur.chapters.length - 1) return false;
-  BK.moving = true;
-  await openText(cur.id, false, cur.chapter + 1);
-  BK.moving = false;
-  return !!cur?.sync;
+  while (cur?.chapters && cur.chapter < cur.chapters.length - 1) {
+    BK.moving = true;
+    await openText(cur.id, false, cur.chapter + 1);
+    BK.moving = false;
+    if (cur?.sync) return true;
+  }
+  return false;
 }
 function bookWord(i, b, e, wEl) {
   const s = bookTime(i), hit = (s[3] || []).filter(m => m[0] < e && m[1] > b);
@@ -3579,7 +3583,8 @@ document.addEventListener("click", e => {
   const kj = e.target.closest(".kj");
   if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
   const w = e.target.closest(".w");
-  if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s")) plWord(w); if (PV && w.closest("#subLine")) $("#vid")?.pause(); return wordPop(w); }
+  if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s") && !bookRunning()) plWord(w);   // 🎧 playing: a tap only shows the meaning, the narration keeps going
+  if (PV && w.closest("#subLine")) $("#vid")?.pause(); return wordPop(w); }
   closePop();
 });
 document.addEventListener("keydown", e => {
