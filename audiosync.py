@@ -166,6 +166,8 @@ def main():
     ap.add_argument("--audio", nargs="+", required=True)
     ap.add_argument("--transcripts", nargs="+", required=True)
     a = ap.parse_args()
+    if len(a.audio) != len(a.transcripts):
+        ap.error(f"{len(a.audio)} audio files but {len(a.transcripts)} transcripts: give one transcript per audio part, same order")
     S.init_db()
     epub = Path(a.epub).expanduser()
     r = S._import_book_file(epub)

@@ -2025,18 +2025,21 @@ def cover_file(tid):
 
 
 _AUDIO_IX = {"t": 0, "ix": {}}
-_PART_RE = re.compile(r"[（(【\[]?(前編|後編|上巻|中巻|下巻|上|中|下|part\s*\d+|disc\s*\d+|cd\s*\d+)[）)】\]]?$", re.I)
+# parts of ONE audiobook (前編 / 後編, CD 2…) are dropped; 上 / 中 / 下 are separate books and become 1 / 2 / 3
+_PART_RE = re.compile(r"[（(【\[]?(前編|後編|part\s*\d+|disc\s*\d+|cd\s*\d+)[）)】\]]?$", re.I)
+_UMD_RE = re.compile(r"[\s　]*[（(【\[‐\-]?([上中下])巻?[）)】\]‐\-]?$")
 
 
 def _akey(name):
     """A title reduced for matching a book with its audiobook: 幼女戦記 2 Plus Ultra （前編）.mp3 -> 幼女戦記2plusultra."""
     import unicodedata
-    n = unicodedata.normalize("NFKC", Path(name).stem if "." in name[-6:] else name)
+    n = unicodedata.normalize("NFKC", Path(name).stem if Path(name).suffix.lower() in AUDIO_EXT | {".epub", ".azw3", ".mobi", ".txt"} else name)
     vol = re.match(r"^\[(\d+)巻\]\s*", n)
     n = n[vol.end():] if vol else n
     n = re.sub(r"\s*[\(（][^)）]*(文庫|コミックス|ノベルス|BOX|Kindle|版)[^)）]*[\)）]", "", n)
     n = re.split(r"\s+-\s+", n)[0] if " - " in n and not re.search(r"\d", n.split(" - ")[0][-3:]) else n
     n = _PART_RE.sub("", n.strip())
+    n = _UMD_RE.sub(lambda m: " " + str("上中下".index(m.group(1)) + 1), n.strip())
     kan = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
     m = re.search(r"[\s　]([一二三四五六七八九十])$", n)
     if m:
@@ -2060,7 +2063,7 @@ def audio_index():
                 if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith("."):
                     ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
     for v in ix.values():
-        v.sort(key=lambda p: (0 if "前編" in p or "上" in Path(p).stem[-3:] else 1, p))
+        v.sort(key=lambda p: (0 if "前編" in p else 2 if "後編" in p else 1, p))
     _AUDIO_IX.update(t=time.time(), ix=ix)
     return ix
 
@@ -2171,13 +2174,10 @@ def media_sub_index():
             ix.update(("", d, f.name) for f in Path(d).iterdir() if f.suffix.lower() in SUB_EXT)
         except OSError:
             pass
-    for spec in media_remotes():
-        rm = _rem(spec)
-        if not rm:
-            continue
+    for host, root in media_remotes():          # already (host, folder) pairs
         try:
-            ix.update((rm[0], str(Path(fp).parent), Path(fp).name) for _sz, fp in _remote_find(rm[0], rm[1], SUB_EXT))
-        except OSError:
+            ix.update((host, str(Path(fp).parent), Path(fp).name) for _sz, fp in _remote_find(host, root, SUB_EXT))
+        except (OSError, subprocess.SubprocessError):   # a Pi that's off / unreachable: just no badges from it
             pass
     _SUBIX.update(t=time.time(), ix=ix)
     return ix
@@ -2187,7 +2187,8 @@ def media_has_subs(path, ix):
     rm = _rem(path)
     host, fp = (rm[0], rm[1]) if rm else ("", path)
     stem, folder = Path(fp).stem, str(Path(fp).parent)
-    return any(h == host and d == folder and n.startswith(stem) for h, d, n in ix)
+    # "Show 1.ja.srt" / "Show 1.srt" belong to "Show 1.mkv", but "Show 10.srt" doesn't
+    return any(h == host and d == folder and n.startswith(stem + ".") for h, d, n in ix)
 
 
 _TAGS = re.compile(r"\[[^\]]*\]|\([^)]*(?:1080|720|2160|480|x26[45]|HEVC|AAC|FLAC|BD|WEB)[^)]*\)|【[^】]*】", re.I)

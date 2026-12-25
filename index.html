@@ -771,14 +771,16 @@ const isFav = (i, stack) => stack ? LIB.favs.has("s:" + stack.key) || stack.vols
 const favBtn = (i, stack) => { const on = isFav(i, stack); return `<button class="fav${on ? " on" : ""}" data-fav="${esc(favKey(i, stack))}" title="${on ? "Favorite · click to remove" : "Add to favorites"}">😊</button>`; };
 async function toggleFav(key, on) {
   on ? LIB.favs.add(key) : LIB.favs.delete(key);
-  if (!on && key.startsWith("s:")) libItems.filter(x => libSeriesKey(x) === key.slice(2)).forEach(x => LIB.favs.delete("t:" + x.id));   // un-favorite the whole stack
-  await api("/api/favorites", {key, on}).catch(() => toast("Couldn't save the favorite"));
+  const vols = !on && key.startsWith("s:") ? libItems.filter(x => libSeriesKey(x) === key.slice(2) && LIB.favs.has("t:" + x.id)).map(x => "t:" + x.id) : [];
+  vols.forEach(k => LIB.favs.delete(k));   // un-favorite the whole stack, volumes too
+  try { for (const k of [key, ...vols]) await api("/api/favorites", {key: k, on: k === key ? on : false}); }
+  catch { toast("Couldn't save the favorite"); }
 }
 const LIB_TABS = [["all", "All", () => true], ["fav", "😊 Favorites", i => isFav(i)], ["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"],
   ["unread", "To read", i => i.status === "unread"], ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"]];
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
   ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
-  ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
+  ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga" && i.kind !== "anime"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
   ["sync", "🎧 Read-along ready", i => i.audio]];
 async function showLibrary(series) {
   closePop(); closeGrammar(); stopShadow(); plStopWatch();
@@ -1969,6 +1971,9 @@ async function goChapter(ch) {
 
 async function openText(id, keep, ch) {
   plStopWatch();
+  // 🎧 the narration belongs to one book and chapter: opening another (or picking a chapter yourself) stops it;
+  // only read-along's own move to the next chapter (BK.moving) keeps it playing
+  if (player.book && !BK.moving && (id !== cur?.id || (ch != null && ch !== (cur?.chapter || 0)))) plClose();
   closePop(); closeGrammar(); inNHK = false; stopShadow();
   if (!keep) flushPos();
   try { cur = await api(`/api/texts/${id}` + (ch != null ? `?ch=${ch}` : "")); }
@@ -2137,6 +2142,7 @@ async function goPin() {
     await goChapter((cur.chapter || 0) + 1); n = 0;     // pinned the last sentence of a chapter: carry on in the next
   }
   const next = $("#s" + n);
+  if (!next && !el.isConnected) return;          // moved to a chapter with no sentences
   if (next) { scrollToSentence(next, 90); el = next; } else scrollToSentence(el);
   savePos(true);
   document.querySelectorAll(".s.resumed").forEach(x => x.classList.remove("resumed"));   // only one highlight: where you carry on
@@ -2233,6 +2239,7 @@ function follow(a, i) {
   return clear;
 }
 function plStopAudio() {
+  if (player.book && player.bookInit) { player.auto = player.autoSaved; player.bookInit = false; }
   if (player.audio) { const a = player.audio; a.onended = null; a.pause(); player.clear?.(); if (a !== BK.audio) a.ready?.then(() => URL.revokeObjectURL(a.src)); }
   player.audio = null; player.loading = false; player.book = false; player.slice = null;
   document.querySelectorAll(".s.playing, .s.audioload").forEach(e => e.classList.remove("playing", "audioload"));
@@ -2368,7 +2375,8 @@ function bookMark(i) {
 function bookPlay(i, quiet = false) {
   stopShadow(); closePop();
   if (player.audio && player.audio !== BK.audio) plStopAudio();
-  if (!player.bookInit) { player.auto = true; player.bookInit = true; }   // an audiobook keeps going by default
+  if (!player.bookInit) { player.autoSaved = player.auto; player.auto = true; player.bookInit = true; }   // an audiobook keeps going (your Auto setting comes back after)
+  BK.ch = cur.chapter || 0;
   const [part, t0] = bookTime(i);
   player.i = i; plBar();
   const a = bookAudio(part);
@@ -2388,7 +2396,7 @@ async function bookNextChapter() {
     BK.moving = true;
     await openText(cur.id, false, cur.chapter + 1);
     BK.moving = false;
-    if (cur?.sync) return true;
+    if (cur?.sync && Object.keys(cur.sync.times).length) return true;
   }
   return false;
 }
@@ -2404,9 +2412,12 @@ function bookWord(i, b, e, wEl) {
   cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick);
 }
 async function bookTick() {
+  if (player.book && player.audio === BK.audio && !BK.moving && (!cur || cur.id !== BK.tid)) { plClose(); return; }   // left the book
   if (!player.book || player.audio !== BK.audio || !cur?.sync) return;
   const a = BK.audio, t = a.currentTime;
-  if (!a.paused && !BK.moving) {
+  // the next sentence is in the next audio file (前編 → 後編): let this file run out, onended carries on in the next one
+  const other = (bookTime(player.i) || [BK.part])[0] !== BK.part;
+  if (!a.paused && !BK.moving && !other) {
     const s = bookTime(player.i);
     if (player.slice != null && t >= player.slice) { player.slice = null; a.pause(); }
     else if (s && t >= s[2] - 0.03 && player.slice == null) {
@@ -2429,7 +2440,7 @@ async function bookTick() {
     }
     // the word being spoken
     const cs = bookTime(player.i), el = $("#s" + player.i);
-    if (cs && el) {
+    if (cs && el && cs[0] === BK.part) {
       if (!el.classList.contains("playing")) el.classList.add("playing");
       // the last word that has started (held through the small gap before the next one)
       let m = null; for (const x of cs[3] || []) { if (x[2] <= t + 0.02) m = x; else break; }
@@ -2456,7 +2467,9 @@ async function bookNextPart() {
 // 🎧 Listen: start from the first sentence on screen that has audio
 function bookListen() {
   if (player.book && BK.audio && !BK.audio.paused) { BK.audio.pause(); return; }
-  if (player.book && BK.audio && player.i != null && BK.tid === cur.id) { BK.audio.play(); BK.raf = requestAnimationFrame(bookTick); return; }
+  if (player.book && BK.audio && player.i != null && BK.tid === cur.id && BK.ch === (cur.chapter || 0)) {
+    BK.audio.play(); cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick); return;
+  }
   const vis = [...document.querySelectorAll("#text .s")].find(el => el.getBoundingClientRect().bottom > 90 && bookTime(+el.dataset.i));
   const first = vis ? +vis.dataset.i : +(Object.keys(cur.sync.times)[0] ?? -1);
   if (first < 0 || !bookTime(first)) return toast("No audio lined up in this chapter");
