@@ -2001,7 +2001,7 @@ def _ai_extra(key, make):
 
 # ---------------------------------------------------------------- word patterns, kanji history, 日本語で説明
 # Sources: Wiktionary (CC BY-SA, fetched once per page and cached), Jitendex, your Anki vocabulary, and the
-# Japanese–Japanese dictionary built by tools/import_ja_dict.py (Japanese Wiktionary via kaikki.org).
+# Japanese–Japanese dictionary built by import_ja_dict.py (Japanese Wiktionary via kaikki.org).
 JA_DICT = DATA / "dict_ja.db"
 WIKT_CACHE = CACHE / "wikt"
 

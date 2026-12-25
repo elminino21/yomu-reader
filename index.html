@@ -3817,7 +3817,7 @@ async function loadDefs(p, t) {
       box.innerHTML = d.entries?.length ? d.entries.map(e => `<div class="ent"><div class="hw">${esc(e.term)}${e.reading ? `【${esc(e.reading)}】` : ""}</div>
           <ol>${e.glosses.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.examples?.[0] ? `<div class="ex">${esc(e.examples[0])}</div>` : ""}</div>`).join("")
           + `<div class="hint">国語辞典: <a href="${esc(d.url)}" target="_blank" rel="noopener">Wiktionary</a> (CC BY-SA)</div>`
-        : `<div class="empty">${d.missing ? "The Japanese dictionary isn't installed (tools/import_ja_dict.py)." : "この言葉は国語辞典にありません。"}</div>`;
+        : `<div class="empty">${d.missing ? "The Japanese dictionary isn't installed (import_ja_dict.py)." : "この言葉は国語辞典にありません。"}</div>`;
     } else {
       const d = await api(`/api/define?d=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}&w=${encodeURIComponent(t.w)}&r=${encodeURIComponent(t.r || "")}`);
       if (pop === p) box.innerHTML = defsHTML(d);
