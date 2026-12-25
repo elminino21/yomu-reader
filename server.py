@@ -2154,6 +2154,40 @@ def _remote_find(host, root, exts, extra=""):
     return [(int(a), b) for a, b in (ln.split("\t", 1) for ln in r.stdout.splitlines() if "\t" in ln)]
 
 
+_SUBIX = {"t": 0, "ix": set()}
+
+
+def media_sub_index():
+    """{(host or '', folder, file name)} of every subtitle file next to the videos (remote folders listed once per 5 minutes)."""
+    if time.time() - _SUBIX["t"] < 300:
+        return _SUBIX["ix"]
+    ix = set()
+    with db() as c:
+        paths = [r[0] for r in c.execute("SELECT DISTINCT path FROM media WHERE missing=0 AND deleted IS NULL")]
+    for d in {str(Path(p).parent) for p in paths if not _rem(p)}:
+        try:
+            ix.update(("", d, f.name) for f in Path(d).iterdir() if f.suffix.lower() in SUB_EXT)
+        except OSError:
+            pass
+    for spec in media_remotes():
+        rm = _rem(spec)
+        if not rm:
+            continue
+        try:
+            ix.update((rm[0], str(Path(fp).parent), Path(fp).name) for _sz, fp in _remote_find(rm[0], rm[1], SUB_EXT))
+        except OSError:
+            pass
+    _SUBIX.update(t=time.time(), ix=ix)
+    return ix
+
+
+def media_has_subs(path, ix):
+    rm = _rem(path)
+    host, fp = (rm[0], rm[1]) if rm else ("", path)
+    stem, folder = Path(fp).stem, str(Path(fp).parent)
+    return any(h == host and d == folder and n.startswith(stem) for h, d, n in ix)
+
+
 _TAGS = re.compile(r"\[[^\]]*\]|\([^)]*(?:1080|720|2160|480|x26[45]|HEVC|AAC|FLAC|BD|WEB)[^)]*\)|【[^】]*】", re.I)
 
 
@@ -3726,8 +3760,10 @@ class H(BaseHTTPRequestHandler):
                                     m.path, m.added, p.pos, p.ts AS last, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched
                                     FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0 AND m.deleted IS NULL
                                     ORDER BY m.series, m.season, m.episode, m.title""").fetchall()
+            subix = media_sub_index()
             return self.send(200, {"dirs": [str(d).replace(str(Path.home()), "~") for d in media_dirs()],
-                                   "items": [{**dict(r), "path": None, "file": Path(r["path"]).name, "remote": (_rem(r["path"]) or [None])[0]} for r in rows]})
+                                   "items": [{**dict(r), "path": None, "file": Path(r["path"]).name, "remote": (_rem(r["path"]) or [None])[0],
+                                              "subs": media_has_subs(r["path"], subix)} for r in rows]})
         if p == "/api/media/delete" and method == "POST":
             b = self.body()
             ids = [int(i) for i in b.get("ids") or []]

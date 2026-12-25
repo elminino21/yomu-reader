@@ -66,6 +66,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lcard{cursor:pointer;position:relative;border-radius:10px;transition:transform .12s}.lcard:hover{transform:translateY(-3px)}
 .lcard .cv{aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:var(--panel) center/cover no-repeat;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.25);position:relative}
 .lcard .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.lcard[data-show] .cv{aspect-ratio:2/3}
 .lcard .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:700;font-size:15px;line-height:1.4;color:#fff;writing-mode:vertical-rl;letter-spacing:.08em;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .lcard.stack .cv{box-shadow:5px 5px 0 -1px var(--panel),5px 5px 0 0 var(--line),10px 10px 0 -1px var(--panel),10px 10px 0 0 var(--line),0 4px 14px rgba(0,0,0,.25)}
 .lcard .tt{font-size:13px;font-weight:600;line-height:1.35;margin-top:7px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -73,7 +74,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lcard .pb{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.45)}.lcard .pb i{display:block;height:100%;background:var(--accent)}
 .lcard .bdg{position:absolute;top:6px;display:flex;gap:4px;flex-wrap:wrap}.lcard .bdg.l{left:6px}.lcard .bdg.r{right:6px}
 .lcard .bdg span{font-size:11px;font-weight:600;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:2px 6px}
-.lcard .bdg .sync{background:#7c3aed}.lcard .bdg .aud{background:rgba(124,58,237,.35);border:1px solid #a78bfa}
+.lcard .bdg .sync{background:#7c3aed}.lcard .bdg .subs{background:#059669}.lcard .bdg .nosubs{background:rgba(0,0,0,.55);color:#bbb;font-weight:500}.lcard .bdg .aud{background:rgba(124,58,237,.35);border:1px solid #a78bfa}
 .lib .m .aud{color:#a78bfa}
 .libback{margin:4px 0 8px}
 .lgroup{font-size:15px;font-weight:700;margin:22px 0 2px}.lgroup:first-child{margin-top:6px}
@@ -106,6 +107,7 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .wcard .bd{padding:8px 10px 10px}.wcard .tt{font-weight:600;font-size:13px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .wcard .mt{font-size:11px;color:var(--muted);margin-top:3px}.wcard .pb{height:3px;background:var(--line);margin-top:6px;border-radius:2px;overflow:hidden}.wcard .pb i{display:block;height:100%;background:var(--accent)}
 .wcard .ck{position:absolute;top:6px;left:6px;width:20px;height:20px;accent-color:var(--accent)}
+.wcard .badge.subs{background:#059669;left:6px;right:auto}
 .wcard .badge{position:absolute;top:6px;right:6px;font-size:11px;background:rgba(0,0,0,.65);color:#fff;border-radius:5px;padding:1px 6px}
 .whead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.whead h2{margin:0 auto 0 0}
 .wsec{margin:20px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
@@ -763,6 +765,7 @@ function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt
 const LIB_TABS = [["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"], ["unread", "To read", i => i.status === "unread"],
   ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"], ["all", "All", () => true]];
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
+  ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
   ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
   ["sync", "🎧 Read-along ready", i => i.audio]];
 async function showLibrary(series) {
@@ -771,20 +774,32 @@ async function showLibrary(series) {
   cur = null; inNHK = false;
   libItems = await api("/api/texts");
   LIB.picks = await api("/api/picks").catch(() => []);
+  // 🎬 shows from Watch, one card per series, in the same gallery
+  const media = await api("/api/media").catch(() => ({items: []}));
+  const groups = {}; (media.items || []).forEach(x => (groups[x.series] ||= []).push(x));
+  LIB.media = Object.entries(groups).map(([series, eps]) => {
+    const prog = e => e.dur && e.pos ? e.pos / e.dur : 0, done = eps.filter(e => prog(e) > 0.9 || e.watched > (e.dur || 1e9) * 0.8).length;
+    const started = eps.some(e => prog(e) > 0.02);
+    return {kind: "anime", id: "m:" + series, title: series, series, eps: eps.length, done,
+            thumb: (eps.find(e => !e.archived) || eps[0]).id, remote: eps.some(e => e.remote), subs: eps.filter(e => e.subs).length,
+            status: done === eps.length ? "read" : started ? "in_progress" : "unread",
+            updated: Math.max(...eps.map(e => e.last || e.added || 0)), read_unique: done, sentences: eps.length};
+  });
   LIB.series = series || null;
   history.replaceState(null, "", series ? "#library=" + encodeURIComponent(series) : "#library");
   renderLibrary();
   loadLib();
 }
+const libAll = () => [...libItems, ...(LIB.media || [])];
 function renderLibrary() {
   const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
-  const count = f => libItems.filter(i => kindF(i) && f(i)).length;
+  const count = f => libAll().filter(i => kindF(i) && f(i)).length;
   $("#view").innerHTML = `<div class="libview">
     <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
       <select id="libSort" title="Order">${[["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
-    <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libItems.filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
+    <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
     <div class="lgrid" id="libGrid"></div></div>`;
   drawLibGrid();
   $("#libQ").oninput = e => { LIB.q = e.target.value; drawLibGrid(); };
@@ -858,7 +873,7 @@ function drawLibGrid() {
   const tabF = (LIB_TABS.find(t => t[0] === LIB.tab) || LIB_TABS[4])[2], kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const q = LIB.q.trim().toLowerCase();
   const match = i => !q || i.title.toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q);
-  let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libItems.filter(i => kindF(i) && tabF(i) && match(i));
+  let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libAll().filter(i => kindF(i) && tabF(i) && match(i));
   const sorter = {recent: (a, b) => (b.updated || 0) - (a.updated || 0), title: (a, b) => a.title.localeCompare(b.title, "ja"),
                   progress: (a, b) => libPct(b) - libPct(a)}[LIB.sort] || ((a, b) => 0);
   if (LIB.series) sel.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9) || a.title.localeCompare(b.title, "ja"));
@@ -867,7 +882,15 @@ function drawLibGrid() {
   const meta = i => i.kind === "manga" ? `vol ${i.chapter + 1}/${i.chapters} · ${libPct(i)}%`
     : i.kind === "book" ? `${libPct(i) ? libPct(i) + "% · " : ""}${i.chapters} ch · ${(i.chars / 1000).toFixed(0)}k字`
     : `${i.chars.toLocaleString()}字`;
+  const animeCard = i => `<div class="lcard" data-show="${esc(i.series)}" title="${esc(i.title)}">
+      <div class="cv" style="background:${libColor(i.title)}"><div class="ph">${esc(i.title.slice(0, 34))}</div>
+        <img loading="lazy" src="/media/thumb/${i.thumb}" alt="" onerror="this.remove()">
+        <div class="bdg l"><span>🎬 ${i.eps} ep${i.eps > 1 ? "s" : ""}</span>${i.remote ? `<span title="Stored on a Pi">📡</span>` : ""}</div>
+        <div class="bdg r">${i.subs ? `<span class="subs" title="Japanese subtitles ready for ${i.subs} of ${i.eps} episodes">字 ${i.subs === i.eps ? "subs" : i.subs + "/" + i.eps}</span>` : `<span class="nosubs" title="No Japanese subtitles yet">no subs</span>`}</div>
+        ${i.done ? `<div class="pb"><i style="width:${Math.round(i.done / i.eps * 100)}%"></i></div>` : ""}</div>
+      <div class="tt">${esc(i.title)}</div><div class="mt">${LIB.tab === "all" ? (i.status === "read" ? "✓ Watched" : i.status === "in_progress" ? "Watching" : "To watch") + " · " : ""}${i.done}/${i.eps} watched</div></div>`;
   const card = (i, stack) => {
+    if (i.kind === "anime") return animeCard(i);
     const title = stack ? stack.key : i.title, pct = stack ? 0 : libPct(i);
     const audio = stack ? stack.vols.some(v => v.audio) : i.audio;
     const found = !audio && (stack ? stack.vols.some(v => v.audio_found) : i.audio_found);
@@ -899,6 +922,7 @@ function drawLibGrid() {
   $("#libGrid").innerHTML = out.join("") || `<p class="hint">Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}.</p>`;
   $("#libGrid").querySelectorAll(".lcard[data-id]").forEach(c => { c.onclick = () => bookCard({tid: +c.dataset.id}); c.ondblclick = () => openText(+c.dataset.id); });
   $("#libGrid").querySelectorAll(".lcard[data-series]").forEach(c => c.onclick = () => showLibrary(c.dataset.series));
+  $("#libGrid").querySelectorAll(".lcard[data-show]").forEach(c => c.onclick = () => showWatch(c.dataset.show));
 }
 
 // ------------------------------------------------------------ sidebar: hidden unless asked for, and it hides
@@ -2761,6 +2785,7 @@ function renderWatch() {
         return `<div class="wcard${W.sel.has("s:" + k) ? " sel" : ""}" data-series="${esc(k)}" title="${esc(k)}">
           ${W.selecting ? `<input type="checkbox" class="ck" ${W.sel.has("s:" + k) ? "checked" : ""}>` : ""}
           <div class="th" style="background-image:url(/media/thumb/${thumbOf(eps)})"></div>
+          ${eps.some(e => e.subs) ? `<span class="badge subs" title="Japanese subtitles for ${eps.filter(e => e.subs).length} of ${n} episodes">字 ${eps.every(e => e.subs) ? "subs" : eps.filter(e => e.subs).length + "/" + n}</span>` : ""}
           <div class="bd"><div class="tt">${esc(k)}</div><div class="mt">${movie ? "Movie" : `${n} episode${n > 1 ? "s" : ""}`}${w ? ` · ${w} watched` : ""} · ${fmtGB(eps.reduce((a, e) => a + (e.size || 0), 0))}</div>
           <div class="pb"><i style="width:${Math.round(w / n * 100)}%"></i></div></div></div>`; }).join("")}</div>`
       : `<p class="empty">${W.dirs.length ? "No videos found yet. Press ⟳ Rescan after adding some." : `No video folder set. Add one in <a href="#" id="wSet">⚙ Settings → Watch → Video folders</a> (for example ~/Anime).`}</p>`;
@@ -2770,7 +2795,7 @@ function renderWatch() {
     body = Object.keys(seasons).sort((a, b) => a - b).map(sn => `${Object.keys(seasons).length > 1 || +sn > 1 ? `<div class="wsec">${+sn ? "Season " + sn : "Extras"}</div>` : ""}
       <div class="wgrid">${seasons[sn].map(e => `<div class="wcard${W.sel.has(e.id) ? " sel" : ""}" data-ep="${e.id}" title="${esc(e.file)}">
         ${W.selecting ? `<input type="checkbox" class="ck" ${W.sel.has(e.id) ? "checked" : ""}>` : ""}
-        ${e.archived ? `<span class="badge" title="Inside an archive: unpacked when you play it">📦</span>` : ""}${e.remote ? `<span class="badge" title="Stored on ${esc(e.remote)}: copied to this Mac when you play it">📡</span>` : ""}
+        ${e.subs ? `<span class="badge subs" title="Japanese subtitles ready">字</span>` : ""}${e.archived ? `<span class="badge" title="Inside an archive: unpacked when you play it">📦</span>` : ""}${e.remote ? `<span class="badge" title="Stored on ${esc(e.remote)}: copied to this Mac when you play it">📡</span>` : ""}
         <div class="th" style="background-image:url(/media/thumb/${e.id})">${e.archived ? "📦" : ""}</div>
         <div class="bd"><div class="tt">${e.episode != null ? esc(e.title) : esc(e.series)}</div>
         <div class="mt">${e.dur ? fmtT(e.dur) : ""}${done(e) ? " · ✓ watched" : e.pos > 5 ? ` · at ${fmtT(e.pos)}` : ""}${e.watched > 60 ? ` · ${Math.round(e.watched / 60)} min` : ""}</div>
