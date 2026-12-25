@@ -1975,7 +1975,7 @@ function renderText() {
         <button id="fsBtn" title="Full-screen read-along: the chapter big, the sentence being read lit up and kept in the middle; tap a sentence to play from it (Esc to leave)">⛶ Full screen</button>` : ""}
       ${book ? `<button id="recapBtn" title="📜 Previously on…: a short spoiler-free reminder of where you are">📜 Recap</button>
         <button id="charsBtn" title="👥 Characters so far, with readings (only from what you've read)">👥</button>
-        <button id="kwBtn" title="🔑 Key words: the words you don't know yet that come up most in the rest of this book">🔑</button>` : ""}
+        <button id="kwBtn" title="🔑 Key words: the words you don't know yet that come up most in the rest of this book">🔑</button>${window.YomuNative ? `<button id="offBtn" title="📲 Keep this book on the phone: every chapter, the dictionary, grammar and the read-along audio, for reading without a connection">📲 Offline</button>` : ""}` : ""}
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
@@ -2003,6 +2003,7 @@ function renderText() {
   $("#recapBtn")?.addEventListener("click", () => showRecap(true));
   $("#charsBtn")?.addEventListener("click", showCharacters);
   $("#kwBtn")?.addEventListener("click", showKeyWords);
+  $("#offBtn")?.addEventListener("click", () => { try { window.YomuNative.prepare(String(cur.id)); toast("📲 Preparing it for offline… (see ⋮ → Offline)"); } catch (e) { toast("Couldn't start: " + e.message); } });
   if (book) { showRecap(false); chapterPreview(); }
   $("#listenBtn")?.addEventListener("click", bookListen);
   $("#fsBtn")?.addEventListener("click", fsEnter);
