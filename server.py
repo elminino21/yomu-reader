@@ -1777,6 +1777,8 @@ def sync_db_init():
         c.execute("CREATE TABLE IF NOT EXISTS book_files(text_id INTEGER PRIMARY KEY, path TEXT)")
         # the publisher's blurb from the EPUB (shown on the book's card in the Library)
         c.execute("CREATE TABLE IF NOT EXISTS book_meta(text_id INTEGER PRIMARY KEY, description TEXT)")
+        # 😊 favourites in the Library: "t:<text id>", "s:<series>" (a stack of volumes), "a:<show>" (anime)
+        c.execute("CREATE TABLE IF NOT EXISTS favorites(key TEXT PRIMARY KEY, ts REAL)")
 
 
 def epub_cover(data):
@@ -3642,6 +3644,19 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, describe_book(tid=b.get("tid"), pick=b.get("n"), force=bool(b.get("force"))))
         if p == "/api/picks" and method == "GET":
             return self.send(200, picks())
+        if p == "/api/favorites" and method == "GET":
+            with db() as c:
+                return self.send(200, [r[0] for r in c.execute("SELECT key FROM favorites ORDER BY ts DESC")])
+        if p == "/api/favorites" and method == "POST":
+            b = self.body(); k = str(b.get("key") or "")[:300]
+            if not re.fullmatch(r"[tsa]:.+", k):
+                return self.send(400, {"error": "bad key"})
+            with db() as c:
+                if b.get("on"):
+                    c.execute("INSERT OR REPLACE INTO favorites(key, ts) VALUES(?,?)", (k, time.time()))
+                else:
+                    c.execute("DELETE FROM favorites WHERE key=?", (k,))
+            return self.send(200, {"ok": True})
         if p == "/api/picks/add" and method == "POST":
             return self.send(200, add_pick(int(self.body()["n"])))
         mp = re.fullmatch(r"/api/pick_cover/(\d+)", p)

@@ -73,6 +73,8 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lcard .mt{font-size:11px;color:var(--muted);margin-top:2px}
 .lcard .pb{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.45)}.lcard .pb i{display:block;height:100%;background:var(--accent)}
 .lcard .bdg{position:absolute;top:6px;display:flex;gap:4px;flex-wrap:wrap}.lcard .bdg.l{left:6px}.lcard .bdg.r{right:6px}
+.lcard .fav{position:absolute;right:6px;bottom:8px;z-index:2;font-size:20px;line-height:1;padding:3px 5px;border-radius:999px;border:0;background:rgba(0,0,0,.55);opacity:.35;filter:grayscale(1);transition:opacity .12s,transform .12s}
+.lcard:hover .fav{opacity:.85}.lcard .fav:hover{transform:scale(1.15)}.lcard .fav.on{opacity:1;filter:none;background:rgba(0,0,0,.35)}
 .lcard .bdg span{font-size:11px;font-weight:600;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:2px 6px}
 .lcard .bdg .sync{background:#7c3aed}.lcard .bdg .subs{background:#059669}.lcard .bdg .nosubs{background:rgba(0,0,0,.55);color:#bbb;font-weight:500}.lcard .bdg .aud{background:rgba(124,58,237,.35);border:1px solid #a78bfa}
 .lib .m .aud{color:#a78bfa}
@@ -757,12 +759,22 @@ addEventListener("scroll", () => {
 addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) { const r = space.parentElement.getBoundingClientRect(); bar.style.left = r.left + "px"; bar.style.width = r.width + "px"; } });
 
 // ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
-const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "recent"), series: null};
+const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "fav"), series: null, favs: new Set()};
 const libSeriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-9０-９(（【\[]/)[0]?.trim() || "") : "";
 const libPct = i => i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
 const libVol = t => { const m = t.match(/(\d+)(?!.*\d)/); return m ? +m[1] : 0; };
 function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return `linear-gradient(160deg,hsl(${h},50%,40%),hsl(${(h + 45) % 360},55%,22%))`; }
-const LIB_TABS = [["all", "All", () => true], ["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"],
+// 😊 favourites: a book ("t:id"), a whole series stack ("s:name") or a show ("a:name")
+const favKey = (i, stack) => stack ? "s:" + stack.key : i.kind === "anime" ? "a:" + i.series : "t:" + i.id;
+const isFav = (i, stack) => stack ? LIB.favs.has("s:" + stack.key) || stack.vols.some(v => LIB.favs.has("t:" + v.id))
+  : i.kind === "anime" ? LIB.favs.has("a:" + i.series) : LIB.favs.has("t:" + i.id) || LIB.favs.has("s:" + libSeriesKey(i));
+const favBtn = (i, stack) => { const on = isFav(i, stack); return `<button class="fav${on ? " on" : ""}" data-fav="${esc(favKey(i, stack))}" title="${on ? "Favorite · click to remove" : "Add to favorites"}">😊</button>`; };
+async function toggleFav(key, on) {
+  on ? LIB.favs.add(key) : LIB.favs.delete(key);
+  if (!on && key.startsWith("s:")) libItems.filter(x => libSeriesKey(x) === key.slice(2)).forEach(x => LIB.favs.delete("t:" + x.id));   // un-favorite the whole stack
+  await api("/api/favorites", {key, on}).catch(() => toast("Couldn't save the favorite"));
+}
+const LIB_TABS = [["all", "All", () => true], ["fav", "😊 Favorites", i => isFav(i)], ["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"],
   ["unread", "To read", i => i.status === "unread"], ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"]];
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
   ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
@@ -774,6 +786,7 @@ async function showLibrary(series) {
   cur = null; inNHK = false;
   libItems = await api("/api/texts");
   LIB.picks = await api("/api/picks").catch(() => []);
+  LIB.favs = new Set(await api("/api/favorites").catch(() => []));
   // 🎬 shows from Watch, one card per series, in the same gallery
   const media = await api("/api/media").catch(() => ({items: []}));
   const groups = {}; (media.items || []).forEach(x => (groups[x.series] ||= []).push(x));
@@ -796,7 +809,7 @@ function renderLibrary() {
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
   $("#view").innerHTML = `<div class="libview">
     <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
-      <select id="libSort" title="Order">${[["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
     <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
@@ -845,7 +858,7 @@ async function bookCard({tid, pick}) {
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
-      <div class="acts">${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
+      <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
         : pick?.available ? `<button class="primary" data-a="add">＋ Add to my library</button>` : `<span class="hint">Still downloading</span>`}</div></div></div>`;
   document.body.appendChild(back);
   const close = () => { back.remove(); removeEventListener("keydown", esc_); };
@@ -862,6 +875,12 @@ async function bookCard({tid, pick}) {
       if (pick) pick.ai = d;
       return;
     }
+    if (a === "fav") {
+      const on = !LIB.favs.has("t:" + tid); await toggleFav("t:" + tid, on);
+      b.textContent = on ? "😊 Favorite ✓" : "😊 Add to favorites";
+      if ($(".libview")) { const y = scrollY; renderLibrary(); scrollTo(0, y); }
+      return;
+    }
     if (a === "add") { b.disabled = true; b.textContent = "Adding…"; const r = await api("/api/picks/add", {n: pick.n}); close(); toast("Added to your library"); await openText(r.id); return; }
     close(); await openText(tid);
     if (a === "listen") setTimeout(() => $("#listenBtn")?.click(), 300);
@@ -874,7 +893,8 @@ function drawLibGrid() {
   const q = LIB.q.trim().toLowerCase();
   const match = i => !q || i.title.toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q);
   let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libAll().filter(i => kindF(i) && tabF(i) && match(i));
-  const sorter = {recent: (a, b) => (b.updated || 0) - (a.updated || 0), title: (a, b) => a.title.localeCompare(b.title, "ja"),
+  const recent = (a, b) => (b.updated || 0) - (a.updated || 0);
+  const sorter = {fav: (a, b) => isFav(b) - isFav(a) || recent(a, b), recent, title: (a, b) => a.title.localeCompare(b.title, "ja"),
                   progress: (a, b) => libPct(b) - libPct(a)}[LIB.sort] || ((a, b) => 0);
   if (LIB.series) sel.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9) || a.title.localeCompare(b.title, "ja"));
   else sel.sort(sorter);
@@ -887,7 +907,7 @@ function drawLibGrid() {
         <img loading="lazy" src="/media/thumb/${i.thumb}" alt="" onerror="this.remove()">
         <div class="bdg l"><span>🎬 ${i.eps} ep${i.eps > 1 ? "s" : ""}</span>${i.remote ? `<span title="Stored on a Pi">📡</span>` : ""}</div>
         <div class="bdg r">${i.subs ? `<span class="subs" title="Japanese subtitles ready for ${i.subs} of ${i.eps} episodes">字 ${i.subs === i.eps ? "subs" : i.subs + "/" + i.eps}</span>` : `<span class="nosubs" title="No Japanese subtitles yet">no subs</span>`}</div>
-        ${i.done ? `<div class="pb"><i style="width:${Math.round(i.done / i.eps * 100)}%"></i></div>` : ""}</div>
+        ${i.done ? `<div class="pb"><i style="width:${Math.round(i.done / i.eps * 100)}%"></i></div>` : ""}${favBtn(i)}</div>
       <div class="tt">${esc(i.title)}</div><div class="mt">${LIB.tab === "all" ? (i.status === "read" ? "✓ Watched" : i.status === "in_progress" ? "Watching" : "To watch") + " · " : ""}${i.done}/${i.eps} watched</div></div>`;
   const card = (i, stack) => {
     if (i.kind === "anime") return animeCard(i);
@@ -900,7 +920,7 @@ function drawLibGrid() {
         ${i.kind === "book" || i.kind === "manga" ? `<img loading="lazy" src="/api/cover/${i.id}" alt="" onerror="this.remove()">` : ""}
         <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}</div>
         <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 sync</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
-        ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}</div>
+        ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}${favBtn(i, stack)}</div>
       <div class="tt">${esc(title)}</div>${!stack && i.genre ? `<div class="gen">${esc(i.genre)}</div>` : ""}
       <div class="mt">${stack ? `${stack.vols.filter(v => v.status === "read").length}/${stack.vols.length} read${stack.reading ? " · reading" : ""}` : (LIB.tab === "all" && !LIB.series ? STATUS[i.status] + " · " : "") + meta(i)}</div></div>`;
   };
@@ -923,6 +943,13 @@ function drawLibGrid() {
   $("#libGrid").querySelectorAll(".lcard[data-id]").forEach(c => { c.onclick = () => bookCard({tid: +c.dataset.id}); c.ondblclick = () => openText(+c.dataset.id); });
   $("#libGrid").querySelectorAll(".lcard[data-series]").forEach(c => c.onclick = () => showLibrary(c.dataset.series));
   $("#libGrid").querySelectorAll(".lcard[data-show]").forEach(c => c.onclick = () => showWatch(c.dataset.show));
+  $("#libGrid").querySelectorAll(".fav").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const on = !b.classList.contains("on"), y = scrollY;
+    await toggleFav(b.dataset.fav, on);
+    if (LIB.tab === "fav" || LIB.sort === "fav") { renderLibrary(); scrollTo(0, y); }
+    else { b.classList.toggle("on", on); b.title = on ? "Favorite · click to remove" : "Add to favorites"; }
+  });
 }
 
 // ------------------------------------------------------------ sidebar: hidden unless asked for, and it hides
