@@ -75,6 +75,16 @@ aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .lcard .bdg{position:absolute;top:6px;display:flex;gap:4px;flex-wrap:wrap}.lcard .bdg.l{left:6px}.lcard .bdg.r{right:6px}
 .lcard .fav{position:absolute;right:6px;bottom:8px;z-index:2;font-size:20px;line-height:1;padding:3px 5px;border-radius:999px;border:0;background:rgba(0,0,0,.55);opacity:.35;filter:grayscale(1);transition:opacity .12s,transform .12s}
 .lcard:hover .fav{opacity:.85}.lcard .fav:hover{transform:scale(1.15)}.lcard .fav.on{opacity:1;filter:none;background:rgba(0,0,0,.35)}
+.lcard .bdg .kp,.scard .kp{color:#fff}.kp.hi{background:#059669!important}.kp.mid{background:#b45309!important}.kp.lo{background:rgba(0,0,0,.72)}
+.ltabs.lmore button{font-size:12px;padding:3px 10px}.ltabs .sep{width:1px;background:var(--line);margin:0 4px}
+.lmore-s{grid-column:1/-1;height:40px}
+.shelf{margin:10px 0 18px}.shelf .sh{font-weight:600;margin-bottom:6px;display:flex;gap:10px;align-items:baseline}.shelf .sh .hint{font-weight:400;font-size:12px}
+.srow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.scard{flex:0 0 112px;cursor:pointer;scroll-snap-align:start}.scard .cv{aspect-ratio:2/3;border-radius:7px;overflow:hidden;position:relative;border:1px solid var(--line)}
+.scard .cv img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.scard .ph{position:absolute;inset:6px;font-size:11px;color:#fff;opacity:.85}
+.scard .bdg{position:absolute;top:4px;left:4px}.scard .bdg span{font-size:10px;font-weight:600;border-radius:5px;padding:1px 5px}
+.scard .tt{font-size:12px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scard .pb{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.scard .pb i{display:block;height:100%;background:var(--accent)}
 .lcard .bdg span{font-size:11px;font-weight:600;background:rgba(0,0,0,.72);color:#fff;border-radius:6px;padding:2px 6px}
 .lcard .bdg .sync{background:#7c3aed}.lcard .bdg .subs{background:#059669}.lcard .bdg .nosubs{background:rgba(0,0,0,.55);color:#bbb;font-weight:500}.lcard .bdg .aud{background:rgba(124,58,237,.35);border:1px solid #a78bfa}
 .lib .m .aud{color:#a78bfa}
@@ -375,6 +385,7 @@ p > .ctl:first-child .b:first-child{margin-left:0}
 .gpanel .head .sp{flex:1}
 /* the reader's button row comes down from the top when you scroll up, and goes away when you scroll down */
 #pinChip{display:none!important}
+#player:not(.book) .bko{display:none}
 #rbar .ftop{display:none}
 #rbar.float{position:fixed;top:0;z-index:45;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.35);
   padding:8px 12px;border-radius:0 0 10px 10px;transform:translateY(-115%);transition:transform .18s ease-out;box-sizing:border-box}
@@ -509,6 +520,15 @@ a{color:var(--accent)}
 .bookhead{color:var(--muted);font-size:12px;margin-bottom:2px}
 .chnav{display:flex;gap:8px;align-items:center;margin:28px 0 8px;font-size:13px}
 .chnav .sp{flex:1}
+.chdrawer-back{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45)}
+.chdrawer{position:absolute;left:0;top:0;bottom:0;width:min(420px,92vw);background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column;box-shadow:4px 0 24px rgba(0,0,0,.4)}
+.chdrawer .chh{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.chdrawer .chh b{flex:1;font-size:14px}
+.chdrawer ol{list-style:none;margin:0;padding:6px 0;overflow-y:auto}
+.chdrawer li{display:flex;align-items:center;gap:10px;padding:8px 16px;cursor:pointer;font-size:14px}.chdrawer li:hover{background:var(--panel)}
+.chdrawer li.on{background:var(--panel);box-shadow:inset 3px 0 0 var(--accent)}
+.chdrawer .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chdrawer .pp{width:60px;height:4px;border-radius:3px;background:var(--line);overflow:hidden}.chdrawer .pp i{display:block;height:100%;background:var(--accent)}
+.chdrawer .n{width:36px;text-align:right;font-size:12px;color:var(--muted)}
 main{min-width:0}.chnav{flex-wrap:wrap}.chsel{min-width:0;max-width:100%;flex:1 1 160px;text-overflow:ellipsis}
 .chsel{max-width:340px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:13px "Hiragino Sans",sans-serif}
 .prog{height:3px;background:var(--line);border-radius:2px;margin:0 0 14px;overflow:hidden}
@@ -715,7 +735,7 @@ async function loadLib() {
     return `<div class="grp fold" data-fold="${key}"><span class="chev">${open ? "▾" : "▸"}</span> ${label} <span class="cnt">${g.length}</span>${extra}</div>` + (open ? list(g) : "");
   };
   // the panel shows only what you're reading now; everything else lives in the 📚 Library gallery
-  libItems = items;
+  libItems = items; libSeriesNames();
   h += `<button class="side-lib" id="libBtn" title="All your books, manga and texts, with covers">📚 Library <span class="cnt">${items.length}</span></button>`;
   for (const sec of ["", "manga"]) {
     const ip = items.filter(i => (i.kind === "manga") === (sec === "manga") && i.status === "in_progress");
@@ -759,10 +779,37 @@ addEventListener("scroll", () => {
 addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) { const r = space.parentElement.getBoundingClientRect(); bar.style.left = r.left + "px"; bar.style.width = r.width + "px"; } });
 
 // ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
-const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "fav"), series: null, favs: new Set()};
-const libSeriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-9０-９(（【\[]/)[0]?.trim() || "") : "";
+const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "fav"), series: null, favs: new Set(), genre: store.get("libGenre", ""), len: store.get("libLen", "")};
+const GENRES = [["isekai", "Isekai"], ["fantasy", "Fantasy"], ["romance|love", "Romance"], ["comedy|comedic|gag", "Comedy"], ["mystery|detective", "Mystery"],
+  ["slice of life|everyday|iyashikei|healing", "Slice of life"], ["school", "School"], ["sci-fi|science fiction", "Sci-fi"], ["historical|history|period", "Historical"],
+  ["horror|thriller|suspense", "Thriller & horror"], ["action|battle|military|war", "Action"], ["drama", "Drama"], ["literary|literature", "Literary"], ["yuri|girls' love", "Yuri"]];
+const LENS = [["short", "Short", c => c < 80000], ["medium", "Medium", c => c >= 80000 && c < 160000], ["long", "Long", c => c >= 160000]];
+const genreOk = i => !LIB.genre || new RegExp(LIB.genre, "i").test(i.genre || "");
+const lenOk = i => !LIB.len || (i.kind === "book" && (LENS.find(l => l[0] === LIB.len) || [, , () => true])[2](i.chars || 0));
+// the series a volume belongs to: 狼と香辛料XII (電撃文庫) -> 狼と香辛料 · 涼宮ハルヒの退屈 「涼宮ハルヒ」シリーズ -> 涼宮ハルヒ
+const _skey = new Map(); let LIB_BR = [];
+function libSeriesNames() {     // series named somewhere as 「X」シリーズ, longest first
+  LIB_BR = [...new Set(libItems.map(i => (i.title.normalize("NFKC").match(/「([^」]{3,})」シリーズ/) || [])[1]).filter(Boolean))].sort((a, b) => b.length - a.length);
+  _skey.clear();
+}
+const libSeriesKey = i => {
+  if (i.kind !== "book") return "";
+  if (_skey.has(i.title)) return _skey.get(i.title);
+  let t = i.title.normalize("NFKC"), k;
+  const br = t.match(/「([^」]{2,})」シリーズ/);
+  if (br) k = br[1];
+  else {
+    t = t.replace(/([\s　]*[(（【\[][^)）】\]]*[)）】\]])+\s*$/, "");
+    const r = t.match(/^(.*?[^\x00-\x7F])[IVXL]+(?=$|[^A-Za-z])/);
+    k = (r ? r[1] : t.split(/[\s　]*[～〜~0-9(（【\[]/)[0] || "").trim();
+    // 涼宮ハルヒの憂鬱 joins 涼宮ハルヒ when other volumes name that series
+    for (const b of LIB_BR) if (k !== b && k.startsWith(b)) { k = b; break; }
+  }
+  _skey.set(i.title, k); return k;
+};
 const libPct = i => i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
-const libVol = t => { const m = t.match(/(\d+)(?!.*\d)/); return m ? +m[1] : 0; };
+const ROMAN = r => { const v = {I: 1, V: 5, X: 10, L: 50}; let n = 0; for (let k = 0; k < r.length; k++) n += v[r[k]] < (v[r[k + 1]] || 0) ? -v[r[k]] : v[r[k]]; return n; };
+const libVol = t => { t = t.normalize("NFKC"); const m = t.match(/(\d+)(?!.*\d)/); if (m) return +m[1]; const r = t.match(/[^\x00-\x7F]([IVXL]+)(?=$|[^A-Za-z])/); return r ? ROMAN(r[1]) : 0; };
 function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return `linear-gradient(160deg,hsl(${h},50%,40%),hsl(${(h + 45) % 360},55%,22%))`; }
 // 😊 favourites: a book ("t:id"), a whole series stack ("s:name") or a show ("a:name")
 const favKey = (i, stack) => stack ? "s:" + stack.key : i.kind === "anime" ? "a:" + i.series : "t:" + i.id;
@@ -786,7 +833,7 @@ async function showLibrary(series) {
   closePop(); closeGrammar(); stopShadow(); plStopWatch();
   if (cur && cur.kind !== "media") flushPos();
   cur = null; inNHK = false;
-  libItems = await api("/api/texts");
+  libItems = await api("/api/texts"); libSeriesNames();
   LIB.picks = await api("/api/picks").catch(() => []);
   LIB.favs = new Set(await api("/api/favorites").catch(() => []));
   // 🎬 shows from Watch, one card per series, in the same gallery
@@ -811,10 +858,14 @@ function renderLibrary() {
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
   $("#view").innerHTML = `<div class="libview">
     <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
-      <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["known", "📖 Easiest for you (words you know)"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
     <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
+    ${LIB.series ? "" : `<div class="ltabs lmore" id="libMore">${GENRES.map(([re, l]) => { const n = libAll().filter(i => new RegExp(re, "i").test(i.genre || "")).length;
+        return n ? `<button data-genre="${esc(re)}" class="${LIB.genre === re ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}
+      <span class="sep"></span>${LENS.map(([k, l]) => `<button data-len="${k}" class="${LIB.len === k ? "on" : ""}" title="${k === "short" ? "under 80k字" : k === "medium" ? "80k–160k字" : "over 160k字"}">${l}</button>`).join("")}</div>`}
+    <div id="libShelf"></div>
     <div class="lgrid" id="libGrid"></div></div>`;
   drawLibGrid();
   $("#libQ").oninput = e => { LIB.q = e.target.value; drawLibGrid(); };
@@ -822,6 +873,8 @@ function renderLibrary() {
   $("#libBack")?.addEventListener("click", () => showLibrary());
   $("#view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LIB.tab = b.dataset.tab; store.set("libTab", LIB.tab); renderLibrary(); });
   $("#view").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { LIB.kind = b.dataset.kind; store.set("libKind", LIB.kind); renderLibrary(); });
+  $("#view").querySelectorAll("[data-genre]").forEach(b => b.onclick = () => { LIB.genre = LIB.genre === b.dataset.genre ? "" : b.dataset.genre; store.set("libGenre", LIB.genre); renderLibrary(); });
+  $("#view").querySelectorAll("[data-len]").forEach(b => b.onclick = () => { LIB.len = LIB.len === b.dataset.len ? "" : b.dataset.len; store.set("libLen", LIB.len); renderLibrary(); });
 }
 function drawPicks() {
   const q = LIB.q.trim().toLowerCase(), groups = {};
@@ -894,9 +947,9 @@ function drawLibGrid() {
   const tabF = (LIB_TABS.find(t => t[0] === LIB.tab) || LIB_TABS[0])[2], kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const q = LIB.q.trim().toLowerCase();
   const match = i => !q || i.title.toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q);
-  let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libAll().filter(i => kindF(i) && tabF(i) && match(i));
+  let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libAll().filter(i => kindF(i) && tabF(i) && match(i) && genreOk(i) && lenOk(i));
   const recent = (a, b) => (b.updated || 0) - (a.updated || 0);
-  const sorter = {fav: (a, b) => isFav(b) - isFav(a) || recent(a, b), recent, title: (a, b) => a.title.localeCompare(b.title, "ja"),
+  const sorter = {fav: (a, b) => isFav(b) - isFav(a) || recent(a, b), recent, known: (a, b) => (b.known_pct ?? -1) - (a.known_pct ?? -1) || recent(a, b), title: (a, b) => a.title.localeCompare(b.title, "ja"),
                   progress: (a, b) => libPct(b) - libPct(a)}[LIB.sort] || ((a, b) => 0);
   if (LIB.series) sel.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9) || a.title.localeCompare(b.title, "ja"));
   else sel.sort(sorter);
@@ -917,10 +970,12 @@ function drawLibGrid() {
     const audio = stack ? stack.vols.some(v => v.audio) : i.audio;
     const found = !audio && (stack ? stack.vols.some(v => v.audio_found) : i.audio_found);
     const lvl = !stack && i.level && i.level !== "-" ? `<span>≈${esc(i.level)}</span>` : "";
+    const kp = stack ? Math.round(stack.vols.reduce((a, v) => a + (v.known_pct || 0), 0) / Math.max(1, stack.vols.filter(v => v.known_pct != null).length)) || null : i.known_pct;
+    const kpb = kp != null ? `<span class="kp ${kp >= 70 ? "hi" : kp >= 50 ? "mid" : "lo"}" title="You know about ${kp}% of its kanji words (studied kanji, words you marked, weekly checks)">📖 ${kp}%</span>` : "";
     return `<div class="lcard${stack ? " stack" : ""}" ${stack ? `data-series="${esc(stack.key)}"` : `data-id="${i.id}"`} title="${esc(title)}">
       <div class="cv" style="background:${libColor(title)}"><div class="ph">${esc(title.slice(0, 34))}</div>
         ${i.kind === "book" || i.kind === "manga" ? `<img loading="lazy" src="/api/cover/${i.id}" alt="" onerror="this.remove()">` : ""}
-        <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}</div>
+        <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}${kpb}</div>
         <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 sync</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
         ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}${favBtn(i, stack)}</div>
       <div class="tt">${esc(title)}</div>${!stack && i.genre ? `<div class="gen">${esc(i.genre)}</div>` : ""}
@@ -941,17 +996,67 @@ function drawLibGrid() {
       out.push(card(rep, {key: k, vols: all, reading: all.some(v => v.status === "in_progress")}));
     }
   }
-  $("#libGrid").innerHTML = out.join("") || `<p class="hint">Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}.</p>`;
-  $("#libGrid").querySelectorAll(".lcard[data-id]").forEach(c => { c.onclick = () => bookCard({tid: +c.dataset.id}); c.ondblclick = () => openText(+c.dataset.id); });
-  $("#libGrid").querySelectorAll(".lcard[data-series]").forEach(c => c.onclick = () => showLibrary(c.dataset.series));
-  $("#libGrid").querySelectorAll(".lcard[data-show]").forEach(c => c.onclick = () => showWatch(c.dataset.show));
-  $("#libGrid").querySelectorAll(".fav").forEach(b => b.onclick = async e => {
-    e.stopPropagation();
-    const on = !b.classList.contains("on"), y = scrollY;
-    await toggleFav(b.dataset.fav, on);
-    if (LIB.tab === "fav" || LIB.sort === "fav") { renderLibrary(); scrollTo(0, y); }
-    else { b.classList.toggle("on", on); b.title = on ? "Favorite · click to remove" : "Add to favorites"; }
-  });
+  // draw the first cards now and the rest as you scroll (1,800 cards at once is slow, worse on a phone)
+  const grid = $("#libGrid"), PAGE = 90;
+  let shown = 0;
+  LIB.io?.disconnect();
+  const more = () => {
+    grid.querySelector(".lmore-s")?.remove();
+    grid.insertAdjacentHTML("beforeend", out.slice(shown, shown + PAGE).join(""));
+    shown += PAGE;
+    if (shown < out.length) { grid.insertAdjacentHTML("beforeend", `<div class="lmore-s"></div>`); LIB.io.observe(grid.querySelector(".lmore-s")); }
+  };
+  LIB.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, {rootMargin: "1200px"});
+  grid.innerHTML = out.length ? "" : `<p class="hint">Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}${LIB.genre || LIB.len ? " with these filters" : ""}.</p>`;
+  if (out.length) more();
+  drawShelf();
+  // one handler for every card (cards drawn later included)
+  grid.onclick = async e => {
+    const fb = e.target.closest(".fav");
+    if (fb) {
+      e.stopPropagation();
+      const on = !fb.classList.contains("on"), y = scrollY;
+      await toggleFav(fb.dataset.fav, on);
+      if (LIB.tab === "fav" || LIB.sort === "fav") { renderLibrary(); scrollTo(0, y); }
+      else { fb.classList.toggle("on", on); fb.title = on ? "Favorite · click to remove" : "Add to favorites"; }
+      return;
+    }
+    const c = e.target.closest(".lcard"); if (!c) return;
+    if (c.dataset.id) bookCard({tid: +c.dataset.id});
+    else if (c.dataset.series) showLibrary(c.dataset.series);
+    else if (c.dataset.show) showWatch(c.dataset.show);
+  };
+  grid.ondblclick = e => { const c = e.target.closest(".lcard[data-id]"); if (c) openText(+c.dataset.id); };
+}
+// 🏠 a short shelf above the grid: carry on, favourites, and good next picks (unread, most words you know)
+function drawShelf() {
+  const box = $("#libShelf"); if (!box) return;
+  if (LIB.series || LIB.tab !== "all" || LIB.q.trim() || LIB.genre || LIB.len || LIB.kind !== "all") { box.innerHTML = ""; return; }
+  const books = libItems.filter(i => i.kind === "book" || i.kind === "manga");
+  const cont = books.filter(i => i.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
+  const favs = libAll().filter(i => isFav(i)).slice(0, 10);
+  const seen = new Set(), next = [];
+  for (const i of books.filter(i => i.status === "unread" && i.kind === "book" && i.known_pct != null)
+                       .sort((a, b) => (b.known_pct - a.known_pct) || (isFav(b) - isFav(a)))) {
+    const k = libSeriesKey(i) || i.title;
+    if (seen.has(k)) continue;      // one per series: its first unread volume
+    seen.add(k);
+    const first = books.filter(x => (libSeriesKey(x) || x.title) === k && x.status === "unread").sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0] || i;
+    next.push(first); if (next.length >= 10) break;
+  }
+  const mini = i => `<div class="scard" data-id="${i.kind === "anime" ? "" : i.id}" ${i.kind === "anime" ? `data-show="${esc(i.series)}"` : ""} title="${esc(i.title)}">
+      <div class="cv" style="background:${libColor(i.title)}"><div class="ph">${esc(i.title.slice(0, 24))}</div>
+        <img loading="lazy" src="${i.kind === "anime" ? "/media/thumb/" + i.thumb : "/api/cover/" + i.id}" alt="" onerror="this.remove()">
+        ${i.known_pct != null ? `<div class="bdg l"><span class="kp ${i.known_pct >= 70 ? "hi" : i.known_pct >= 50 ? "mid" : "lo"}">📖 ${i.known_pct}%</span></div>` : ""}
+        ${libPct(i) ? `<div class="pb"><i style="width:${libPct(i)}%"></i></div>` : ""}</div>
+      <div class="tt">${esc(i.title)}</div></div>`;
+  const row = (t, xs, hint) => xs.length ? `<div class="shelf"><div class="sh">${t}<span class="hint">${hint}</span></div><div class="srow">${xs.map(mini).join("")}</div></div>` : "";
+  box.innerHTML = row("📖 Continue reading", cont, "") + row("😊 Favorites", favs, "") +
+    row("✨ Good next picks", next, "unread, the most words you already know first · one per series");
+  box.onclick = e => {
+    const c = e.target.closest(".scard"); if (!c) return;
+    if (c.dataset.show) showWatch(c.dataset.show); else if (c.dataset.id) bookCard({tid: +c.dataset.id});
+  };
 }
 
 // ------------------------------------------------------------ sidebar: hidden unless asked for, and it hides
@@ -1532,10 +1637,27 @@ function chapterNav(d, where) {
   const ch = d.chapter, n = d.chapters.length;
   return `<div class="chnav">
     <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""} title="Previous chapter">← 前の章</button>
+    <button class="chlist" title="All chapters, with what you've read">☰</button>
     <select class="chsel" aria-label="Chapter">${d.chapters.map(c => `<option value="${c.i}" ${c.i === ch ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
     <span class="sp"></span>
     ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1" title="Mark this chapter read and open the next one">Read ✓ · 次の章 →</button>` : ""}
-    <button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">次の章 →</button></div>`;
+    ${ch >= n - 1 && nextVolume(d) ? `<button class="primary" data-nextvol="${nextVolume(d).id}" title="Open ${esc(nextVolume(d).title)}">次の巻 → ${esc(nextVolume(d).title.slice(0, 24))}</button>`
+      : `<button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">次の章 →</button>`}</div>`;
+}
+// ☰ every chapter with how much you've read, as a drawer
+function chapterDrawer() {
+  document.querySelector(".chdrawer-back")?.remove();
+  const back = document.createElement("div"); back.className = "chdrawer-back";
+  back.innerHTML = `<div class="chdrawer"><div class="chh"><b>${esc(cur.title)}</b><button class="x" title="Close (Esc)">✕</button></div>
+    <ol>${cur.chapters.map(c => { const p = c.n ? Math.round(Math.min(c.read, c.n) / c.n * 100) : 0;
+      return `<li class="${c.i === cur.chapter ? "on" : ""}" data-ch="${c.i}"><span class="t">${p >= 100 ? "✓ " : ""}${esc(c.title)}</span>
+        <span class="pp"><i style="width:${p}%"></i></span><span class="n">${p}%</span></li>`; }).join("")}</ol></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); removeEventListener("keydown", k); };
+  const k = e => { if (e.key === "Escape") close(); };
+  addEventListener("keydown", k);
+  back.onclick = e => { const li = e.target.closest("li[data-ch]"); if (li) { close(); goChapter(+li.dataset.ch); } else if (e.target === back || e.target.closest(".x")) close(); };
+  back.querySelector("li.on")?.scrollIntoView({block: "center"});
 }
 
 function renderText() {
@@ -1574,6 +1696,8 @@ function renderText() {
     goChapter(+b.dataset.ch);
   });
   $("#view").querySelectorAll(".chsel").forEach(sel => sel.onchange = () => goChapter(+sel.value));
+  $("#view").querySelectorAll(".chlist").forEach(b => b.onclick = chapterDrawer);
+  $("#view").querySelectorAll("[data-nextvol]").forEach(b => b.onclick = async () => { await markRead(); openText(+b.dataset.nextvol, false, 0); });
   $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
   $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
   $("#readBtn").onclick = markRead;
@@ -2259,6 +2383,8 @@ function plBar() {
       <button data-p="next" title="Next sentence">⏭</button>
       <button data-p="loop" title="Repeat this sentence until you turn it off">🔁</button>
       <button data-p="auto" title="Go on to the next sentence by itself (this time; the default is in ⚙ Settings)">⇥ Auto</button>
+      <button data-p="sleep" class="bko" title="Sleep timer: stop the audiobook after 15 / 30 / 60 minutes or at the end of this chapter">⏾</button>
+      <button data-p="follow" class="bko" title="Follow along: keep the sentence being read on screen">⇣ Follow</button>
       <select data-p="rate" title="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
       <button data-p="close" title="Close (Esc)">✕</button>
       <span class="plh">Click a word to hear it again</span>`;
@@ -2272,10 +2398,13 @@ function plBar() {
       else if (k === "loop") player.loop = !player.loop;
       else if (k === "auto") player.auto = !player.auto;     // this time only; the default is in ⚙ Settings
       else if (k === "close") return plClose();
+      else if (k === "sleep") bookSleepCycle();
+      else if (k === "follow") { BK.follow = !BK.follow; store.set("bkFollow", BK.follow); if (BK.follow && player.i != null) bookMark(player.i); }
       plUpdate();
     });
     b.querySelector("select").onchange = e => {
       player.rate = +e.target.value; store.set("plRate", player.rate);
+      if (player.book && cur) store.set("bkRate:" + cur.id, player.rate);     // each audiobook keeps its own speed
       if (player.audio) player.audio.playbackRate = player.rate;
     };
   }
@@ -2293,6 +2422,10 @@ function plUpdate() {
   b.querySelector('[data-p="prev"]').disabled = player.i <= 0;
   b.querySelector('[data-p="next"]').disabled = player.i >= cur.sentences.length - 1;
   b.querySelector("select").value = String(player.rate);
+  b.querySelector('[data-p="follow"]').classList.toggle("on", BK.follow);
+  const sl = b.querySelector('[data-p="sleep"]');
+  sl.classList.toggle("on", !!BK.sleep);
+  sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ end of ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
 }
 // replay one word as it was spoken in its sentence (click a word while the player is open)
 async function plWord(wEl) {
@@ -2347,7 +2480,48 @@ function play(i) { plPlay(i); }
 // ------------------------------------------------------------ 🎧 audiobook read-along: the real narrator's voice, the
 // sentence and each word lit up as they're spoken. Uses the same player bar (⏮ ↺ ⏸ ⏭, 🔁 repeat, Auto, speed);
 // Auto keeps going, into the next chapter too.
-const BK = {audio: null, tid: null, part: null, raf: 0, lastWord: null};
+const BK = {audio: null, tid: null, part: null, raf: 0, lastWord: null, follow: store.get("bkFollow", true), sleep: null, ms: false};
+// ⏾ sleep timer: off → 15 → 30 → 60 min → end of this chapter → off
+function bookSleepCycle() {
+  const order = [null, 15, 30, 60, "ch"];
+  const now = BK.sleepStep ?? 0, nx = (now + 1) % order.length; BK.sleepStep = nx;
+  const v = order[nx];
+  BK.sleep = v === null ? null : v === "ch" ? "ch" : Date.now() + v * 60000;
+  toast(v === null ? "⏾ Sleep timer off" : v === "ch" ? "⏾ Stops at the end of this chapter" : `⏾ Stops in ${v} minutes`);
+}
+function bookSleepCheck(chapterEnded) {
+  if (!BK.sleep) return false;
+  if ((BK.sleep === "ch" && chapterEnded) || (BK.sleep !== "ch" && Date.now() >= BK.sleep)) {
+    BK.audio?.pause(); BK.sleep = null; BK.sleepStep = 0; plUpdate(); toast("⏾ Sleep timer: stopped"); return true;
+  }
+  return false;
+}
+// lock screen / headphone / Bluetooth controls (phone and Mac media keys)
+function bookMediaSession() {
+  if (!("mediaSession" in navigator) || !cur) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({title: cur.chapters?.[cur.chapter]?.title || cur.title, artist: cur.author || "", album: cur.title,
+      artwork: [{src: `/api/cover/${cur.id}`, sizes: "560x840", type: "image/jpeg"}]});
+    if (BK.ms) return;
+    BK.ms = true;
+    const step = d => { const ks = Object.keys(cur?.sync?.times || {}).map(Number).sort((a, b) => a - b); const j = ks.indexOf(player.i);
+      const t = ks[Math.max(0, Math.min(ks.length - 1, j + d))]; if (t != null) bookPlay(t); };
+    navigator.mediaSession.setActionHandler("play", () => { BK.audio?.play(); cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick); });
+    navigator.mediaSession.setActionHandler("pause", () => BK.audio?.pause());
+    navigator.mediaSession.setActionHandler("previoustrack", () => step(-1));
+    navigator.mediaSession.setActionHandler("nexttrack", () => step(1));
+    navigator.mediaSession.setActionHandler("seekbackward", () => { if (BK.audio) BK.audio.currentTime -= 10; });
+    navigator.mediaSession.setActionHandler("seekforward", () => { if (BK.audio) BK.audio.currentTime += 10; });
+  } catch {}
+}
+// the next volume of this series in the Library (by its number)
+function nextVolume(d = cur) {
+  if (!d || d.kind !== "book" || !libItems?.length) return null;
+  const k = libSeriesKey({kind: "book", title: d.title}), v = libVol(d.title);
+  if (!k || !v) return null;
+  return libItems.filter(i => i.kind === "book" && i.id !== d.id && libSeriesKey(i) === k && libVol(i.title) > v)
+    .sort((a, b) => libVol(a.title) - libVol(b.title) || (b.audio ? 1 : 0) - (a.audio ? 1 : 0))[0] || null;
+}
 const bookTime = i => cur?.sync?.times?.[i] || null;
 function bookAudio(part) {
   if (!BK.audio) { BK.audio = new Audio(); BK.audio.preload = "auto"; BK.audio.preservesPitch = true; }
@@ -2369,6 +2543,7 @@ function bookMark(i) {
   document.querySelectorAll(".s.playing").forEach(e => { if (e.id !== "s" + i) e.classList.remove("playing"); });
   const el = $("#s" + i); if (!el) return;
   el.classList.add("playing");
+  if (!BK.follow) return;
   const r = el.getBoundingClientRect();
   if (r.top < 70 || r.bottom > innerHeight - 110) el.scrollIntoView({block: "center", behavior: "smooth"});
 }
@@ -2377,6 +2552,8 @@ function bookPlay(i, quiet = false) {
   if (player.audio && player.audio !== BK.audio) plStopAudio();
   if (!player.bookInit) { player.autoSaved = player.auto; player.auto = true; player.bookInit = true; }   // an audiobook keeps going (your Auto setting comes back after)
   BK.ch = cur.chapter || 0;
+  const r = store.get("bkRate:" + cur.id, null); if (r) player.rate = r;
+  bookMediaSession();
   const [part, t0] = bookTime(i);
   player.i = i; plBar();
   const a = bookAudio(part);
@@ -2417,6 +2594,7 @@ async function bookTick() {
   const a = BK.audio, t = a.currentTime;
   // the next sentence is in the next audio file (前編 → 後編): let this file run out, onended carries on in the next one
   const other = (bookTime(player.i) || [BK.part])[0] !== BK.part;
+  if (!a.paused && bookSleepCheck(false)) { BK.raf = requestAnimationFrame(bookTick); return; }
   if (!a.paused && !BK.moving && !other) {
     const s = bookTime(player.i);
     if (player.slice != null && t >= player.slice) { player.slice = null; a.pause(); }
@@ -2429,6 +2607,7 @@ async function bookTick() {
           // past this chapter's last timed sentence: on to the next chapter, the audio keeps playing
           const later = Object.values(cur.sync.times).some(v => v[0] === BK.part && v[1] > t);
           if (!later) {
+            if (bookSleepCheck(true)) { BK.raf = requestAnimationFrame(bookTick); return; }
             if (await bookNextChapter()) {
               const k = bookSentAt(BK.part, BK.audio.currentTime);
               const first = Object.entries(cur.sync.times).sort((x, y) => x[1][1] - y[1][1])[0];
@@ -2461,8 +2640,18 @@ async function bookNextPart() {
   for (let guard = 0; guard < 400; guard++) {
     const hit = Object.entries(cur.sync.times).filter(([, v]) => v[0] === want).sort((x, y) => x[1][1] - y[1][1])[0];
     if (hit) return bookPlay(+hit[0]);
-    if (!(await bookNextChapter())) return;
+    if (!(await bookNextChapter())) return bookNextVolume();
   }
+}
+// the audiobook is over: carry on with the next volume if it has its audiobook lined up too
+async function bookNextVolume() {
+  if (bookSleepCheck(true)) return;
+  const nv = nextVolume();
+  if (!nv) return toast("🎧 The end of the audiobook");
+  if (!nv.audio) return toast(`🎧 The end · next volume “${nv.title}” has no audiobook lined up`);
+  toast(`🎧 On to the next volume: ${nv.title}`);
+  plClose(); await openText(nv.id, false, 0);
+  setTimeout(() => { const first = +(Object.keys(cur?.sync?.times || {})[0] ?? -1); if (first >= 0) bookPlay(first); }, 400);
 }
 // 🎧 Listen: start from the first sentence on screen that has audio
 function bookListen() {

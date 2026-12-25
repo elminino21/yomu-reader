@@ -665,6 +665,7 @@ def init_db():
     media_db_init()
     sync_db_init()
     threading.Thread(target=media_cleanup_loop, daemon=True).start()
+    threading.Thread(target=known_pct_loop, daemon=True).start()
 
 
 def sentence_size(text):
@@ -1779,6 +1780,8 @@ def sync_db_init():
         c.execute("CREATE TABLE IF NOT EXISTS book_meta(text_id INTEGER PRIMARY KEY, description TEXT)")
         # 😊 favourites in the Library: "t:<text id>", "s:<series>" (a stack of volumes), "a:<show>" (anime)
         c.execute("CREATE TABLE IF NOT EXISTS favorites(key TEXT PRIMARY KEY, ts REAL)")
+        # "you know X% of its kanji words", per book (sig = the state of what you know when it was worked out)
+        c.execute("CREATE TABLE IF NOT EXISTS known_pct(text_id INTEGER PRIMARY KEY, pct INTEGER, n INTEGER, ts REAL, sig TEXT)")
 
 
 def epub_cover(data):
@@ -2081,6 +2084,60 @@ def audio_for(title):
         if len(ak) >= 3 and (ak.startswith(k) or k.startswith(ak)) and re.findall(r"\d+", ak) == nums:
             return files
     return []
+
+
+# ---------------------------------------------------------------- "you know X%": kanji words you can read, per book
+def known_sig():
+    """Changes whenever what counts as known changes (kanji studied, words marked, weekly checks)."""
+    with db() as c:
+        marked = c.execute("SELECT COUNT(*), COALESCE(MAX(ts),0) FROM words").fetchone()
+        conf = c.execute("SELECT COUNT(*) FROM confirms").fetchone()[0]
+    return f"{sum(v == 'studied' for v in IX.kanji.values())}-{marked[0]}-{int(marked[1])}-{conf}"
+
+
+def book_known_pct(c, tid, manual, confirms, budget=40000):
+    """Share of the kanji words in a book that you know, by the reader's own rules (studied kanji, words you
+    marked, weekly checks). Kana-only words aren't counted either way. Sampled evenly across the book."""
+    sents = [x for (b,) in c.execute("SELECT body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))
+             for _p, x in split_sentences(b or "")]
+    if not sents:
+        return None, 0
+    total = sum(len(x) for x in sents)
+    step = max(1, round(total / budget))
+    known = n = 0
+    for x in sents[::step]:
+        with TOK_LOCK:
+            ms = [(m.surface(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+        for surf, dform, pos in ms:
+            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(surf) \
+                    or all(ch in NUMERALS for ch in surf) or is_counter(surf):
+                continue
+            n += 1
+            known += bool(word_state(dform, surf, manual, confirms).get("known"))
+    return (round(known * 100 / n) if n >= 50 else None), n
+
+
+def known_pct_loop():
+    """Works the score out for every book and manga in the background; again when what you know changes."""
+    time.sleep(30)
+    while True:
+        try:
+            sig = known_sig()
+            with db() as c:
+                todo = [r[0] for r in c.execute(
+                    "SELECT t.id FROM texts t LEFT JOIN known_pct k ON k.text_id=t.id WHERE t.removed IS NULL "
+                    "AND t.kind IN ('book','manga') AND (k.sig IS NULL OR k.sig != ?) ORDER BY t.updated DESC", (sig,))]
+            if todo:
+                manual, confirms = manual_words(), confirms_map()
+                for tid in todo:
+                    with db() as c:
+                        pct, n = book_known_pct(c, tid, manual, confirms)
+                        c.execute("INSERT OR REPLACE INTO known_pct(text_id, pct, n, ts, sig) VALUES(?,?,?,?,?)",
+                                  (tid, pct, n, time.time(), sig))
+                    time.sleep(0.02)
+        except Exception as ex:      # noqa: BLE001
+            print("known % loop:", ex)
+        time.sleep(300)
 
 
 def sync_parts(c, tid):
@@ -3696,6 +3753,7 @@ class H(BaseHTTPRequestHandler):
                 cleanup_links(c)
                 rows = c.execute("SELECT * FROM texts WHERE removed IS NULL ORDER BY updated DESC").fetchall()
                 with_audio = {r[0] for r in c.execute("SELECT DISTINCT text_id FROM book_audio")}
+                kpct = {r[0]: r[1] for r in c.execute("SELECT text_id, pct FROM known_pct WHERE pct IS NOT NULL")}
                 ai_all = _ai_desc_all()
                 items = []
                 for r in rows:
@@ -3716,6 +3774,8 @@ class H(BaseHTTPRequestHandler):
                     g = ai_all.get(f"t{r['id']}")
                     if g and g.get("genre"):
                         extra["genre"] = g["genre"]
+                    if r["id"] in kpct:
+                        extra["known_pct"] = kpct[r["id"]]
                     if r["id"] in with_audio:
                         extra["audio"] = True
                     elif r["kind"] == "book" and audio_for(r["title"]):
