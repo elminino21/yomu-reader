@@ -2028,10 +2028,11 @@ function layoutDock() {
   dock.style.width = dw + "px";
   if (!dock.querySelector(".gpanel")) dockHome();
 }
-// "Where you are" + tips show once per text / chapter you open, then go away after 10 s or when clicked
+// (retired) "Where you are" + tips used to show once per text / chapter you open
 let dockHomeKey = "", dockHomeT = 0;
 function dockClear() { clearTimeout(dockHomeT); const d = $("#dock"); if (d && !d.querySelector(".gpanel")) { d.innerHTML = ""; d.dataset.h = ""; d.classList.remove("on"); } }
 function dockHome() {
+  return;     // the "Where you are" / tips pop-up is retired (the button row on scroll-up has 📍 Go to pin)
   if (!docked || $("#dock .gpanel")) return;
   const key = cur ? `${cur.id}:${cur.chapter || 0}` : "";
   if (key === dockHomeKey && !$("#dock .dcard")) return;   // already shown and dismissed for this text
