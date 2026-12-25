@@ -762,8 +762,8 @@ const libSeriesKey = i => i.kind === "book" ? (i.title.split(/[\s　]*[～〜~0-
 const libPct = i => i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
 const libVol = t => { const m = t.match(/(\d+)(?!.*\d)/); return m ? +m[1] : 0; };
 function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return `linear-gradient(160deg,hsl(${h},50%,40%),hsl(${(h + 45) % 360},55%,22%))`; }
-const LIB_TABS = [["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"], ["unread", "To read", i => i.status === "unread"],
-  ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"], ["all", "All", () => true]];
+const LIB_TABS = [["all", "All", () => true], ["picks", "⭐ Claude's picks", () => false], ["reading", "Reading", i => i.status === "in_progress"],
+  ["unread", "To read", i => i.status === "unread"], ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"]];
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
   ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
   ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
@@ -870,7 +870,7 @@ async function bookCard({tid, pick}) {
 function drawLibGrid() {
   if (LIB.tab === "picks" && !LIB.series) return drawPicks();
   $("#libGrid").style.display = "";
-  const tabF = (LIB_TABS.find(t => t[0] === LIB.tab) || LIB_TABS[4])[2], kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
+  const tabF = (LIB_TABS.find(t => t[0] === LIB.tab) || LIB_TABS[0])[2], kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const q = LIB.q.trim().toLowerCase();
   const match = i => !q || i.title.toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q);
   let sel = LIB.series ? libItems.filter(i => libSeriesKey(i) === LIB.series && match(i)) : libAll().filter(i => kindF(i) && tabF(i) && match(i));
