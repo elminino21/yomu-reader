@@ -2240,6 +2240,7 @@ async function goChapter(ch) {
 
 async function openText(id, keep, ch) {
   plStopWatch();
+  if (sideOn) toggleSide();      // the panel would squeeze the page (manga text column); a refresh opened it without
   // 🎧 the narration belongs to one book and chapter: opening another (or picking a chapter yourself) stops it;
   // only read-along's own move to the next chapter (BK.moving) keeps it playing
   if (player.book && !BK.moving && (id !== cur?.id || (ch != null && ch !== (cur?.chapter || 0)))) plClose();
