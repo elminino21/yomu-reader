@@ -9,6 +9,8 @@
   "sentence_start: only at the start of a sentence (punctuation before is fine).",
   "sigs_add: extra token patterns ([[\"lemma/品詞\", ...], ...] parts) besides the ones learned from the deck.",
   "low: low confidence. Still searchable with its own page, but not highlighted while reading and not counted as seen.",
+  "repeat: the word right after the first part must also be one of the 3 tokens before the match (あることはある). not_in_span: token surfaces that may not be inside the match.",
+  "before_re / not_before_re / after_re / not_after_re: regular expressions on the text right before (ending there) / right after (starting there) the match. count: {literal: n} the sentence must contain it n times. after_pos: part of speech of the next token. voiced: compare anchors with dakuten (たって ≠ だって).",
   "off: never matched automatically.",
   "note: why. Audited with tools/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
  ],
@@ -73,7 +75,7 @@
     "と言ったところ"
    ],
    "note": "といったところ",
-   "not_after_re": "で"
+   "not_after_re": "で(?!す|しょ)"
   },
   "にしたところで": {
    "require": [
@@ -310,9 +312,12 @@
    "require": [
     "以て",
     "以って",
-    "もちまして"
+    "もちまして",
+    "をもって"
    ],
-   "note": "kana をもって is usually 持って"
+   "not_after_re": "(い|こ|き|く|行|来|帰|歩|出|入|戻)",
+   "note": "本日をもって終了; not 鏡を持ってこい / 携帯を持っている · audit: precision 0.5 after the fix (n≥5) → low confidence",
+   "low": true
   },
   "からする": {
    "before_re": "[0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}",
@@ -380,7 +385,8 @@
   },
   "ことは〜が": {
    "repeat": true,
-   "note": "あることはあるが: the same verb on both sides"
+   "note": "あることはあるが / 便利であることは便利だ: the same word on both sides · audit: precision 0.33 after the fix (n≥5) → low confidence",
+   "low": true
   },
   "にあたり・にあたって": {
    "require": [
@@ -409,11 +415,12 @@
   },
   "ことだから": {
    "require": [
-    "のことだから",
-    "のことですから",
-    "のこったから"
+    "ことだから",
+    "ことですから"
    ],
-   "note": "あの人のことだから"
+   "not_before_re": "(そういう|こういう|ああいう|という|いう)",
+   "note": "あの人のことだから / 終わったことだから; not そういうことだから · audit: precision 0.4 after the fix (n≥5) → low confidence",
+   "low": true
   },
   "につき": {
    "after_re": "(、|，|[0-9０-９〇一二三四五六七八九十百千万]|まし|ます|。|$)",
@@ -519,24 +526,24 @@
    "not_before_re": "(この|その|あの|どの)"
   },
   "以前": {
-   "require": [
-    "以前"
+   "not_in_span": [
+    "依然"
    ],
-   "note": "not 依然"
+   "note": "not 依然 (still)"
   },
   "に至って・に至り": {
-   "before_pos": [
-    "動詞",
-    "助動詞"
-   ]
+   "require": [
+    "至",
+    "到",
+    "にいたって",
+    "にいたり"
+   ],
+   "note": "not 居たって · audit: precision 0.6 after the fix (n≥5) → low confidence",
+   "low": true
   },
   "には及ばない①": {
-   "before_pos": [
-    "動詞",
-    "助動詞",
-    "代名詞"
-   ],
-   "note": "no need to (verb + には及ばない)"
+   "note": "no need to (verb + には及ばない) · audit: precision 0.4 after the fix (n≥5) → low confidence",
+   "low": true
   },
   "には及ばない②": {
    "before_pos": [
@@ -698,12 +705,13 @@
    "note": "not つもりだ"
   },
   "ものか": {
-   "not_before_re": "(した|いい|よい|こんな|そんな|あんな|どんな)",
-   "note": "どうしたものか is another expression",
+   "not_before_re": "(した|いい|よい|こんな|そんな|あんな|どんな|ない|ぬ)",
+   "note": "audit: precision 0.5 (どこから来たものか = 'I wonder' is far more common)",
    "not_after_re": "(どうか|、どうか)",
    "not_before": [
     "の"
-   ]
+   ],
+   "low": true
   },
   "にしろ～にしろ": {
    "count": {
@@ -759,7 +767,8 @@
   },
   "が早いか": {
    "before_pos": [
-    "動詞"
+    "動詞",
+    "助動詞"
    ]
   },
   "そばから": {
@@ -788,7 +797,7 @@
    ]
   },
   "とか": {
-   "after_re": "(。|」|』|！|!|？|\\?|…|$)",
+   "after_re": "(。|」|』|！|!|？|\\?|…|$|言|い[うっわ]|聞|って)",
    "note": "hearsay とか ends the sentence; not なんとか"
   },
   "活かす": {

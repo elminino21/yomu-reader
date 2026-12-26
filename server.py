@@ -3811,10 +3811,12 @@ def _wrong_match(point, toks, pos2, spans):
                 return True
             if any(text.count(k) < n for k, n in (o.get("count") or {}).items()):
                 return True
-        if o.get("repeat"):      # 断るに断れない / あることはあるが: the same word on both sides
+        if o.get("repeat"):      # あることはあるが / 便利であることは便利だ: the same word on both sides
             e1 = spans[0][1]
-            if a == 0 or e1 >= len(toks) or toks[a - 1][3] != toks[e1][3]:
+            if a == 0 or e1 >= len(toks) or toks[e1][3] not in {t[3] for t in toks[max(0, a - 3):a]}:
                 return True
+        if o.get("not_in_span") and any(toks[i][0] in o["not_in_span"] for i in range(a, b)):
+            return True
     # ては (te-form + は) vs. で (particle / copula) + は:  態度ではない, 店内では
     if "ては" in name and not name.startswith("では"):
         if any(toks[i][0] == "で" and pos2[i] == "格助詞" for i in range(a, b)):

@@ -461,8 +461,10 @@ def checkin(fresh=False):
             nid_pts[n].append(p)
     stats = {}
     try:
-        allc = S.anki("findCards", query="nid:" + ",".join(map(str, nid_pts))) if nid_pts else []
-        info = cards_info(allc)
+        scope = S.CFG.get("sentence_scope")       # one search for the whole sentence deck, then keep the deck points' cards
+        allc = S.anki("findCards", query=scope) if scope else []
+        info = [ci for ci in cards_info(allc) if ci["note"] in nid_pts]
+        allc = [ci["cardId"] for ci in info]
         revs = reviews(allc)
         by_pt = defaultdict(list)
         for ci in info:
@@ -540,6 +542,7 @@ def checkin(fresh=False):
     d = {"rows": rows, "save_per_day": save, "paused_total": sum(v == "paused" for v in paused["points"].values()),
          "paused_cards": paused["paused_cards"], "anki_error": anki_err, "anki_seen": paused["anki_seen"],
          "book": {"id": cur[0], "title": cur[1], "points": len(cur_pts), "covered": len(studied),
+                  "seen_pct": round(100 * sum(seen_all.get(p, 0) >= cf["seen_min"] for p in cur_pts) / len(cur_pts)) if cur_pts else None,
                   "pct": round(100 * len(studied) / len(cur_pts)) if cur_pts else None} if cur else None,
          "monday": time.localtime().tm_wday == 0, "rules": {k: cf[k] for k in DEFAULTS}, "ts": now}
     _CK.update(t=now, data=d)

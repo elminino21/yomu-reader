@@ -654,6 +654,7 @@ body.busyslow #busyTk{opacity:1}
 .gck .ckr .pt{font:600 20px "Hiragino Mincho ProN",serif;cursor:pointer}.gck .ckr .mn{color:var(--muted);font-size:14px}
 .gck .ckr .why{font-size:13.5px}.gck .ckr .ex{font:16px/1.8 "Hiragino Mincho ProN",serif;color:var(--fg)}.gck .ckr .ex small{font:12px -apple-system,sans-serif;color:var(--muted);margin-left:6px}
 .gck .ckr .ch{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start;justify-content:flex-end}.gck .ckr .ch button{font-size:13px;padding:3px 9px}
+.gck .ckr .ch label{display:flex;gap:5px;align-items:center;justify-content:flex-end}.gck .ckr .ch label input{width:auto;margin:0}
 .gck .ckr .ch button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .gck .ckr.done{opacity:.55}
 @media (max-width:700px){.gck .ckr{grid-template-columns:1fr}.gck .ckr .ch{justify-content:flex-start}}
@@ -5087,13 +5088,13 @@ async function showCheckin(fresh) {
         ${ex2(r)}</div>
       <div class="ch">${CK_ACTS.filter(([k]) => k !== "reset" || r.group === "C").map(([k, l]) => `<button data-act="${k}" class="${GCK.pick[r.point] === k ? "on" : ""}">${l}</button>`).join("")}
         <a href="#grammar/${encodeURIComponent(r.point)}" class="hint" style="align-self:center">page →</a>
-        ${r.group === "C" ? `<label class="hint" style="width:100%;text-align:right"><input type="checkbox" data-watch ${r.watch ? "checked" : ""}> reset on lapse</label>` : ""}</div></div>`;
+        ${r.group === "C" ? `<label class="hint" style="width:100%" title="When it gets 2+ Agains across its cards in a week, the check-in suggests ↺ Reset again"><input type="checkbox" data-watch ${r.watch ? "checked" : ""}> reset on lapse</label>` : ""}</div></div>`;
   const groups = ["A", "C", "D", "B"].map(g => [g, d.rows.filter(r => r.group === g)]).filter(([, rs]) => rs.length);
   root.innerHTML = `<h2 class="title">📅 Grammar check-in</h2>
     <p class="ghint">Each row already has the recommended choice picked. <b>Apply recommendations</b> does all of them at once, or change any row first. Nothing is sent to Anki before you apply.</p>
     <div class="ckhead"><div><div class="big" id="ckSave">≈${d.save_per_day}</div><div class="lab">cards/day you'd save</div></div>
       <div><div class="big">${d.paused_total}</div><div class="lab">points paused so far${d.paused_cards != null ? ` (${d.paused_cards} cards)` : ""}</div></div>
-      ${d.book && d.book.pct != null ? `<div><div class="big">${d.book.pct}%</div><div class="lab">of the grammar in <i>${esc(d.book.title)}</i> you've studied or seen ${d.rules.seen_min}+ times</div></div>` : ""}
+      ${d.book && d.book.pct != null ? `<div><div class="big">${d.book.pct}%</div><div class="lab">of the grammar in <i>${esc(d.book.title)}</i> you've studied or seen ${d.rules.seen_min}+ times${d.book.seen_pct != null ? ` (seen ${d.rules.seen_min}+ times while reading: ${d.book.seen_pct}%)` : ""}</div></div>` : ""}
       <span class="sp" style="flex:1"></span><button class="primary" id="ckApply">✓ Apply recommendations</button><button id="ckRe" title="Look again (fresh from Anki)">↻</button></div>
     ${d.anki_error ? `<p class="hint">⚠ Anki isn't reachable (${esc(d.anki_error)}), so nothing can be judged right now.</p>` : ""}
     ${groups.map(([g, rs]) => `<h3>${CK_GROUPS[g][0]}</h3><p class="ghint">${CK_GROUPS[g][1]}</p>${rs.map(rowHTML).join("")}`).join("") || `<p class="empty">Nothing to decide this week. 🎉</p>`}
