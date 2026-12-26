@@ -3820,8 +3820,98 @@ def related_points(point, limit=8):
     return [{"point": q, "level": IX.points[q]["level"], "meaning": IX.points[q]["meaning"]} for _, q in out[:limit]]
 
 
+# ---------------------------------------------------------------- 🔎 grammar dictionary (search like Bunpro's library)
+_GSEARCH = {"key": None, "items": []}
+REF = {}            # Hanabira points that aren't in your deck (reference only): name -> {level, meaning, explain, formation, examples, title}
+
+
+def _kana(s):
+    """Katakana → hiragana, NFKC, lowercase: so ものの / モノノ / ﾓﾉﾉ all match."""
+    s = unicodedata.normalize("NFKC", s or "").lower()
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def grammar_search_index():
+    key = (len(IX.points), IX.built)
+    if _GSEARCH["key"] == key:
+        return _GSEARCH["items"]
+    items, seen_core = [], {}
+    for name, e in IX.points.items():
+        base = name.split(" · ")[0]
+        it = {"point": name, "level": e.get("level") or "", "meaning": e.get("meaning") or "", "extra": bool(e.get("extra")),
+              "ref": False, "notes": len(e.get("notes") or []), "romaji": "", "alias": ""}
+        items.append(it)
+        seen_core.setdefault(_gcore(base), it)
+    REF.clear()
+    for lv in ("N5", "N4", "N3", "N2", "N1"):
+        f = EXTRA_DIR / f"grammar_{lv}.json"
+        if not f.exists():
+            continue
+        for x in json.loads(f.read_text(encoding="utf-8")):
+            title = x.get("title") or ""
+            romaji = " ".join(re.findall(r"[\(（]([^)）]*)[)）]", title))
+            jp = re.sub(r"[\(（][^)）]*[)）]", "", title).strip()
+            core = _gcore(title)
+            hit = seen_core.get(core) or next((v for k, v in seen_core.items() if len(k) >= 2 and len(core) >= 2 and (k == core)), None)
+            if hit:                       # the same point is in your deck: add Hanabira's romaji/English as search words
+                hit["romaji"] = (hit["romaji"] + " " + romaji).strip()
+                hit["alias"] = (hit["alias"] + " " + (x.get("short_explanation") or "") + " " + jp).strip()
+                continue
+            name = jp or title
+            if name in IX.points or name in REF:
+                continue
+            REF[name] = {"level": lv, "meaning": (x.get("short_explanation") or "").strip(), "explain": x.get("long_explanation") or "",
+                         "formation": x.get("formation") or "", "examples": [{"jp": e.get("jp", ""), "en": e.get("en", "")} for e in (x.get("examples") or [])[:4]],
+                         "title": title}
+            items.append({"point": name, "level": lv, "meaning": REF[name]["meaning"], "extra": False, "ref": True, "notes": 0,
+                          "romaji": romaji, "alias": ""})
+    for it in items:
+        it["_jp"] = _kana(it["point"] + " " + it["alias"])
+        it["_en"] = (it["meaning"] + " " + it["alias"]).lower()
+        it["_ro"] = it["romaji"].lower().replace("~", " ").replace("～", " ")
+    _GSEARCH.update(key=key, items=items)
+    return items
+
+
+def grammar_search(q, limit=40):
+    q0 = (q or "").strip()
+    if not q0:
+        return []
+    qk = _kana(q0).replace("〜", "").replace("～", "").replace("~", "").strip()
+    is_jp = bool(re.search(r"[぀-ヿ一-鿿]", qk))
+    words = [w for w in re.split(r"\s+", qk) if w]
+    out = []
+    for it in grammar_search_index():
+        name = _kana(it["point"]).replace("〜", "").replace("～", "")
+        sc = 0
+        if is_jp:
+            if name == qk: sc = 100
+            elif name.startswith(qk): sc = 80
+            elif qk in name: sc = 60
+            elif qk in it["_jp"]: sc = 40
+        else:
+            en, ro, mn = it["_en"], it["_ro"], it["meaning"].lower()
+            if all(re.search(r"\b" + re.escape(w), mn) for w in words): sc = (78 if mn.startswith(qk) else 70) if re.search(r"\b" + re.escape(qk), mn) else 55
+            elif all(re.search(r"\b" + re.escape(w), en) for w in words): sc = 42
+            elif ro and all(w in ro for w in words): sc = 65 if ro.replace(" ", "").startswith(qk.replace(" ", "")) else 45
+        if sc:
+            lvl = {"N5": 5, "N4": 4, "N3": 3, "N2": 2, "N1": 1}.get(it["level"], 0)
+            out.append((-(sc + (3 if not it["ref"] else 0)), -lvl, len(it["point"]), it))
+    out.sort(key=lambda x: x[:3])
+    return [{k: v for k, v in x[3].items() if not k.startswith("_")} for x in out[:limit]]
+
+
 def grammar_detail(point):
     e = IX.points.get(point)
+    if not e and point in REF:
+        x = REF[point]
+        expl = (f"<p>{html.escape(x['explain'])}</p>" if x["explain"] else "") + (f"<p><b>Formation:</b> {html.escape(x['formation'])}</p>" if x["formation"] else "")
+        with db() as c:
+            lib = c.execute("SELECT COALESCE(SUM(n),0), COUNT(*) FROM grammar_lib WHERE point=?", (point,)).fetchone()
+        return {"point": point, "level": x["level"], "meaning": x["meaning"], "seen": 0, "weak": None, "hidden": False, "extra": True,
+                "ref": True, "source": "Hanabira (hanabira.org, CC BY 4.0) — not in your deck and not highlighted in the reader",
+                "explain": expl, "examples": [{"jp": ex["jp"], "spans": [], "en": ex["en"], "nid": None} for ex in x["examples"]],
+                "notes": 0, "reviewed": 0, "related": [], "lib": lib[0], "books": lib[1], "lib_examples": []}
     if not e:
         return None
     with db() as c:
@@ -4815,6 +4905,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         mcg = re.fullmatch(r"/api/chapter_grammar/(\d+)", p)
         if mcg:
             return self.send(200, chapter_grammar(int(mcg.group(1)), int(q.get("ch") or 0)))
+        if p == "/api/grammar/search":
+            return self.send(200, {"results": grammar_search(q.get("q") or "", int(q.get("limit") or 40))})
         if p == "/api/grammar/point":
             d = grammar_detail(q["point"])
             return self.send(200 if d else 404, d or {"error": "unknown point"})

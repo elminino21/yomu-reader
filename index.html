@@ -552,6 +552,8 @@ a{color:var(--accent)}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
 .bki b{font:600 24px "Hiragino Mincho ProN",serif;cursor:pointer}.bki .m{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bki .n{font-size:11px;color:var(--muted)}.bki.done{opacity:.5}.bki button{padding:2px 8px;font-size:12px}
+.gsearch{margin:8px 0 18px}.gsearch input{width:100%;box-sizing:border-box;font-size:17px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.gmh{margin:14px 0 4px;font-size:15px}.xtag.intag{border-style:solid;border-color:var(--known);color:var(--known)}
 .xtag{display:inline-block;font:600 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px dashed var(--muted);color:var(--muted);margin:0 4px;vertical-align:.15em;white-space:nowrap}
 .comfbtn.on{border-color:var(--known);color:var(--known)}
 .glib{font-size:13px;color:var(--muted);margin:6px 0 2px}
@@ -1908,7 +1910,9 @@ async function showGrammarMeet() {
   const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
   const max = Math.max(1, ...d.points.map(p => p.books));
   const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
-  root.innerHTML = `<h2 class="title">📈 Grammar you meet</h2>
+  root.innerHTML = `<h2 class="title">📈 Grammar</h2>
+    <div class="gsearch"><input id="gsq" type="search" placeholder="🔎 Search grammar: ものの · although · mono no · にもかかわらず" value="${esc(GM.q || "")}" autocomplete="off"><div id="gsr"></div></div>
+    <h3 class="gmh">Grammar you meet</h3>
     <p class="hint">Every N1/N2 point, ranked by how many of your books use it${d.scanned < d.total ? ` · still counting the library: ${d.scanned}/${d.total} books so far, so numbers will grow` : ""}.
       The ones near the top are the ones that pay off. Mark what you're <b>✓ comfortable</b> with (hidden from previews), and <b>🛑 weak</b> what gives you trouble (Anki prioritizes it).
       “not in deck” points are extras from Hanabira's free list, just so you notice them.</p>
@@ -1920,6 +1924,19 @@ async function showGrammarMeet() {
         <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
         <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
         ${GM.open === p.point ? `<div class="detail gmd"></div>` : ""}`).join("") || `<p class="empty">Nothing here.</p>`}</div>`;
+  const gsq = $("#gsq"), gsr = $("#gsr"); let gst = 0;
+  const runSearch = async () => {
+    const q = gsq.value.trim(); GM.q = q;
+    if (!q) { gsr.innerHTML = ""; return; }
+    const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(() => ({results: []}));
+    if (gsq.value.trim() !== q) return;
+    gsr.innerHTML = r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
+      : `<p class="hint">No grammar point matches “${esc(q)}”.</p>`;
+    gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => { const det = gsr.querySelector(".gsd"); gsr.querySelectorAll(".gsr-r").forEach(x => x.classList.toggle("on", x === row)); row.after(det); showPoint(det, row.dataset.p); });
+  };
+  gsq.oninput = () => { clearTimeout(gst); gst = setTimeout(runSearch, 180); };
+  if (GM.q) runSearch();
+  if (GM.focus !== false) setTimeout(() => gsq.focus(), 50);
   root.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
   root.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
   root.querySelectorAll(".gmr").forEach(r => r.onclick = () => { GM.open = GM.open === r.dataset.p ? null : r.dataset.p; const y = scrollY; showGrammarMeet().then(() => scrollTo(0, y)); });
