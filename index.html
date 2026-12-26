@@ -547,6 +547,11 @@ a{color:var(--accent)}
 .khbox{padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:4px}
 .khh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kbigc{font:600 34px "Hiragino Mincho ProN",serif}.kold b{font:600 26px "Hiragino Mincho ProN",serif}
 .kform{font-size:12px;color:var(--muted);text-transform:capitalize}.kcomp{margin:4px 0;padding-left:18px}.kcpd{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
+.bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
+.bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
+.bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
+.bki b{font:600 24px "Hiragino Mincho ProN",serif;cursor:pointer}.bki .m{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bki .n{font-size:11px;color:var(--muted)}.bki.done{opacity:.5}.bki button{padding:2px 8px;font-size:12px}
 .xtag{display:inline-block;font:600 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px dashed var(--muted);color:var(--muted);margin:0 4px;vertical-align:.15em;white-space:nowrap}
 .comfbtn.on{border-color:var(--known);color:var(--known)}
 .glib{font-size:13px;color:var(--muted);margin:6px 0 2px}
@@ -1022,11 +1027,41 @@ async function bookCard({tid, pick}) {
         ${info ? `<span>${info.chapters} chapters · ${(info.chars / 1000).toFixed(0)}k字</span>` : ""}${pct ? `<span>${pct}% read</span>` : ""}
         ${info?.sync || pick?.sync ? `<span class="sync">🎧 Read-along ready</span>` : (info?.audio_files?.length || pick?.audio_found) ? `<span>🎧 Audiobook in your folder</span>` : ""}</div>
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
+      ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><span class="hint">Counting the kanji in this book…</span></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
       <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
         : pick?.available ? `<button class="primary" data-a="add">＋ Add to my library</button>` : `<span class="hint">Still downloading</span>`}</div></div></div>`;
   document.body.appendChild(back);
+  const bk = back.querySelector(".bkanji");
+  const fillKanji = async () => {
+    if (!bk || bk.dataset.done) return; bk.dataset.done = 1;
+    const box = bk.querySelector(".bkb");
+    const d = await api(`/api/book_kanji/${tid}?limit=20`).catch(e => ({error: e.message}));
+    if (d.error) { box.innerHTML = `<span class="hint">${esc(d.error)}</span>`; return; }
+    if (!d.kanji.length) { box.innerHTML = `<span class="hint">You've studied every kanji in this book. 🎉</span>`; return; }
+    const at = n => d.kanji[Math.min(n, d.kanji.length) - 1]?.coverage_after;
+    box.innerHTML = `<p class="hint">You already know <b>${d.known_pct}%</b> of the kanji you'll meet in this book (${d.distinct} different ones). Learning the top 10 below brings it to <b>${at(10)}%</b>, the top 20 to <b>${at(20)}%</b>.</p>
+      <div class="bkl">${d.kanji.map(k => `<div class="bki" data-k="${esc(k.k)}"><b>${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}</span><span class="n">${k.n}×</span>
+        <button class="bkadd" title="${k.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${k.status === "missing" ? "＋ Add" : "＋ Today"}</button></div>`).join("")}</div>
+      <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
+    const add = async (row) => {
+      const b = row.querySelector(".bkadd"); if (b.disabled) return;
+      b.disabled = true; b.textContent = "…";
+      try { await api("/api/kanji/add", {k: row.dataset.k}); b.textContent = "✓"; row.classList.add("done"); }
+      catch (e) { b.disabled = false; b.textContent = "＋"; toast(e.message); }
+    };
+    box.querySelectorAll(".bkadd").forEach(b => b.onclick = e => { e.stopPropagation(); add(b.closest(".bki")); });
+    box.querySelector(".bkall").onclick = async e => {
+      if (!confirm("Add the top 10 kanji of this book to today's kanji reviews in Anki?\nNew cards are created for any that aren't in your deck yet.")) return;
+      e.target.disabled = true;
+      for (const row of [...box.querySelectorAll(".bki")].slice(0, 10)) await add(row);
+      e.target.textContent = "✓ Added"; toast("🈁 Top 10 kanji added to today's reviews");
+    };
+    box.querySelectorAll(".bki b").forEach(el => el.onclick = () => { const s = document.createElement("span"); s.dataset.k = el.textContent; document.body.appendChild(s); kanjiPop(s); });
+  };
+  bk?.addEventListener("toggle", () => bk.open && fillKanji());
+  if (bk?.open) fillKanji();
   const close = () => { back.remove(); removeEventListener("keydown", esc_); };
   const esc_ = e => { if (e.key === "Escape") close(); };
   addEventListener("keydown", esc_);

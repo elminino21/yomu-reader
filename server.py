@@ -1267,6 +1267,28 @@ def daily_series(n=90):
 _KANJI_MEET = {"key": None, "data": None}
 
 
+def book_kanji(tid, limit=20):
+    """🈁 Kanji worth learning before starting a book: the unstudied kanji that appear most in it,
+    and how much of the book's kanji you'd recognise after adding them."""
+    with db() as c:
+        bodies = [r[0] for r in c.execute("SELECT body FROM chapters WHERE text_id=?", (tid,))]
+        if not bodies:
+            r = c.execute("SELECT body FROM texts WHERE id=?", (tid,)).fetchone()
+            bodies = [r[0]] if r else []
+    cnt = Counter(ch for b in bodies for ch in (b or "") if "\u4e00" <= ch <= "\u9fff")
+    total = sum(cnt.values()) or 1
+    studied = {k for k, st in IX.kanji.items() if st == "studied"}
+    known = sum(n for k, n in cnt.items() if k in studied)
+    todo = [(k, n) for k, n in cnt.most_common() if k not in studied][:limit]
+    out, run = [], known
+    for k, n in todo:
+        run += n
+        d = dict_kanji(k)
+        out.append({"k": k, "n": n, "status": IX.kanji.get(k, "missing"),
+                    "meaning": ", ".join(list(dict.fromkeys(d.get("meanings") or []))[:3]), "coverage_after": round(run * 100 / total, 1)})
+    return {"tid": tid, "distinct": len(cnt), "known_pct": round(known * 100 / total, 1), "kanji": out}
+
+
 def kanji_meet(limit=150):
     """Kanji in your library that you haven't studied yet, most frequent first: how often they appear
     in everything you've imported and in what you've already read."""
@@ -4824,6 +4846,9 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, {"ok": True})
         if p == "/api/daily":
             return self.send(200, daily_series(min(730, int(q.get("days", 90)))))
+        mbk = re.fullmatch(r"/api/book_kanji/(\d+)", p)
+        if mbk:
+            return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20))))
         if p == "/api/kanji_meet":
             return self.send(200, kanji_meet(int(q.get("limit", 150))))
         if method == "GET" and p == "/stats":
