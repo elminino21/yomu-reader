@@ -982,7 +982,7 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
       <button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click"><span class="ic">🎬</span>Watch</button>
       <button id="nhkBtn" title="Current NHK News articles"><span class="ic">📰</span>NHK News</button>
       <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
-      <button id="statsBtn" title="Stats dashboard (opens in its own tab)"><span class="ic">📊</span>Stats<span class="ext">↗</span></button>
+      <button id="statsBtn" title="Stats dashboard"><span class="ic">📊</span>Stats</button>
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
     </nav>
@@ -6007,7 +6007,7 @@ if (window.YomuNative) { document.documentElement.classList.add("native"); setTi
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
 $("#gramBtn").onclick = () => showGrammarMeet();
-$("#statsBtn").onclick = () => window.open("/stats", "yomu-stats");   // the dashboard opens in its own tab
+$("#statsBtn").onclick = () => { location.href = "/stats"; };   // same tab: the Stats page has the ☰ menu to come back
 $("#savedBtn").onclick = () => showSaved();
 $("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();

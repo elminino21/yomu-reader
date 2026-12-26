@@ -129,10 +129,38 @@ td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
 .tile.lis .bar i{background:var(--lis-ja)}
 .lbar.lis i{background:var(--lis-ja)!important}
 @media (max-width:600px){.cal .cd .lis{font-size:9px;left:2px;top:17px;padding:0 3px}}
+
+/* ☰ menu (same button as the reader; on this page it opens a small drawer with the reader's sections) */
+#sideShow{position:fixed;top:12px;left:12px;z-index:60;width:34px;height:30px;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);cursor:pointer}
+#sideShow .bg{position:relative;display:block;width:16px;height:12px;margin:auto}
+#sideShow .bg i{position:absolute;left:0;width:16px;height:2px;border-radius:2px;background:currentColor;transition:transform .3s cubic-bezier(.4,0,.2,1),width .3s,top .3s}
+#sideShow .bg i:nth-child(1){top:0}#sideShow .bg i:nth-child(2){top:5px}#sideShow .bg i:nth-child(3){top:10px}
+body.sdopen #sideShow .bg i:nth-child(1){top:5px;width:10px;transform:translateX(-1px) rotate(-40deg);transform-origin:left center}
+body.sdopen #sideShow .bg i:nth-child(3){top:5px;width:10px;transform:translateX(-1px) rotate(40deg);transform-origin:left center}
+#sdrawer[hidden]{display:none}#sdrawer .sdback{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55}
+#sdrawer .sdnav{position:fixed;top:0;left:0;bottom:0;width:260px;z-index:58;background:var(--panel);border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:1px;animation:sdin .2s ease-out}
+@keyframes sdin{from{transform:translateX(-100%)}to{transform:none}}
+#sdrawer .sdhead{font:600 20px/30px "Hiragino Mincho ProN",serif;padding-left:44px;margin-bottom:12px;display:flex;gap:8px;align-items:baseline}
+#sdrawer .sdhead .sub{font:500 11px -apple-system,sans-serif;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+#sdrawer a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none;font-size:14px}
+#sdrawer a:hover,#sdrawer a.on{background:var(--bg)}#sdrawer .ic{width:20px;text-align:center}
+body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <button id="sideShow" title="Menu" aria-label="Menu"><span class="bg"><i></i><i></i><i></i></span></button>
+  <div id="sdrawer" hidden><div class="sdback"></div><nav class="sdnav">
+    <div class="sdhead">読む<span class="sub">yomu</span></div>
+    <a href="/#library"><span class="ic">📚</span>Library</a>
+    <a href="/#grammar"><span class="ic">📈</span>Grammar</a>
+    <a href="/#grammar-checkin"><span class="ic">📅</span>Grammar check-in</a>
+    <a href="/#watch"><span class="ic">🎬</span>Watch</a>
+    <a href="/#nhk"><span class="ic">📰</span>NHK News</a>
+    <a href="/#saved"><span class="ic">★</span>Saved</a>
+    <a href="/stats" class="on"><span class="ic">📊</span>Stats</a>
+    <a href="/#settings"><span class="ic">⚙</span>Settings</a>
+    <a href="/"><span class="ic">📖</span>Back to reading</a></nav></div>
   <header><h1>📊 読む Stats</h1><span class="hint" id="asof"></span><span class="sp"></span>
     <a href="/" id="back">← Reader</a></header>
   <div class="tiles" id="tiles"><div class="ld"><i class="spin"></i></div></div>
@@ -556,6 +584,12 @@ load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't run
   addEventListener("scroll", hide, {capture: true, passive: true});
   addEventListener("blur", hide);
 })();
+</script>
+<script>
+(function(){const b=document.getElementById("sideShow"),d=document.getElementById("sdrawer");
+  const set=o=>{d.hidden=!o;document.body.classList.toggle("sdopen",o)};
+  b.onclick=()=>set(d.hidden); d.querySelector(".sdback").onclick=()=>set(false);
+  addEventListener("keydown",e=>{if(e.key==="Escape")set(false)});})();
 </script>
 </body>
 </html>
