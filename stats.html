@@ -443,13 +443,14 @@ function levelTable(by, kind, extraKnown) {
   const pct = (x, y) => y ? Math.round(x / y * 100) : 0;
   let ck = 0, cl = 0;
   const rows = LV.map(l => { const x = by[l]; if (!x) return ""; ck += x.known; cl += x.list;
-    const cum = ck + (l === "N1" ? (extraKnown || 0) : 0), goal = GOALS[kind][l], ok = cum >= goal;
+    // kanji: the goal is the level lists themselves (cumulative), so "all of N4" really shows ✓
+    const cum = ck + (l === "N1" ? (extraKnown || 0) : 0), goal = kind === "kanji" ? cl : GOALS[kind][l], ok = cum >= goal;
     return `<tr><td><span class="lvb">${l}</span></td>
       <td style="width:30%"><div class="pbar"><i style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%;background:var(--l${l[1]})"></i></div></td>
       <td><b>${n(x.known)}</b> <span class="hint">/ ${n(x.list)} · ${pct(x.known, x.list)}%</span></td>
       <td class="goal ${ok ? "ok" : ""}"><b>${n(cum)}</b> <span class="hint">/ ${n(goal)}</span>${ok ? " ✓" : `<div class="gbar"><i style="width:${Math.min(100, pct(cum, goal))}%"></i></div>`}</td></tr>`; }).join("");
   return `<table class="lvtab"><tr><th>Level</th><th></th><th>Known in the level's list</th><th title="All you know up to this level, against the total usually quoted for passing that JLPT level">Toward the ${kind === "words" ? "word" : "kanji"} goal</th></tr>${rows}</table>
-    <p class="hint">Goal = the ${kind === "words" ? "vocabulary" : "kanji"} usually quoted as needed for each JLPT level (cumulative: N5 ${n(GOALS[kind].N5)} … N1 ${n(GOALS[kind].N1)}). “Toward the goal” counts everything you know up to that level${extraKnown ? ` (the N1 row also counts the ${n(extraKnown)} you know that aren't on any list)` : ""}.</p>`;
+    <p class="hint">${kind === "kanji" ? "Goal = every kanji on the JLPT lists up to that level (cumulative), from your kanji dictionary." : `Goal = the vocabulary usually quoted as needed for each JLPT level (cumulative: N5 ${n(GOALS.words.N5)} … N1 ${n(GOALS.words.N1)}).`} “Toward the goal” counts everything you know up to that level${extraKnown ? ` (the N1 row also counts the ${n(extraKnown)} you know that aren't on any list)` : ""}.</p>`;
 }
 function detailWords(el) {
   const w = D.summary.words, pct = (x, y) => y ? Math.round(x / y * 100) : 0;
