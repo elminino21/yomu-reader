@@ -594,6 +594,8 @@ body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cur
   background:var(--pop,#222);border:1px solid var(--line,#333);border-radius:16px;padding:4px 6px 0;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 body.busyslow #busyTk{opacity:1}
 .tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
+.btags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.btags button{font-size:13px;padding:3px 10px;border-radius:999px}
+.btags button.w{border-style:dashed}.btags .cnt{color:var(--muted);font-size:11px;margin-left:2px}.btags a{font-size:13px;color:var(--accent);text-decoration:none;margin-left:4px}
 .cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .cpanel{width:min(920px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .cph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 18px;border-bottom:1px solid var(--line)}.cph b{font-size:18px}.cph .hint{flex:1;min-width:120px}
@@ -1064,7 +1066,22 @@ addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#bar
 const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "fav"), series: null, favs: new Set(), genre: store.get("libGenre", ""), len: store.get("libLen", "")};
 const GENRES = [["isekai", "Isekai"], ["fantasy", "Fantasy"], ["romance|love", "Romance"], ["comedy|comedic|gag", "Comedy"], ["mystery|detective", "Mystery"],
   ["slice of life|everyday|iyashikei|healing", "Slice of life"], ["school", "School"], ["sci-fi|science fiction", "Sci-fi"], ["historical|history|period", "Historical"],
-  ["horror|thriller|suspense", "Thriller & horror"], ["action|battle|military|war", "Action"], ["drama", "Drama"], ["literary|literature", "Literary"], ["yuri|girls' love", "Yuri"]];
+  ["horror|thriller|suspense", "Thriller & horror"], ["action|battle|military|war", "Action"], ["drama", "Drama"], ["literary|literature", "Literary"], ["yuri|girls' love", "Yuri"],
+  ["josei", "Josei"], ["seinen", "Seinen"], ["shoujo|shojo", "Shoujo"], ["shounen|shonen", "Shounen"], ["office|workplace", "Office & work"]];
+// 🏷 the tags of one item: its library genres (tap → the library filtered to them) + the words of its own genre line
+function tagsHTML(genre, title, kind) {
+  if (!genre) return "";
+  const all = libItems || [], cnt = re => all.filter(i => new RegExp(re, "i").test(i.genre || "")).length;
+  const gs = GENRES.filter(([re]) => new RegExp(re, "i").test(genre));
+  const words = genre.split(/[·,\/]/).map(w => w.replace(/\b(manga|light novel|novel|comics?)\b/ig, "").trim()).filter(w => w.length > 2)
+    .filter(w => !gs.some(([, l]) => l.toLowerCase() === w.toLowerCase()));
+  const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const q = encodeURIComponent(`${title} 似た ${kind === "manga" ? "漫画" : "小説"} おすすめ`);
+  return `<div class="btags"><span class="hint">🏷 Find more like this:</span>
+    ${gs.map(([re, l]) => `<button data-tag="${esc(re)}" title="Everything in your library tagged ${esc(l)}">${esc(l)} <span class="cnt">${cnt(re)}</span></button>`).join("")}
+    ${words.map(w => `<button data-tag="${esc(reEsc(w))}" class="w" title="Everything in your library described as “${esc(w)}”">${esc(w)} <span class="cnt">${cnt(reEsc(w))}</span></button>`).join("")}
+    <a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener" title="Search the web for similar titles">🔎 Similar on the web</a></div>`;
+}
 const LENS = [["short", "Short", c => c < 80000], ["medium", "Medium", c => c >= 80000 && c < 160000], ["long", "Long", c => c >= 160000]];
 const genreOk = i => !LIB.genre || new RegExp(LIB.genre, "i").test(i.genre || "");
 const lenOk = i => !LIB.len || (i.kind === "book" && (LENS.find(l => l[0] === LIB.len) || [, , () => true])[2](i.chars || 0));
@@ -1162,6 +1179,7 @@ function renderLibrary() {
     <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
     ${LIB.series ? "" : `<div class="ltabs lmore" id="libMore">${GENRES.map(([re, l]) => { const n = libAll().filter(i => new RegExp(re, "i").test(i.genre || "")).length;
         return n ? `<button data-genre="${esc(re)}" class="${LIB.genre === re ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}
+      ${LIB.genre && !GENRES.some(([re]) => re === LIB.genre) ? `<button data-genre="${esc(LIB.genre)}" class="on" title="Tag from a book card · tap to clear">🏷 ${esc(LIB.genre.replace(/\\/g, ""))} ✕</button>` : ""}
       <span class="sep"></span>${LENS.map(([k, l]) => `<button data-len="${k}" class="${LIB.len === k ? "on" : ""}" title="${k === "short" ? "under 80k字" : k === "medium" ? "80k–160k字" : "over 160k字"}">${l}</button>`).join("")}</div>`}
     </div><div id="libShelf"></div>
     <button class="libup" id="libUp" title="Back to the top">⬆</button>
@@ -1226,6 +1244,7 @@ async function bookCard({tid, pick}) {
         ${info ? `<span>${info.chapters} chapters · ${(info.chars / 1000).toFixed(0)}k字</span>` : ""}${pct ? `<span>${pct}% read</span>` : ""}
         ${info?.sync || pick?.sync ? `<span class="sync">🎧 Read-along ready</span>` : (info?.audio_files?.length || pick?.audio_found) ? `<span>🎧 Audiobook in your folder</span>` : ""}</div>
       ${tid ? volsHTML(tid, info) : ""}
+      ${tagsHTML((libItems.find(i => i.id === tid) || {}).genre || info?.ai?.genre || pick?.ai?.genre || "", title, info?.kind)}
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
       ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><span class="hint">Counting the kanji in this book…</span></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
@@ -1233,6 +1252,12 @@ async function bookCard({tid, pick}) {
       <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
         : pick?.available ? `<button class="primary" data-a="add">＋ Add to my library</button>` : `<span class="hint">Still downloading</span>`}</div></div></div>`;
   document.body.appendChild(back);
+  back.querySelectorAll("[data-tag]").forEach(b => b.onclick = e => {
+    e.stopPropagation(); back.remove();
+    LIB.genre = b.dataset.tag; LIB.kind = "all"; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
+    store.set("libGenre", LIB.genre); store.set("libKind", "all"); store.set("libTab", "all");
+    showLibrary();
+  });
   const bk = back.querySelector(".bkanji");
   const fillKanji = async () => {
     if (!bk || bk.dataset.done) return; bk.dataset.done = 1;
