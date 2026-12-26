@@ -357,9 +357,23 @@ def state(device, have=()):
             tid = str(tid)
             if tid in wanted or tid == "grammar":
                 continue
-            if tid not in known or why.get(tid) in ("removed", "dropped", "finished", "older"):
-                drop.append({"tid": tid, "why": why.get(tid, "removed")})
+            if tid in known:
+                if why.get(tid) in ("removed", "dropped", "finished", "older"):
+                    drop.append({"tid": tid, "why": why[tid]})
+            elif _gone(tid):                     # not a book / manga / audiobook we track: only when it's gone
+                drop.append({"tid": tid, "why": "removed"})
     return {**st, "items": items, "drop": drop}
+
+
+def _gone(tid):
+    with S.db() as c:
+        if tid.startswith("ab") and tid[2:].isdigit():
+            r = c.execute("SELECT missing FROM audiobooks WHERE id=?", (int(tid[2:]),)).fetchone()
+            return not r or bool(r[0])
+        if tid.isdigit():
+            r = c.execute("SELECT removed FROM texts WHERE id=?", (int(tid),)).fetchone()
+            return not r or bool(r[0])
+    return False
 
 
 def report(device, body):
