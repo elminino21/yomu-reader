@@ -1,43 +1,924 @@
 {
-  "_doc": [
-    "Per-point fixes for the grammar matcher (server.py match_grammar). Keys are point names exactly as in the deck index.",
-    "require: literal kana (or kanji) that must be written within 3 tokens of the match, as written or as read, ignoring dakuten; replaces the anchors derived from the point's name. [] = no literal check.",
-    "not_after / not_before: token surfaces right after / before the match that mean it's a look-alike.",
-    "after / before: the token right after / before the match must be one of these.",
-    "before_pos: part of speech of the token before the match must be one of these (動詞, 名詞, 形容詞, 助動詞 ...).",
-    "max_gap: for patterns in several parts (決して…ない), at most this many tokens between parts.",
-    "sentence_start: only at the start of a sentence (punctuation before is fine).",
-    "sigs_add: extra token patterns ([[\"lemma/品詞\", ...], ...] parts) besides the ones learned from the deck.",
-    "low: low confidence. Still searchable with its own page, but not highlighted while reading and not counted as seen.",
-    "off: never matched automatically.",
-    "note: why. Audited with tools/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
-  ],
-  "points": {
-    "〜ようではないか": {"require": ["ではない", "じゃない"], "note": "volitional + ではないか: 戦おうではないか has no よう"},
-    "のではないだろうか": {"require": ["ではない", "じゃない"], "note": "の is often dropped or spoken"},
-    "そういう": {"require": ["そうい", "こうい", "ああい", "どうい", "そうゆ", "こうゆ", "ああゆ", "どうゆ"], "note": "the deck uses it for the whole こそあど family"},
-    "ほかに(も)・ほか(に)は": {"require": ["ほか"], "note": "usually written 他"},
-    "おおよそ": {"require": ["およそ"], "note": "およそ is the same word"},
-    "Verb[ない]もの(だろう)か": {"require": ["もの"], "note": "ないものだろうか / ないものか"},
-    "というところ": {"require": ["という", "といった", "とこ"], "note": "といったところ"},
-    "にしたところで": {"require": ["にした", "とした"], "note": "としたところで / としたって"},
-    "からある": {"require": ["から"], "note": "からいる / からする"},
-    "ずにはおかない": {"require": ["ずには", "ないでは"], "note": "ないではおかない"},
-    "させてもらう": {"require": ["せて", "せても"], "note": "帰らせてもらう"},
-    "させる(使役)": {"require": [], "note": "causative endings vary"},
-    "させられる(使役受身)": {"require": [], "note": "causative-passive endings vary"},
-    "じゃあるまいし": {"require": ["あるまい"], "note": "ではあるまいし / でもあるまいし"},
-    "てからというもの": {"require": ["からという"], "note": "それからというもの"},
-    "であれ": {"require": ["であれ", "であろう"], "note": "であろうと"},
-    "ねばならない": {"require": ["ねば"], "note": "ねば alone (帰らねば)"},
-    "～るまでだ": {"require": ["まで"], "note": "までのことだ"},
-    "～たまでだ": {"require": ["まで"], "note": "たまでのことだ"},
-    "にしたら": {"require": ["にした", "にすれ", "にして"], "note": "にすれば / にしてみれば"},
-    "にきがつく": {"require": ["きがつ", "気がつ", "気付", "きづ"], "note": "に is often dropped"},
-    "～のだろうか": {"require": ["だろうか", "でしょうか"], "note": "(の)だろうか"},
-    "かもしれない": {"require": ["かも"], "note": "かも alone"},
-    "～といっても": {"require": ["といっ", "と言っ"], "note": "と言っても"},
-    "ちゃう・ちゃった": {"require": ["ちゃ", "じゃ", "ちま", "じま"], "note": "飲んじゃった"},
-    "んだけど・んですが": {"require": ["んだ", "んで", "のだ", "ので"], "note": "んだが / のですが"}
+ "_doc": [
+  "Per-point fixes for the grammar matcher (server.py match_grammar). Keys are point names exactly as in the deck index.",
+  "require: literal kana (or kanji) that must be written within 3 tokens of the match, as written or as read, ignoring dakuten; replaces the anchors derived from the point's name. [] = no literal check.",
+  "not_after / not_before: token surfaces right after / before the match that mean it's a look-alike.",
+  "after / before: the token right after / before the match must be one of these.",
+  "before_pos: part of speech of the token before the match must be one of these (動詞, 名詞, 形容詞, 助動詞 ...).",
+  "max_gap: for patterns in several parts (決して…ない), at most this many tokens between parts.",
+  "sentence_start: only at the start of a sentence (punctuation before is fine).",
+  "sigs_add: extra token patterns ([[\"lemma/品詞\", ...], ...] parts) besides the ones learned from the deck.",
+  "low: low confidence. Still searchable with its own page, but not highlighted while reading and not counted as seen.",
+  "off: never matched automatically.",
+  "note: why. Audited with tools/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
+ ],
+ "points": {
+  "〜ようではないか": {
+   "require": [
+    "ではない",
+    "じゃない"
+   ],
+   "note": "volitional + ではないか",
+   "before_re": "(よう|おう|こう|そう|とう|のう|ぼう|もう|ろう|ごう|ぞう)",
+   "not_before_re": "(のよう|なよう|たよう|るよう|だよう)"
+  },
+  "のではないだろうか": {
+   "require": [
+    "のでは",
+    "のじゃ",
+    "んじゃ",
+    "んでは"
+   ],
+   "note": "の is often dropped or spoken"
+  },
+  "そういう": {
+   "require": [
+    "そうい",
+    "こうい",
+    "ああい",
+    "どうい",
+    "そうゆ",
+    "こうゆ",
+    "ああゆ",
+    "どうゆ"
+   ],
+   "note": "the deck uses it for the whole こそあど family"
+  },
+  "ほかに(も)・ほか(に)は": {
+   "require": [
+    "ほか"
+   ],
+   "note": "usually written 他"
+  },
+  "おおよそ": {
+   "require": [
+    "およそ"
+   ],
+   "note": "およそ is the same word"
+  },
+  "Verb[ない]もの(だろう)か": {
+   "require": [
+    "もの"
+   ],
+   "note": "取り消せないものか",
+   "before_re": "(ない|ぬ|ん)"
+  },
+  "というところ": {
+   "require": [
+    "といったところ",
+    "ってところ",
+    "というところだ",
+    "というところでしょ",
+    "と言うところでしょ",
+    "と言ったところ"
+   ],
+   "note": "といったところ",
+   "not_after_re": "で"
+  },
+  "にしたところで": {
+   "require": [
+    "にした",
+    "とした"
+   ],
+   "note": "literal 目の前にしたところで",
+   "low": true
+  },
+  "からある": {
+   "require": [
+    "から"
+   ],
+   "note": "100匹からいる",
+   "before_re": "[0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}"
+  },
+  "ずにはおかない": {
+   "require": [
+    "ずには",
+    "ないでは"
+   ],
+   "note": "ないではおかない"
+  },
+  "させてもらう": {
+   "require": [
+    "せて",
+    "せても"
+   ],
+   "note": "帰らせてもらう"
+  },
+  "させる(使役)": {
+   "require": [],
+   "note": "causative endings vary"
+  },
+  "させられる(使役受身)": {
+   "require": [],
+   "note": "causative-passive endings vary"
+  },
+  "じゃあるまいし": {
+   "require": [
+    "あるまい"
+   ],
+   "note": "ではあるまいし / でもあるまいし"
+  },
+  "てからというもの": {
+   "require": [
+    "からという"
+   ],
+   "note": "それからというもの"
+  },
+  "であれ": {
+   "require": [
+    "であれ"
+   ],
+   "note": "not であれば",
+   "not_after": [
+    "ば"
+   ]
+  },
+  "ねばならない": {
+   "require": [
+    "ねば"
+   ],
+   "note": "ねば alone (帰らねば)"
+  },
+  "～るまでだ": {
+   "require": [
+    "まで"
+   ],
+   "note": "までのことだ",
+   "before_pos": [
+    "動詞"
+   ]
+  },
+  "～たまでだ": {
+   "require": [
+    "まで"
+   ],
+   "note": "たまでのことだ"
+  },
+  "にしたら": {
+   "require": [
+    "にしたら",
+    "にすれば",
+    "にしてみれば",
+    "にしてみたら"
+   ],
+   "note": "literal 口にすれば / 一人にしたら",
+   "low": true
+  },
+  "にきがつく": {
+   "require": [
+    "きがつ",
+    "気がつ",
+    "気付",
+    "きづ"
+   ],
+   "note": "に is often dropped"
+  },
+  "～のだろうか": {
+   "require": [
+    "だろうか",
+    "でしょうか"
+   ],
+   "note": "(の)だろうか"
+  },
+  "かもしれない": {
+   "require": [
+    "かも"
+   ],
+   "note": "かも alone"
+  },
+  "～といっても": {
+   "require": [
+    "といっ",
+    "と言っ"
+   ],
+   "note": "と言っても"
+  },
+  "ちゃう・ちゃった": {
+   "require": [
+    "ちゃ",
+    "じゃ",
+    "ちま",
+    "じま"
+   ],
+   "note": "飲んじゃった"
+  },
+  "んだけど・んですが": {
+   "require": [
+    "んだ",
+    "んで",
+    "のだ",
+    "ので"
+   ],
+   "note": "んだが / のですが"
+  },
+  "たって": {
+   "require": [
+    "たって"
+   ],
+   "voiced": true,
+   "note": "quotative って after た",
+   "low": true
+  },
+  "ようでは・ようじゃ": {
+   "not_after": [
+    "ない",
+    "あり",
+    "あっ",
+    "なかっ",
+    "ありませ",
+    "ござい"
+   ],
+   "note": "ようではない(か) is another pattern"
+  },
+  "上に": {
+   "before_pos": [
+    "動詞",
+    "形容詞",
+    "助動詞",
+    "形状詞"
+   ],
+   "note": "安い上に; not 床の上に"
+  },
+  "につけ": {
+   "before_pos": [
+    "動詞",
+    "助動詞",
+    "形容詞",
+    "代名詞"
+   ],
+   "not_after": [
+    "た",
+    "て",
+    "ます",
+    "ない",
+    "られ",
+    "させ",
+    "てる",
+    "ている"
+   ],
+   "note": "見るにつけ; not 身につける",
+   "not_after_re": "(加|入|込|足)"
+  },
+  "だけは": {
+   "before_pos": [
+    "動詞",
+    "助動詞"
+   ],
+   "not_after": [
+    "ある",
+    "あっ",
+    "あり"
+   ],
+   "note": "食べられるだけは食べた"
+  },
+  "も～ば～も": {
+   "require": [
+    "ば"
+   ],
+   "max_gap": 8,
+   "note": "も is everywhere",
+   "low": true
+  },
+  "極まりない・極まる": {
+   "sigs_add": [
+    [
+     [
+      "極まりない/形容詞"
+     ]
+    ],
+    [
+     [
+      "極まる/動詞"
+     ]
+    ]
+   ],
+   "before_pos": [
+    "名詞",
+    "形状詞"
+   ],
+   "require": [],
+   "note": "愚劣極まりない / 失礼極まる"
+  },
+  "を以て": {
+   "require": [
+    "以て",
+    "以って"
+   ],
+   "note": "を持って (holding) is the verb"
+  },
+  "をもって": {
+   "require": [
+    "以て",
+    "以って",
+    "もちまして"
+   ],
+   "note": "kana をもって is usually 持って"
+  },
+  "からする": {
+   "before_re": "[0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}",
+   "note": "からの",
+   "low": true
+  },
+  "にして①": {
+   "before_re": "(一[^、。\\s]{0,2}|[0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}|若く|今|ここ|生まれながら)",
+   "note": "Xにして (make it X)",
+   "low": true
+  },
+  "にして②": {
+   "after_pos": [
+    "形容詞",
+    "形状詞",
+    "名詞"
+   ],
+   "not_after": [
+    "欲しい",
+    "ほしい",
+    "いる",
+    "おく",
+    "くれ"
+   ],
+   "before_pos": [
+    "名詞",
+    "形状詞"
+   ],
+   "note": "Xにして (make it X)",
+   "low": true
+  },
+  "ものを": {
+   "after_re": "(…|‥|\\.\\.|。|」|！|!|？|\\?|$)",
+   "note": "ものを (the thing, object)",
+   "low": true
+  },
+  "に応えて": {
+   "require": [
+    "応"
+   ],
+   "note": "not 答える"
+  },
+  "べく": {
+   "require": [
+    "べく"
+   ],
+   "note": "not べき"
+  },
+  "にも～ない": {
+   "before_re": "(よう|おう|こう|そう|とう|のう|ぼう|もう|ろう|ごう|ぞう)",
+   "note": "忘れようにも忘れられない"
+  },
+  "ても差し支えない": {
+   "require": [
+    "差し支え",
+    "差支え",
+    "さしつかえ"
+   ]
+  },
+  "を限りに": {
+   "require": [
+    "を限り",
+    "をかぎり"
+   ]
+  },
+  "ことは〜が": {
+   "repeat": true,
+   "note": "あることはあるが: the same verb on both sides"
+  },
+  "にあたり・にあたって": {
+   "require": [
+    "にあたり",
+    "にあたって",
+    "に当たり",
+    "に当たって",
+    "に当り",
+    "に当って"
+   ],
+   "after_re": "(て)?(、|，|は|も|の|$)",
+   "note": "literal 当たる",
+   "low": true
+  },
+  "であれ〜であれ": {
+   "not_after": [
+    "ば"
+   ],
+   "count": {
+    "であれ": 2
+   }
+  },
+  "その上": {
+   "after_re": "([、，]|[^でにからはをのへ])",
+   "note": "その上、 (besides); not その上で / その上に"
+  },
+  "ことだから": {
+   "require": [
+    "のことだから",
+    "のことですから",
+    "のこったから"
+   ],
+   "note": "あの人のことだから"
+  },
+  "につき": {
+   "after_re": "(、|，|[0-9０-９〇一二三四五六七八九十百千万]|まし|ます|。|$)",
+   "note": "工事中につき / 一人につき",
+   "before_pos": [
+    "名詞",
+    "代名詞",
+    "接尾辞"
+   ],
+   "not_before": [
+    "席",
+    "身",
+    "手",
+    "目",
+    "気",
+    "職",
+    "床",
+    "帰路",
+    "眠り",
+    "途",
+    "任"
+   ]
+  },
+  "も構わず": {
+   "require": [
+    "構わず",
+    "かまわず"
+   ]
+  },
+  "もかまわず": {
+   "require": [
+    "構わず",
+    "かまわず"
+   ]
+  },
+  "かねる": {
+   "not_after": [
+    "ん",
+    "ない",
+    "なかっ",
+    "ず",
+    "ぬ"
+   ],
+   "note": "かねない is another point"
+  },
+  "にしても～にしても": {
+   "count": {
+    "にしても": 2
+   }
+  },
+  "ことなく": {
+   "require": [
+    "ことなく"
+   ],
+   "note": "not ことない"
+  },
+  "かと思ったら・かと思うと": {
+   "require": [
+    "かと思ったら",
+    "かと思うと",
+    "かと思えば",
+    "かとおもったら",
+    "かとおもうと"
+   ]
+  },
+  "上は": {
+   "before_re": "(かくなる|この|こうなった|こうなる|[たる])",
+   "note": "かくなる上は; not 腰から上は"
+  },
+  "まくる": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "踊りまくる; not ページを捲る"
+  },
+  "僅かに": {
+   "require": [
+    "わずかに",
+    "僅かに"
+   ],
+   "note": "not わずかな"
+  },
+  "だけに": {
+   "not_before": [
+    "ため",
+    "為"
+   ],
+   "not_after_re": "(せよ|しろ|する|して)",
+   "low": true,
+   "note": "only for (ためだけに)"
+  },
+  "にわたって": {
+   "before_re": "([0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}|間|年|月|日|期|代|回|度|面|部|域|体|般|岐|囲|世紀|全|長年|多年|長期|生涯|数|何|幾|細部)",
+   "note": "数時間にわたって; not 対岸に渡る"
+  },
+  "ということは": {
+   "after_re": "(、|，|\\?|？|つまり)",
+   "note": "that means…, not ～ということはない"
+  },
+  "まま(に)": {
+   "before_re": "(が|る|く|う|す|つ|む|ぶ|ぐ|の)",
+   "note": "言われるがままに / 足の向くままに",
+   "not_before_re": "(この|その|あの|どの)"
+  },
+  "以前": {
+   "require": [
+    "以前"
+   ],
+   "note": "not 依然"
+  },
+  "に至って・に至り": {
+   "before_pos": [
+    "動詞",
+    "助動詞"
+   ]
+  },
+  "には及ばない①": {
+   "before_pos": [
+    "動詞",
+    "助動詞",
+    "代名詞"
+   ],
+   "note": "no need to (verb + には及ばない)"
+  },
+  "には及ばない②": {
+   "before_pos": [
+    "名詞",
+    "接尾辞"
+   ],
+   "note": "no match for (noun + には及ばない)"
+  },
+  "ごとく": {
+   "require": [
+    "ごとく",
+    "如く"
+   ],
+   "note": "ごとき is 如く・如き・如し"
+  },
+  "とみえて": {
+   "before_pos": [
+    "動詞",
+    "助動詞",
+    "形容詞"
+   ]
+  },
+  "に加えて": {
+   "not_after_re": "(た|よう|る|ら|られ|ま)",
+   "note": "not コレクションに加えたい"
+  },
+  "ぶりに": {
+   "before_re": "([0-9０-９〇一二三四五六七八九十百千万億][^、。\\s]{0,3}|しばらく|久し|久々|何年|数年|数日|何日|日|年|月|週間|時間|分)",
+   "note": "10年ぶりに"
+  },
+  "したがって": {
+   "before_re": "(^|[。、「」\\s　])",
+   "note": "従って、 (therefore) opens a clause"
+  },
+  "ものの": {
+   "before_pos": [
+    "動詞",
+    "助動詞",
+    "形容詞"
+   ],
+   "not_before": [
+    "な",
+    "の"
+   ],
+   "note": "みたものの; not ものの数秒 / あんなものの",
+   "after_re": "[、，…]"
+  },
+  "てでも": {
+   "not_after_re": "(いる|い|な|あ)"
+  },
+  "とはいえ": {
+   "require": [
+    "とはいえ",
+    "とは言え",
+    "とは云え",
+    "とはいへ"
+   ]
+  },
+  "に限り": {
+   "require": [
+    "に限り",
+    "にかぎり"
+   ],
+   "note": "not に限る (best to)"
+  },
+  "をもとに": {
+   "not_after_re": "(戻|もど)"
+  },
+  "に足る": {
+   "not_after_re": "(な|ぬ|ず)"
+  },
+  "幸い・幸いなことに": {
+   "not_after": [
+    "と"
+   ],
+   "note": "これ幸いと is an idiom"
+  },
+  "たなり・なり": {
+   "before_pos": [
+    "動詞",
+    "助動詞"
+   ],
+   "low": true,
+   "note": "audit: precision 0.75"
+  },
+  "たる": {
+   "not_before_re": "(確固|断固|堂々|錚々|洋々|厳然|騒然|悠然|毅然|純然|泰然|燦然|赫々|錚錚|漫然|整然)"
+  },
+  "とは言うものの": {
+   "require": [
+    "とはいう",
+    "とは言う",
+    "とは云う"
+   ]
+  },
+  "を問わず": {
+   "require": [
+    "問わず",
+    "とわず"
+   ]
+  },
+  "～てこそ": {
+   "not_after_re": "(い|おら)"
+  },
+  "としても": {
+   "not_before_re": "(う|よう|なん|何)",
+   "note": "not 作ろうとしても / なんとしても"
+  },
+  "それなら": {
+   "not_after_re": "(の|ん)"
+  },
+  "逆に": {
+   "require": [
+    "逆に"
+   ]
+  },
+  "と考えられる": {
+   "require": [
+    "考えられ",
+    "かんがえられ"
+   ]
+  },
+  "ともなく・ともなしに": {
+   "not_before": [
+    "なん",
+    "何"
+   ],
+   "require": [
+    "ともなく",
+    "ともなし"
+   ]
+  },
+  "にしてみれば": {
+   "require": [
+    "にしてみれば",
+    "にしてみると"
+   ]
+  },
+  "だの": {
+   "require": [
+    "だの"
+   ],
+   "voiced": true
+  },
+  "なりに": {
+   "not_before_re": "(曲がり|言い|いい|成り|鳴り)"
+  },
+  "にまつわる": {
+   "not_after_re": "(り|つ)"
+  },
+  "折には": {
+   "not_after_re": "(ふれ|触れ)"
+  },
+  "つもりで": {
+   "require": [
+    "つもりで",
+    "積もりで"
+   ],
+   "note": "not つもりだ"
+  },
+  "ものか": {
+   "not_before_re": "(した|いい|よい|こんな|そんな|あんな|どんな)",
+   "note": "どうしたものか is another expression",
+   "not_after_re": "(どうか|、どうか)",
+   "not_before": [
+    "の"
+   ]
+  },
+  "にしろ～にしろ": {
+   "count": {
+    "にしろ": 2
+   },
+   "max_gap": 8,
+   "not_after": [
+    "！",
+    "!",
+    "。",
+    "」"
+   ]
+  },
+  "ながらに": {
+   "before_re": "(生まれ|うまれ|涙|なみだ|昔|むかし|居|生き|いき|今|いま|陰|かげ)"
+  },
+  "にとどまらず": {
+   "require": [
+    "とどまらず",
+    "留まらず",
+    "止まらず"
+   ]
+  },
+  "どうにも": {
+   "after_re": ".{0,14}(ない|ません|ぬ|ず|にくい)"
+  },
+  "たら最後": {
+   "require": [
+    "たら最後",
+    "たが最後",
+    "だら最後",
+    "だが最後"
+   ]
+  },
+  "Adj限りだ": {
+   "require": [
+    "限りだ",
+    "限りです",
+    "限りである",
+    "かぎりだ",
+    "かぎりです"
+   ],
+   "before_pos": [
+    "形容詞",
+    "形状詞"
+   ]
+  },
+  "次第です": {
+   "before_pos": [
+    "動詞",
+    "助動詞"
+   ]
+  },
+  "が早いか": {
+   "before_pos": [
+    "動詞"
+   ]
+  },
+  "そばから": {
+   "before_pos": [
+    "動詞",
+    "助動詞"
+   ]
+  },
+  "ときたら": {
+   "require": [
+    "ときたら",
+    "と来たら"
+   ]
+  },
+  "と来たら": {
+   "require": [
+    "ときたら",
+    "と来たら"
+   ]
+  },
+  "とみられる": {
+   "before_pos": [
+    "動詞",
+    "助動詞",
+    "形容詞"
+   ]
+  },
+  "とか": {
+   "after_re": "(。|」|』|！|!|？|\\?|…|$)",
+   "note": "hearsay とか ends the sentence; not なんとか"
+  },
+  "活かす": {
+   "require": [
+    "活"
+   ],
+   "note": "not 生かしておけない"
+  },
+  "かたわら": {
+   "low": true,
+   "note": "の傍ら (beside) and 本業の傍ら (while) look the same"
+  },
+  "ものがある": {
+   "low": true,
+   "note": "literal ものがある is far more common"
+  },
+  "ところを": {
+   "low": true,
+   "note": "ところを (in spite of) vs a place / moment"
+  },
+  "の下で": {
+   "low": true,
+   "note": "literal 机の下で"
+  },
+  "わ〜わ": {
+   "low": true,
+   "note": "sentence-final わ"
+  },
+  "わ〜わ（で）": {
+   "low": true,
+   "note": "sentence-final わ"
+  },
+  "ては〜ては": {
+   "low": true,
+   "note": "needs the same verb repeated"
+  },
+  "〜に〜ない": {
+   "low": true,
+   "note": "needs the same verb repeated"
+  },
+  "とみると": {
+   "low": true,
+   "note": "literal と見ると"
+  },
+  "ものとして": {
+   "low": true,
+   "note": "too many literal uses"
+  },
+  "抜く": {
+   "low": true,
+   "note": "the verb 抜く itself"
+  },
+  "ては": {
+   "low": true,
+   "note": "the learned pattern is で+は"
+  },
+  "とは": {
+   "low": true,
+   "note": "definitions (XとはY) vs surprise"
+  },
+  "には": {
+   "low": true,
+   "note": "には is everywhere"
+  },
+  "～のうち(で)": {
+   "low": true,
+   "note": "今のうち / among"
+  },
+  "にかかっている": {
+   "low": true,
+   "note": "literal 病にかかっている"
+  },
+  "結果・の結果": {
+   "low": true,
+   "note": "の結果 vs た結果"
+  },
+  "げ": {
+   "low": true,
+   "note": "気 (mind) vs げ"
+  },
+  "あくまでも": {
+   "low": true,
+   "note": "same words as 飽くまで(も), different meaning"
+  },
+  "飽くまで(も)": {
+   "low": true,
+   "note": "same words as あくまでも"
+  },
+  "たところで": {
+   "low": true,
+   "note": "the moment after vs even if"
+  },
+  "にあって": {
+   "low": true,
+   "note": "会って"
+  },
+  "を巡って": {
+   "low": true,
+   "note": "travel around"
+  },
+  "をめぐって・をめぐる": {
+   "low": true,
+   "note": "travel around"
+  },
+  "ぐらいなら": {
+   "require": [
+    "ぐらいなら",
+    "くらいなら"
+   ],
+   "low": true,
+   "note": "くらいなら (if it's only that much)"
+  },
+  "に応じて": {
+   "require": [
+    "に応じて",
+    "に応じ、",
+    "におうじて"
+   ]
+  },
+  "にかかわらず": {
+   "low": true,
+   "note": "few samples, half wrong"
+  },
+  "精々": {
+   "low": true,
+   "note": "せいぜい〜するがいい"
+  },
+  "とあって": {
+   "low": true,
+   "note": "audit: precision 0.75"
   }
+ }
 }
