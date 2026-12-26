@@ -554,6 +554,15 @@ a{color:var(--accent)}
 .bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto}
 .bvols li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;font-size:13px}.bvols li:hover{background:var(--panel)}.bvols li.on{outline:1px solid var(--accent,#d98b4a)}
 .bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:200;pointer-events:none;opacity:0;transition:opacity .15s;
+  background:linear-gradient(90deg,transparent,var(--accent,#d98b4a),transparent);background-size:40% 100%;background-repeat:no-repeat}
+body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cursor:progress}
+@keyframes busyslide{from{background-position:-40% 0}to{background-position:140% 0}}
+body::after{content:"";position:fixed;top:14px;left:50%;width:26px;height:26px;margin-left:-13px;z-index:200;pointer-events:none;opacity:0;transition:opacity .2s;
+  border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:var(--accent,#d98b4a);border-right-color:var(--accent,#d98b4a);
+  box-shadow:0 0 14px rgba(217,139,74,.35);animation:busyspin .7s linear infinite}
+@keyframes busyspin{to{transform:rotate(360deg)}}
+body.busyslow::after{opacity:1}
 .cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .cpanel{width:min(920px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .cph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 18px;border-bottom:1px solid var(--line)}.cph b{font-size:18px}.cph .hint{flex:1;min-width:120px}
@@ -791,11 +800,29 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// ⏳ anything you asked for (a click / tap / key in the last 1.5 s) that takes longer than a moment shows a busy bar
+// at the top, and a "Loading…" pill if it's slow; background polling never does
+let BUSY = 0, BUSY_T = null, lastAct = 0;
+["pointerdown", "keydown"].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, true));
+const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status)\b/;
+function busyOn() {
+  if (BUSY++ > 0) return;
+  clearTimeout(BUSY_T);
+  BUSY_T = setTimeout(() => { document.body.classList.add("busy"); BUSY_T = setTimeout(() => document.body.classList.add("busyslow"), 1000); }, 200);
+}
+function busyOff() {
+  if (--BUSY > 0) return;
+  BUSY = 0; clearTimeout(BUSY_T); document.body.classList.remove("busy", "busyslow");
+}
 const api = async (path, body) => {
-  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || r.statusText);
-  return d;
+  const fg = Date.now() - lastAct < 1500 && !BG_API.test(path);
+  if (fg) busyOn();
+  try {
+    const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    return d;
+  } finally { if (fg) busyOff(); }
 };
 const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -1022,12 +1049,15 @@ async function showLibrary(series) {
   closePop(); closeGrammar(); stopShadow(); plStopWatch();
   if (cur && cur.kind !== "media") flushPos();
   cur = null; inNHK = false;
-  if (!libItems.length || Date.now() - (window.libItemsAt || 0) > 20000) { libItems = await api("/api/texts"); window.libItemsAt = Date.now(); }
+  // everything the gallery needs, fetched at the same time (not one after another)
+  const fresh = !libItems.length || Date.now() - (window.libItemsAt || 0) > 20000;
+  const [texts, pk, fv, media, abs] = await Promise.all([fresh ? api("/api/texts") : null, api("/api/picks").catch(() => []),
+    api("/api/favorites").catch(() => []), api("/api/media").catch(() => ({items: []})), api("/api/audiobooks").catch(() => ({items: []}))]);
+  if (texts) { libItems = texts; window.libItemsAt = Date.now(); }
   libSeriesNames();
-  LIB.picks = await api("/api/picks").catch(() => []);
-  LIB.favs = new Set(await api("/api/favorites").catch(() => []));
+  LIB.picks = pk;
+  LIB.favs = new Set(fv);
   // 🎬 shows from Watch, one card per series, in the same gallery
-  const media = await api("/api/media").catch(() => ({items: []}));
   const groups = {}; (media.items || []).forEach(x => (groups[x.series] ||= []).push(x));
   LIB.media = Object.entries(groups).map(([series, eps]) => {
     const prog = e => e.dur && e.pos ? e.pos / e.dur : 0, done = eps.filter(e => prog(e) > 0.9 || e.watched > (e.dur || 1e9) * 0.8).length;
@@ -1038,7 +1068,7 @@ async function showLibrary(series) {
             updated: Math.max(...eps.map(e => e.last || e.added || 0)), read_unique: done, sentences: eps.length};
   });
   // 🎧 audiobooks (any language; not tokenized), one card per series
-  LIB.ab = abLibItems((await api("/api/audiobooks").catch(() => ({items: []}))).items);
+  LIB.ab = abLibItems(abs.items);
   LIB.series = series || null;
   history.replaceState(null, "", series ? "#library=" + encodeURIComponent(series) : "#library");
   renderLibrary();
@@ -2696,7 +2726,8 @@ async function openText(id, keep, ch) {
     toast(cur.kind === "book" ? `Resumed: ${cur.chapters[cur.chapter].title}, sentence ${cur.position + 1}` : `Resumed at sentence ${cur.position + 1}`);
   } else { scrollTo(0, 0); [lastPos, lastOff] = topSentence(); }
   // 📍 a pin wins: opening a book (not picking a chapter yourself) lands straight on your pin
-  if (!keep && ch == null && cur.last_pin && cur.sentences) { try { await goPin(); } catch {} }
+  // …but only when the pin is ahead of where you were: if you've already moved past it (next page / chapter), stay put
+  if (!keep && ch == null && cur.last_pin && cur.sentences && pinAhead()) { try { await goPin(); } catch {} }
   loadLib();
 }
 
@@ -2819,6 +2850,18 @@ function dockHome() {
 addEventListener("resize", () => requestAnimationFrame(layoutDock));
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.getElementById("view"), {childList: true});
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.querySelector(".app"), {attributes: true, attributeFilter: ["class"]});
+
+// is the 📍 further on than the place you're at? (other chapter / volume → compare those first)
+function pinAhead() {
+  const lp = cur?.last_pin; if (!lp) return false;
+  const c = cur.chapter || 0;
+  if (cur.chapters && lp.chapter !== c) return lp.chapter > c;
+  if (cur.kind === "manga") {
+    const s = cur.sentences[lp.idx]; if (!s) return false;
+    return cur.pages.findIndex(pg => pg.blocks.some(b => b.k === s.p)) > (mPage || 0);
+  }
+  return lp.idx >= (cur.position || 0);
+}
 
 // jump back to the most recent 📍 (another chapter / volume too), in case you lost your place
 async function goPin() {

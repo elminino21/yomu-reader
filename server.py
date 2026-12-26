@@ -2769,9 +2769,20 @@ _SUBIX = {"t": 0, "ix": set()}
 
 
 def media_sub_index():
-    """{(host or '', folder, file name)} of every subtitle file next to the videos (remote folders listed once per 5 minutes)."""
-    if time.time() - _SUBIX["t"] < 300:
-        return _SUBIX["ix"]
+    """{(host or '', folder, file name)} of every subtitle file next to the videos. Never waits: the listing (an ssh `find`
+    on the Pi can take 10 s) is refreshed in the background every 5 minutes and the last one is returned right away."""
+    if time.time() - _SUBIX["t"] >= 300 and not _SUBIX.get("busy"):
+        _SUBIX["busy"] = True
+        def run():
+            try:
+                _media_sub_scan()
+            finally:
+                _SUBIX["busy"] = False
+        threading.Thread(target=run, daemon=True, name="subix").start()
+    return _SUBIX["ix"]
+
+
+def _media_sub_scan():
     ix = set()
     with db() as c:
         paths = [r[0] for r in c.execute("SELECT DISTINCT path FROM media WHERE missing=0 AND deleted IS NULL")]
