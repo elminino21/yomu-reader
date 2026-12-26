@@ -71,7 +71,7 @@ aside .drop:empty,.native aside .drop{display:none}
 .sabar{height:4px;border-radius:3px;background:var(--line);overflow:hidden}.sabar i{display:block;height:100%;background:var(--accent)}
 .sam{font-size:11.5px;color:var(--muted);margin-left:auto}
 .sarow,.saall{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;background:var(--bg);border:1px solid var(--line)}
-.sarow{white-space:nowrap;overflow:hidden}
+.sarow{white-space:nowrap;overflow:hidden}.saalls{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 aside .lib li{padding:8px 10px;border-radius:8px;margin-bottom:3px}
 aside .lib li .m{font-size:11.5px}
 aside .grp{margin:16px 2px 6px}
@@ -1582,22 +1582,29 @@ function applySide() {
 }
 // 🎧 phone app only: the panel opens with your audiobooks first (continue in one tap)
 async function loadSideAudio() {
+  // only things you can LISTEN to: audiobooks (any language) and Japanese books with read-along audio
   const box = $("#sideAudio"); if (!box || !window.YomuNative) return;
-  let items = [];
-  try { items = (await api("/api/audiobooks")).items || []; } catch {}
-  const started = items.filter(x => (x.listened || 0) > 0 || x.position).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const pct = x => Math.round((x.progress || 0) * 100);
-  const name = x => esc(x.series && x.vol ? `${x.title}` : x.title);
-  const top = started[0];
+  let abs = [];
+  try { abs = (await api("/api/audiobooks")).items || []; } catch {}
+  if (!libItems.length) { try { libItems = await api("/api/texts"); window.libItemsAt = Date.now(); } catch {} }
+  const ra = libItems.filter(i => i.audio);
+  const recent = [
+    ...abs.filter(x => (x.listened || 0) > 0 || x.position).map(x => ({ab: x.id, title: x.title, pct: Math.round((x.progress || 0) * 100), tag: x.lang && x.lang !== "ja" ? x.lang : "", ts: x.updated || 0})),
+    ...ra.filter(i => i.status === "in_progress" || i.last || i.read_unique > 0).map(i => ({tid: i.id, title: i.title, pct: libPct(i), tag: "read-along", ts: i.last || i.updated || 0}))
+  ].sort((a, b) => b.ts - a.ts);
+  const top = recent[0], at = x => x.ab ? `data-ab="${x.ab}"` : `data-tid="${x.tid}"`;
   box.hidden = false;
-  box.innerHTML = (top ? `<button class="sacont" data-ab="${top.id}"><span class="saplay">▶</span>
-      <span class="sat"><span class="sal">Continue listening</span><b>${name(top)}</b>
-      <span class="sabar"><i style="width:${pct(top)}%"></i></span><span class="sam">${pct(top)}%${top.lang && top.lang !== "ja" ? " · " + esc(top.lang) : ""}</span></span></button>` : "")
-    + started.slice(1, 3).map(x => `<button class="sarow" data-ab="${x.id}">▶ ${name(x)} <span class="sam">${x.lang && x.lang !== "ja" ? esc(x.lang) + " · " : ""}${pct(x)}%</span></button>`).join("")
-    + `<button class="saall" id="saAll">🎧 All audiobooks <span class="sam">${items.length}</span></button>`;
-  box.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => { if (sideOn) toggleSide(); showAudiobook(+b.dataset.ab, true); });
-  $("#saAll").onclick = () => { if (sideOn) toggleSide(); LIB.kind = "audiobook"; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
-    store.set("libKind", "audiobook"); showLibrary(); };
+  box.innerHTML = (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
+      <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
+      <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
+    + recent.slice(1, 3).map(x => `<button class="sarow" ${at(x)}>▶ ${esc(x.title)} <span class="sam">${x.tag ? esc(x.tag) + " · " : ""}${x.pct}%</span></button>`).join("")
+    + `<div class="saalls"><button class="saall" data-k="audiobook">🎧 Audiobooks <span class="sam">${abs.length}</span></button>
+       <button class="saall" data-k="sync">📖 Read-along <span class="sam">${ra.length}</span></button></div>`;
+  const go = () => { if (sideOn) toggleSide(); };
+  box.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => { go(); showAudiobook(+b.dataset.ab, true); });
+  box.querySelectorAll("[data-tid]").forEach(b => b.onclick = async () => { go(); await openText(+b.dataset.tid); setTimeout(() => $("#listenBtn")?.click(), 300); });
+  box.querySelectorAll(".saall").forEach(b => b.onclick = () => { go(); LIB.kind = b.dataset.k; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
+    store.set("libKind", LIB.kind); showLibrary(); });
 }
 function toggleSide() { sideOn = !sideOn; if (sideOn) loadSideAudio(); if (!sideOn) { statsOn = readOpen = readOpenManga = false; libOpen.clear(); } applySide(); if (!sideOn) loadLib(); }
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
