@@ -909,6 +909,19 @@ body.fs #text .s.past{opacity:.38}
 body.fs #text .s.playing{opacity:1;background:var(--hl-strong);border-radius:6px;box-shadow:0 0 0 .14em var(--hl-strong)}
 body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 @media (hover:hover){body.fs #text .s:not(.playing):hover{opacity:.85}}
+/* 📱 Spotify-lyrics look on the phone: bold sans, ~27px, left-aligned lines, the current line bright with no box,
+   the next lines dimmer, the ones already read dimmest */
+@media (max-width:760px){
+  body.fs #text{font:700 27px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:.01em;text-align:left;
+    padding-top:calc(30vh + env(safe-area-inset-top));padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right))}
+  body.fs #text p{margin:0 0 .9em;text-indent:0}
+  body.fs #text rt{font-size:.38em;font-weight:500;opacity:.7}
+  body.fs #text .s{opacity:.5}
+  body.fs #text .s.past{opacity:.28}
+  body.fs #text .s.playing{opacity:1;background:none;box-shadow:none;color:#fff}
+  :root[data-theme="light"] body.fs #text .s.playing{color:#000}
+  body.fs #text .s *{background:none!important;box-shadow:none!important;border:0!important;text-decoration:none!important;outline:0!important}
+}
 #fsui{position:fixed;inset:0;z-index:70;pointer-events:none;font:15px/1.4 -apple-system,"Hiragino Sans",sans-serif;color:var(--fg)}
 #fsui .fstop,#fsui .fsbot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;pointer-events:none;
   padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
@@ -3722,6 +3735,8 @@ function bookListen() {
   const first = vis ? +vis.dataset.i : +(Object.keys(cur.sync.times)[0] ?? -1);
   if (first < 0 || !bookTime(first)) return toast("No audio lined up in this chapter");
   bookPlay(first);
+  // 📱 phone: listening goes straight to the lyrics view (everything else hidden, the line being read in focus)
+  if ((window.YomuNative || matchMedia("(max-width:760px)").matches) && !FS.on) setTimeout(() => { if (player.book && !FS.on) fsEnter(); }, 150);
 }
 
 // ------------------------------------------------------------ ⛶ full-screen read-along (Spotify-lyrics style): the
