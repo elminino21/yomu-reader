@@ -131,6 +131,7 @@ ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "
                 "setDueDate", "unsuspend", "addNote", "getReviewsOfCards",
                 "retrieveMediaFile",   # read-only: a note's [sound:…] file for the grammar page
                 "forgetCards",         # grammar page "↺ Reset (learn again)": only that point's cards, you confirm
+                "cardsToNotes", "addTags",   # ✓ I know it: tag the kanji note reader-known
                 "sync"}       # sync = AnkiWeb sync (ankisync.py); changes nothing in the collection itself
 
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
@@ -4449,6 +4450,24 @@ def kanji_add(k):
     return {"k": k, "created": created, "cards": len(cards)}
 
 
+def kanji_known(k):
+    """✓ I know it: you know this kanji though your deck hasn't taught it yet. Marked known in the reader, and in Anki its
+    NEW card(s) become review cards due in 6–12 months (a check-in, not a lesson) and get the tag reader-known.
+    Cards you've already studied are left as they are."""
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (k, "known", time.time()))
+    model, field = CFG["kanji_note_type"], CFG["kanji_field"]
+    new = anki("findCards", query=f'"note:{model}" "{field}:{k}" is:new')
+    if new:
+        anki("unsuspend", cards=new)
+        anki("setDueDate", cards=new, days="180-365!")
+        notes = sorted({n for n in anki("cardsToNotes", cards=new)})
+        if notes:
+            anki("addTags", notes=notes, tags="reader-known")
+        IX.kanji[k] = "studied"
+    return {"k": k, "cards": len(new)}
+
+
 # ---------------------------------------------------------------- audio
 
 def speech_text(sentence):
@@ -5171,6 +5190,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, import_book(path.name, data, f"file|{path.name}|{len(data)}"))
         if p == "/api/fetch_url" and method == "POST":
             return self.send(*fetch_url(self.body().get("url", "")))
+        if p == "/api/kanji/known" and method == "POST":
+            return self.send(200, kanji_known(self.body().get("k", "")))
         if p == "/api/word" and method == "POST":
             b = self.body()
             with db() as c:

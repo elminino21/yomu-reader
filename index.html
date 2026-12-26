@@ -1080,7 +1080,7 @@ function tanukiSVG(kind) {
 document.addEventListener("click", async e => {
   const b = e.target.closest(".bkknow"); if (!b) return;
   e.stopPropagation(); const row = b.closest(".bki"); const k = row?.dataset.k; if (!k) return;
-  try { await api("/api/word", {word: k, state: "known"}); row.remove(); toast(`✓ ${k} marked known`); } catch (err) { toast(err.message); }
+  try { const r = await api("/api/kanji/known", {k}); row.remove(); toast(`✓ ${k} known${r.cards ? " · its Anki card checks in months from now" : ""}`); } catch (err) { toast(err.message); }
 }, true);
 // 🦝 the lost tanuki for "nothing found" places
 const loadingHTML = (msg = "") => `<div class="ld"><i class="spin"></i>${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
@@ -1453,7 +1453,7 @@ async function bookCard({tid, pick}) {
     const at = n => d.kanji[Math.min(n, d.kanji.length) - 1]?.coverage_after;
     box.innerHTML = `<p class="hint">You already know <b>${d.known_pct}%</b> of the kanji you'll meet in this book (${d.distinct} different ones). Learning the top 10 below brings it to <b>${at(10)}%</b>, the top 20 to <b>${at(20)}%</b>.</p>
       <div class="bkl">${d.kanji.map(k => `<div class="bki" data-k="${esc(k.k)}"><b>${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}</span><span class="n">${k.n}×</span>
-        <button class="bkadd" title="${k.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${k.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list">✓</button></div>`).join("")}</div>
+        <button class="bkadd" title="${k.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${k.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list, and its new Anki card becomes a review in 6–12 months">✓</button></div>`).join("")}</div>
       <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
     const add = async (row) => {
       const b = row.querySelector(".bkadd"); if (b.disabled) return;
@@ -2523,7 +2523,7 @@ async function showKeyWords(tab) {
       box.innerHTML = !d.kanji.length ? `<p class="hint">You've studied every kanji from here to the end. 🎉</p>`
         : `<p class="hint">Kanji you haven't studied that you'll meet most from here to the end. You know <b>${d.known_pct}%</b> of the kanji ahead; the top 10 bring it to <b>${at(10)}%</b>. Tap a kanji for its card, mnemonic and words.</p>
         <div class="bkl">${d.kanji.map(x => `<div class="bki" data-k="${esc(x.k)}"><b>${esc(x.k)}</b><span class="m">${esc(x.meaning || "")}</span><span class="n">${x.n}×</span>
-          <button class="bkadd" title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${x.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list">✓</button></div>`).join("")}</div>
+          <button class="bkadd" title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${x.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list, and its new Anki card becomes a review in 6–12 months">✓</button></div>`).join("")}</div>
         <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
     }
     box.insertAdjacentHTML("beforeend", `<p class="hint cpfoot"><label><input type="checkbox" id="chPrevOn" ${on() ? "checked" : ""}> Show a short note when a chapter has N1/N2 grammar (it fades by itself)</label></p>`);
