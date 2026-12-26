@@ -1457,7 +1457,6 @@ async function bookCard({tid, pick}) {
     };
     box.querySelectorAll(".bkadd").forEach(b => b.onclick = e => { e.stopPropagation(); add(b.closest(".bki")); });
     box.querySelector(".bkall").onclick = async e => {
-      if (!confirm("Add the top 10 kanji of this book to today's kanji reviews in Anki?\nNew cards are created for any that aren't in your deck yet.")) return;
       e.target.disabled = true;
       for (const row of [...box.querySelectorAll(".bki")].slice(0, 10)) await add(row);
       e.target.textContent = "✓ Added"; toast("🈁 Top 10 kanji added to today's reviews");
@@ -2541,7 +2540,6 @@ async function showKeyWords(tab) {
     if (kb) { const w = kb.closest("tr").dataset.w; await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save")); kb.closest("tr").classList.add("done"); kb.textContent = "✓ known"; kb.disabled = true; return; }
     const ka = e.target.closest(".bkadd"); if (ka) return addKanji(ka.closest(".bki"));
     if (e.target.closest(".bkall")) {
-      if (!confirm("Add the top 10 kanji ahead to today's kanji reviews in Anki?\nNew cards are created for any that aren't in your deck yet.")) return;
       e.target.disabled = true; for (const row of [...box.querySelectorAll(".bki")].slice(0, 10)) await addKanji(row);
       e.target.textContent = "✓ Added"; toast("🈁 Top 10 kanji added to today's reviews"); return;
     }

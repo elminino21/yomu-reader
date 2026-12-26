@@ -524,7 +524,6 @@ function detailKanji(el) {
       <button data-add title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ ${x.status === "missing" ? "Add to deck" : "Review today"}</button></div>`).join("")}</div>`;
   el.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
     const c = b.closest(".kc"), kk = c.dataset.k;
-    if (!confirm(`Add ${kk} to today's kanji reviews in Anki?`)) return;
     b.disabled = true;
     try { const r = await api("/api/kanji/add", {k: kk}); c.classList.add("done"); b.textContent = r.created ? "✓ added" : "✓ due today"; toast(`${kk} is in today's reviews`); }
     catch (e) { b.disabled = false; toast(e.message); }
