@@ -16,10 +16,11 @@ h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 4px}
 button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
+.spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(128,128,128,.3);border-top-color:#e0905f;animation:spin .75s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
-<div id="box"><p class="meta">Waiting for the article from the page…</p>
+<div id="box"><p class="meta"><i class="spin"></i> Waiting for the article from the page…</p>
   <p class="meta">Opened this window yourself? Use the 📥 読む bookmark on an article page instead.</p></div>
 <script>
 // The bookmarklet opens this page and sends {title, body, source, readings} with postMessage.

@@ -4732,7 +4732,7 @@ async function playMedia(id, autoplay) {
       <span class="tt">${e.episode != null ? esc(e.title) : ""}</span>
       <button id="pPrev" ${e.prev ? "" : "disabled"} title="Previous episode">⏮</button><button id="pNext" ${e.next ? "" : "disabled"} title="Next episode">⏭</button></div>
     <div id="pStage"><div id="pBox">${e.ready ? vidTag(id) : `<div class="pstate" id="pState">${prepMsg(e)}</div>`}</div>
-    <div id="subLine" class="subline none text">${e.subs.length ? "Loading subtitles…" : "No subtitles found for this episode."}</div>
+    <div id="subLine" class="subline none text">${e.subs.length ? `<i class="spin" style="width:18px;height:18px;border-width:2px;vertical-align:middle"></i>` : "No subtitles found for this episode."}</div>
     <button id="fsExit" title="Leave full screen (F or Esc)">✕</button></div>
     <div class="subbar">
       <span>Subtitles</span><select id="subSel" title="Pick which subtitles to show">${e.subs.map(x => `<option value="${esc(x.key)}">${x.ja ? "🇯🇵 " : ""}${esc(x.label)}</option>`).join("")}<option value="">(none)</option></select>
@@ -4855,7 +4855,7 @@ addEventListener("pagehide", () => { if (PV) { savePV(true); flushWatch(true); }
 async function loadCues(key) {
   const line = $("#subLine");
   if (!key) { PV.cues = []; cur.sentences = []; line.className = "subline none"; line.textContent = "Subtitles off."; return; }
-  line.className = "subline none"; line.textContent = "Loading subtitles…";
+  line.className = "subline none"; line.innerHTML = `<i class="spin" style="width:18px;height:18px;border-width:2px;vertical-align:middle"></i>`;
   const r = await api(`/api/media/${PV.id}/sub?key=${encodeURIComponent(key)}`);
   if (!PV) return;
   if (r.error) { line.textContent = "⚠ " + r.error; return; }
@@ -5030,7 +5030,7 @@ function mixBar(m) {
 
 async function showGrammarPage(point) {
   leaveViews(); GP.point = point;
-  $("#view").innerHTML = `<div class="gpage"><p class="empty">Loading ${esc(point)}…</p></div>`;
+  $("#view").innerHTML = `<div class="gpage">${loadingHTML()}</div>`;
   scrollTo(0, 0);
   let d;
   try { d = await api("/api/grammar/page?point=" + encodeURIComponent(point)); }
@@ -5125,7 +5125,7 @@ const CK_GROUPS = {
 const CK_ACTS = [["pause", "⏸ Pause"], ["keep", "Keep"], ["weak", "🛑 Weak"], ["reset", "↺ Reset"]];
 async function showCheckin(fresh) {
   leaveViews(); GP.point = null;
-  $("#view").innerHTML = `<div class="gck"><h2 class="title">📅 Grammar check-in</h2><p class="empty">Looking at your reading and your Anki answers…</p></div>`;
+  $("#view").innerHTML = `<div class="gck"><h2 class="title">📅 Grammar check-in</h2>${loadingHTML("Looking at your reading and your Anki answers…")}</div>`;
   let d;
   try { d = await api("/api/grammar/checkin" + (fresh ? "?fresh=1" : "")); } catch (e) { const r = $(".gck"); if (r) r.innerHTML += `<p class="empty">Couldn't build it: ${esc(e.message)}</p>`; return; }
   const root = $(".gck"); if (!root) return;
