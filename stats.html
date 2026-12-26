@@ -102,7 +102,8 @@ td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
 @media (max-width:600px){.cal .cd{height:44px}.tile .v{font-size:24px}td.hide-s,th.hide-s{display:none}}
 .spin{display:inline-block;width:34px;height:34px;border-radius:50%;border:3px solid color-mix(in srgb,var(--fg) 14%,transparent);border-top-color:var(--accent);animation:spin .75s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.ld{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:140px;width:100%}
+.ld{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:60vh;width:100%}.ld .spin{width:60px;height:60px;border-width:5px}
+#calBox .ld{min-height:200px}
 </style>
 </head>
 <body>
