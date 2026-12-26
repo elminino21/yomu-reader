@@ -37,6 +37,7 @@ import jobs   # persistent queue for slow work (mobile)
 import offline  # offline book bundles for the phone app + /api/offline/sync (mobile)
 import sync     # always-on phone sync: /api/sync/*, reading-activity log, stale-bundle refresh (mobile)
 import audiobooks  # 🎧 audiobook library (any language, not tokenized): /api/audiobooks/*
+import autoset  # 📲 automatic phone library: what you read here is on the phone (the "auto set")
 import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 
@@ -69,6 +70,9 @@ DEFAULT_CONFIG = {
     "audiobook_dirs": ["~/Documents/LanguageLibrary/audiobooks"],   # 🎧 Audiobooks library (any language)
     "whisper_python": "",        # a Python with mlx-whisper for 📝 transcripts; empty = tools/whisper-venv/bin/python
     "whisper_model": "mlx-community/whisper-large-v3-turbo",
+    "phone_auto": "on", "phone_books": 5, "phone_manga": 5, "phone_audiobooks": 3, "phone_manga_vols": 3,
+    "phone_audio_mobile": "on", "phone_storage_gb": 15, "phone_travel": "off", "phone_travel_books": 10,
+    "phone_travel_manga": 10, "phone_travel_off_at": "", "phone_word_audio": 400, "phone_word_audio_mb": 20,
     "audiobook_finished_keep_days": 2,   # a finished audiobook's offline copy is removed after this (unless 📌 kept)
     "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
@@ -205,6 +209,20 @@ SETTINGS = [
     # mobile: shown as toggles in ⚙ Settings → Devices (not in the generic form)
     ("listen_lan", "Devices", "Home network", "text", "on = paired phones on the same Wi-Fi can reach the reader", False),
     ("listen_tailscale", "Devices", "Tailscale (private VPN)", "text", "on = paired phones on your tailnet can reach the reader", False),
+    # 📲 automatic phone library (autoset.py): what you read here is on the phone without asking
+    ("phone_auto", "Devices", "Automatic phone library", "text", "on = the books, manga and audiobooks you're reading here are kept on the phone", False),
+    ("phone_books", "Devices", "Books on the phone", "int", "The most recently read books kept on the phone", False),
+    ("phone_manga", "Devices", "Manga on the phone", "int", "The most recently read manga kept on the phone", False),
+    ("phone_audiobooks", "Devices", "Audiobooks on the phone", "int", "The most recently played audiobooks kept on the phone", False),
+    ("phone_manga_vols", "Devices", "Manga volumes with pages", "int", "Page images for the current volume and the next ones (text for all)", False),
+    ("phone_audio_mobile", "Devices", "Audio over mobile data", "text", "on = read-along audio and audiobooks also download on mobile data (off = Wi-Fi only)", False),
+    ("phone_storage_gb", "Devices", "Space for yomu on the phone (GB)", "int", "Near the limit the oldest automatic downloads go first (never 📌 kept ones)", False),
+    ("phone_travel", "Devices", "Travel mode", "text", "on = more on the phone (travel caps) and the next volumes, downloaded right away", False),
+    ("phone_travel_books", "Devices", "Books in travel mode", "int", "", False),
+    ("phone_travel_manga", "Devices", "Manga in travel mode", "int", "", False),
+    ("phone_travel_off_at", "Devices", "Travel mode switched off at", "text", "(set by the reader) extras fall off one per day after this", False),
+    ("phone_word_audio", "Devices", "Word recordings per book", "int", "🔊 for the words you don't know yet, most frequent first, so it works offline", False),
+    ("phone_word_audio_mb", "Devices", "Word recordings per book (MB)", "int", "", False),
 ]
 
 
@@ -4248,29 +4266,69 @@ def word_reading(word):
     return hira("".join(t[1] for t in tokenize(word)))
 
 
-def word_audio(word, reading=""):
-    """-> (bytes, content type, source). Cached per word in cache/audio/words."""
-    reading = hira(reading) if reading else word_reading(word)
+_JPOD_LOCK = threading.Lock()
+_JPOD_LAST = [0.0]
+JPOD_GAP_S = 1.5          # at most one request to JapanesePod101 every 1.5 s (offline bundles fetch hundreds)
+
+
+def _word_files(word, reading):
     d = AUDIO_CACHE / "words"
     d.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(f"{word}|{reading}".encode()).hexdigest()[:16]
-    mp3, none = d / f"{key}.mp3", d / f"{key}.none"
+    return d / f"{key}.mp3", d / f"{key}.none"
+
+
+def _jpod_fetch(word, reading, mp3, none, throttle=False):
+    """One recording from JapanesePod101, cached forever (.mp3, or .none = it has none). -> bytes or None."""
+    q = {"kana": reading} if word == reading or not re.search(r"[\u4e00-\u9fff]", word) else {"kanji": word, "kana": reading}
+    try:
+        if throttle:
+            with _JPOD_LOCK:
+                wait = _JPOD_LAST[0] + JPOD_GAP_S - time.time()
+                if wait > 0:
+                    time.sleep(wait)
+                _JPOD_LAST[0] = time.time()
+        req = urllib.request.Request("https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?" + urllib.parse.urlencode(q),
+                                     headers={"User-Agent": "yomu-reader"})
+        data = urllib.request.urlopen(req, timeout=8).read(2_000_000)
+        if data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+            if hashlib.sha256(data).hexdigest() != JPOD_MISSING:
+                mp3.write_bytes(data)
+                return data
+            none.write_text("")      # no recording: don't ask again
+    except OSError:
+        pass                         # offline: use the local voice this time
+    return None
+
+
+def word_audio(word, reading=""):
+    """-> (bytes, content type, source). Cached per word in cache/audio/words."""
+    reading = hira(reading) if reading else word_reading(word)
+    mp3, none = _word_files(word, reading)
     if mp3.exists():
         return mp3.read_bytes(), "audio/mpeg", "JapanesePod101"
     if CFG.get("word_audio", "online") == "online" and not none.exists():
-        q = {"kana": reading} if word == reading or not re.search(r"[\u4e00-\u9fff]", word) else {"kanji": word, "kana": reading}
-        try:
-            req = urllib.request.Request("https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?" + urllib.parse.urlencode(q),
-                                         headers={"User-Agent": "yomu-reader"})
-            data = urllib.request.urlopen(req, timeout=8).read(2_000_000)
-            if data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
-                if hashlib.sha256(data).hexdigest() != JPOD_MISSING:
-                    mp3.write_bytes(data)
-                    return data, "audio/mpeg", "JapanesePod101"
-                none.write_text("")      # no recording: don't ask again
-        except OSError:
-            pass                         # offline: use the local voice this time
+        data = _jpod_fetch(word, reading, mp3, none)
+        if data:
+            return data, "audio/mpeg", "JapanesePod101"
     return synth(reading), "audio/wav", "VOICEVOX"
+
+
+def word_audio_offline(word, reading=""):
+    """For offline bundles: what 🔊 would play for this word, fetched once ever (JapanesePod101 throttled, cached), else
+    the VOICEVOX voice (cached by synth). -> (bytes, content type) or None when neither is reachable."""
+    reading = hira(reading) if reading else word_reading(word)
+    mp3, none = _word_files(word, reading)
+    if mp3.exists():
+        return mp3.read_bytes(), "audio/mpeg"
+    if CFG.get("word_audio", "online") == "online" and not none.exists():
+        data = _jpod_fetch(word, reading, mp3, none, throttle=True)
+        if data:
+            return data, "audio/mpeg"
+    try:
+        return synth(reading), "audio/wav"
+    except Exception:  # noqa: BLE001  (VOICEVOX not running)
+        return None
 
 
 # ---------------------------------------------------------------- HTTP
@@ -5062,6 +5120,7 @@ def main():
     jobs.setup(DB_PATH)
     jobs.start()
     sync.setup(sys.modules[__name__])
+    autoset.setup(sys.modules[__name__])
     audiobooks.setup(sys.modules[__name__], scan=not os.environ.get("YOMU_NO_AUDIOBOOK_SCAN"))
     ankisync.setup(anki)
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")

@@ -277,6 +277,10 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .seg button{border-radius:0;margin-left:-1px;font-size:11px;padding:2px 8px}
 .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
 .seg button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.synccard{font-size:12px;line-height:1.4;padding:6px 8px;margin:6px 0;border:1px solid var(--line,#8884);border-radius:8px;cursor:pointer}
+.synccard .warn{color:var(--bad,#c33)}
+.plset{display:flex;flex-direction:column;gap:4px;min-width:0}.plit{overflow-wrap:anywhere}
+.plkeep{font-size:11px;padding:0 6px;opacity:.45;margin-left:4px}.plkeep.on{opacity:1;border-color:var(--fg)}
 .text{font:var(--fs,20px)/var(--lh,2.35) "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
 .text.font-gothic{font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
 .text.kn-color .w.kw{color:var(--known)}
@@ -760,6 +764,7 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
     <div class="side-row"><button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click">🎬 Watch</button><button id="gramBtn" title="📈 The N1/N2 grammar you actually meet in your books: how often, how you feel about it">📈 Grammar</button></div>
     <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
     <div class="side-row"><button id="statsBtn" title="Stats dashboard (opens in its own tab)">📊 Stats ↗</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
+    <div id="syncCard" class="synccard" hidden></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
     <div id="drop" class="drop"></div>
     <div id="inbox" class="inbox"></div>
@@ -815,6 +820,15 @@ const LVN = {N5: 5, N4: 4, N3: 3, N2: 2, N1: 1};
 const textCls = () => `${showUk ? "" : " nouk"} kn-${knownStyle} font-${textFont}`;
 
 // ------------------------------------------------------------ sidebar
+// 📲 in the phone app: "Last synced 5 min ago · 4 books · 3 manga · 1 audiobook · 6.2 GB of 15 GB", downloads, problems
+function syncCard() {
+  const box = $("#syncCard"); if (!box || !window.YomuNative?.syncSummary) return;
+  let d; try { d = JSON.parse(YomuNative.syncSummary()); } catch { return; }
+  box.hidden = false;
+  box.innerHTML = `<div>📲 ${esc(d.line)}</div>${d.downloading.length ? `<div class="hint">⬇ ${d.downloading.map(esc).join(" · ")}</div>` : ""}${d.waiting_changes ? `<div class="hint">${d.waiting_changes} change(s) waiting to sync</div>` : ""}${d.errors.map(e => `<div class="hint warn">⚠ ${esc(e)}</div>`).join("")}`;
+  box.onclick = () => YomuNative.openOffline?.();
+}
+if (window.YomuNative?.syncSummary) { setTimeout(syncCard, 500); setInterval(() => { if (!document.hidden) syncCard(); }, 30000); }
 async function loadStatus() {
   try {
     const s = await api("/api/status"), a = s.anki;
@@ -1565,6 +1579,7 @@ async function showSettings() {
     <div class="row"><label>Anki</label><div class="anki" id="ankiSet">…</div></div>
     <div class="row"><label>Backups</label><div id="bkSet" class="hint">…</div></div>
     <h3>Devices</h3><div id="devSet" class="hint">…</div>
+    <h3>📲 Phone library</h3><div id="phoneLib" class="hint">…</div>
     <h3>Display</h3>
     <div id="prevBox">${samplePrev()}</div>
     ${DISPLAY.map(d => `<div class="row"><label>${esc(d.label)}</label>${segs(d)}${d.hint ? `<div class="hint">${esc(d.hint)}</div>` : ""}</div>`).join("")}
@@ -1579,6 +1594,7 @@ async function showSettings() {
   </div>`;
   loadStatus();
   devicesPanel();
+  phoneLibPanel();
   const bk = async () => { const d = await api("/api/backups"); $("#bkSet").innerHTML = `${d.backups.length} cop${d.backups.length === 1 ? "y" : "ies"} of your reading data in <code>${esc(d.folder)}</code>${d.backups[0] ? ` · newest ${esc(d.backups[0].name)}` : ""} · one a day, kept 30 days <button id="bkNow" title="Copy your reading data (marks, progress, stats) to the backup folder now">Back up now</button>`;
     $("#bkNow").onclick = async () => { await api("/api/backups", {}); toast("Backed up"); bk(); }; };
   bk().catch(() => {});
@@ -1653,6 +1669,42 @@ async function devicesPanel() {
   clearTimeout(devicesPanel._t);
   const tick = () => { if (!$("#devSet")) return; if (document.hidden) devicesPanel._t = setTimeout(tick, 4000); else devicesPanel(); };
   devicesPanel._t = setTimeout(tick, 4000);
+}
+
+// ⚙ Settings → 📲 Phone library: what you read here goes to the phone by itself (autoset.py): the caps, audio over
+// mobile data, the current set (📌 keep on phone) and what each phone reported it holds.
+async function phoneLibPanel() {
+  const box = $("#phoneLib"); if (!box) return;
+  let d, devs = {};
+  try { d = await api("/api/sync/auto"); } catch { box.innerHTML = "Not available."; return; }
+  try { (await api("/api/devices")).devices.forEach(x => devs[x.id] = x.name); } catch {}
+  const s = d.settings, mb = b => b ? (b / 1e6 >= 1000 ? (b / 1e9).toFixed(1) + " GB" : Math.max(0.1, b / 1e6).toFixed(1) + " MB") : "";
+  const icon = {book: "📖", manga: "📚", audiobook: "🎧"}, mac = window.YomuNative === undefined;
+  const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "never";
+  const num = (k, label, v) => `<label class="hint" style="white-space:nowrap">${label} <input type="number" min="0" max="${k === "phone_storage_gb" ? 1024 : 50}" data-k="${k}" value="${v}" style="width:4em" ${mac ? "" : "disabled"}></label>`;
+  box.classList.remove("hint");
+  box.innerHTML = `
+    <div class="row"><label>Automatic</label><div class="seg" data-k="phone_auto"><button data-v="on" class="${s.on ? "on" : ""}">On</button><button data-v="off" class="${s.on ? "" : "on"}">Off</button></div>
+      <div class="hint">What you open here is downloaded to the phone by itself (read-along audio too); dropped or finished ones go, unless 📌 kept.</div></div>
+    <div class="row"><label>Keep on the phone</label><div style="display:flex;gap:10px;flex-wrap:wrap">${num("phone_books", "📖 books", s.caps.book)}${num("phone_manga", "📚 manga", s.caps.manga)}${num("phone_audiobooks", "🎧 audiobooks", s.caps.audiobook)}${num("phone_manga_vols", "manga volumes with pages", s.manga_vols)}</div>
+      <div class="hint">The most recently read of each kind; older ones fall off by themselves. Past 80 % of a volume, the next one comes too (not counted until you open it).</div></div>
+    <div class="row"><label>✈ Travel mode</label><div class="seg" data-k="phone_travel"><button data-v="on" class="${s.travel ? "on" : ""}">On</button><button data-v="off" class="${s.travel ? "" : "on"}">Off</button></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${num("phone_travel_books", "📖 books", s.travel_caps.book)}${num("phone_travel_manga", "📚 manga", s.travel_caps.manga)}</div>
+      <div class="hint">More on the phone plus the next volumes, downloaded right away (also switchable in the app's Offline screen). Turned off, the extras leave one a day, oldest first.</div></div>
+    <div class="row"><label>Space on the phone</label><div>${num("phone_storage_gb", "GB for yomu", s.storage_gb)}</div>
+      <div class="hint">Near the limit the oldest automatic downloads go first (never 📌 kept ones) and the phone shows a notification.</div></div>
+    <div class="row"><label>Audio on mobile data</label><div class="seg" data-k="phone_audio_mobile"><button data-v="on" class="${s.audio_mobile ? "on" : ""}">Allow</button><button data-v="off" class="${s.audio_mobile ? "" : "on"}">Wi-Fi only</button></div>
+      <div class="hint">Books with read-along audio and audiobooks can be hundreds of MB.</div></div>
+    <div class="row"><label>Goes to the phone</label><div class="plset">${d.items.length ? d.items.map(it => `<div class="plit" data-tid="${esc(it.tid)}">${icon[it.kind] || ""} ${esc(it.title || it.tid)}
+        <span class="hint">${it.reason === "kept" ? "📌 kept" : it.reason === "next" ? "next volume" : "recent"}${it.audio ? " · 🔊" : ""}${it.bytes ? " · " + mb(it.bytes) : it.job ? " · preparing " + Math.round((it.job.progress || 0) * 100) + "%" : " · waiting to be prepared"}</span>
+        <button class="plkeep${d.kept.includes(it.tid) ? " on" : ""}" title="${d.kept.includes(it.tid) ? "Kept on the phone even when finished or older: click to stop" : "Keep on the phone even when finished, dropped or older"}">📌</button></div>`).join("") : `<span class="hint">${s.on ? "Nothing yet: open a book here and it follows." : "Automatic is off."}</span>`}</div></div>
+    ${d.reports.map(r => `<div class="row"><label>${esc(devs[r.device] || r.device)}</label><div class="hint">reported ${when(r.ts)} · ${(r.bundles || []).length} item(s) · ${mb(r.used_bytes) || "0 MB"} of ${s.storage_gb} GB used${r.free_bytes ? " · " + mb(r.free_bytes) + " free" : ""}
+      <div>${(r.bundles || []).map(b => `${esc(b.title || b.tid)} <span style="color:var(--muted)">${mb(b.bytes)}${b.state && b.state !== "ready" ? " · " + esc(b.state) : ""}${b.auto ? "" : " · added by hand"}</span>`).join("<br>")}</div></div></div>`).join("")}`;
+  const save = async body => { try { await api("/api/sync/auto", body); } catch (err) { toast(err.message); } phoneLibPanel(); };
+  box.querySelectorAll(".seg[data-k] button").forEach(b => b.onclick = () => save({[b.parentElement.dataset.k]: b.dataset.v}));
+  box.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => save({[i.dataset.k]: +i.value}));
+  box.querySelectorAll(".plkeep").forEach(b => b.onclick = async () => { const tid = b.closest("[data-tid]").dataset.tid;
+    try { await api("/api/sync/keep", {tid, keep: !b.classList.contains("on")}); } catch (err) { toast(err.message); } phoneLibPanel(); });
 }
 
 async function showSaved(filter = "all") {
