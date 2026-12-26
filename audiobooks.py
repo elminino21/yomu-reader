@@ -28,6 +28,7 @@ import urllib.parse
 from pathlib import Path
 
 import jobs
+import listening
 
 S = None
 AUDIO_EXT = {".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav", ".mp4"}
@@ -462,14 +463,20 @@ def cover_file(ab):
 
 # ---------------------------------------------------------------- places, settings, bookmarks
 
-def set_position(ab, part, t, ts=None, device="mac"):
-    """Newest wins: an older place (an offline one replayed late) never overwrites a newer one. -> 'applied'|'stale'."""
+def set_position(ab, part, t, ts=None, device="mac", rate=None, seek=False):
+    """Newest wins: an older place (an offline one replayed late) never overwrites a newer one. -> 'applied'|'stale'.
+    Also logs the 🎧 listening time since this device's last update (listening.ab_progress; seek=True: the page
+    jumped, nothing to count) — even for a 'stale' place, which is still time spent listening on that device."""
     ts = float(ts or time.time())
     part, t = int(part), max(0.0, float(t))
     with _con() as c:
         r = c.execute("SELECT id FROM audiobooks WHERE id=?", (ab,)).fetchone()
         if not r:
             raise LookupError("no such audiobook")
+        try:
+            listening.ab_progress(c, ab, part, t, ts, device, rate, seek)
+        except Exception as ex:  # noqa: BLE001  (listening stats must never block saving the place)
+            print("listening:", ex)
         old = c.execute("SELECT ts FROM audiobook_pos WHERE ab_id=?", (ab,)).fetchone()
         if old and old["ts"] is not None and old["ts"] > ts:
             return "stale"
@@ -1038,7 +1045,8 @@ def route(h, method, p, q):
             b = h.body()
             ts = getattr(h, "offline_now", None) or b.get("ts") or time.time()
             device = getattr(h, "sync_device", None) or dev or "mac"
-            res = set_position(ab, b.get("part", 0), b.get("t", 0), min(float(ts), time.time() + 5), device)
+            res = set_position(ab, b.get("part", 0), b.get("t", 0), min(float(ts), time.time() + 5), device,
+                               rate=b.get("rate"), seek=bool(b.get("seek")))
             if "rate" in b and b["rate"]:
                 update_settings(ab, {"rate": b["rate"]})
             return h.send(200, {"ok": True, "result": res}) or True

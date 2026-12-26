@@ -9,17 +9,20 @@
   --bg:#faf7f1;--panel:#f3eee5;--fg:#26221e;--muted:#8b8176;--line:#e6ddd0;--accent:#a8502a;--known:#4b7a4b;--pop:#fffdf9;
   --h0:#ece5d9;--h1:#f0c9ad;--h2:#e0a07a;--h3:#c8744a;--h4:#a8502a;
   --l5:#cfe3d4;--l4:#9cc7aa;--l3:#6aa882;--l2:#3f875f;--l1:#22603f;
+  --lis-ja:#2f6fb5;--lis-ot:#1fa890;
   --shadow:0 6px 24px rgba(40,30,20,.14);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--line:#2d2f34;--accent:#e0905f;--known:#86b886;--pop:#24262b;
   --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;
   --l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;
+  --lis-ja:#5a86d8;--lis-ot:#1fa28c;
   --shadow:0 6px 24px rgba(0,0,0,.5);}}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--line:#2d2f34;--accent:#e0905f;--known:#86b886;--pop:#24262b;
   --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;
   --l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;
+  --lis-ja:#5a86d8;--lis-ot:#1fa28c;
   --shadow:0 6px 24px rgba(0,0,0,.5);}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
@@ -104,6 +107,15 @@ td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .ld{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:60vh;width:100%}.ld .spin{width:60px;height:60px;border-width:5px}
 #calBox .ld{min-height:200px}
+/* 🎧 listening: its own colours, never mixed into the reading heat */
+.cal .cd .lis{position:absolute;top:19px;left:4px;font-size:10px;line-height:14px;font-weight:600;padding:0 4px;border-radius:7px;background:var(--lis-ja);color:#fff;white-space:nowrap}
+.legend .lisline{margin-left:0}.legend .lisline b{background:var(--lis-ja);color:#fff;border-radius:7px;padding:0 4px;font-size:10px}
+.legend .lisk,.lisk{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--lis-ja);vertical-align:-1px;margin-right:4px}.legend .lisk.ot,.lisk.ot{background:var(--lis-ot)}
+.chart .bar.lja{fill:var(--lis-ja)}.chart .bar.lot{fill:var(--lis-ot)}
+.lisline{color:var(--lis-ja);font-weight:600}
+.tile.lis .bar i{background:var(--lis-ja)}
+.lbar.lis i{background:var(--lis-ja)!important}
+@media (max-width:600px){.cal .cd .lis{font-size:9px;left:2px;top:17px;padding:0 3px}}
 </style>
 </head>
 <body>
@@ -142,7 +154,8 @@ async function load() {
   const [stats, summary, daily, known, kanji] = await Promise.all([
     api("/api/stats"), api("/api/summary"), api("/api/daily?days=371"), api("/api/known_history?days=3650"), api("/api/kanji_meet?limit=120").catch(() => null)]);
   const lookups = await api("/api/lookups?min=2").catch(() => ({words: []}));
-  D = {stats, summary, daily, known, kanji, lookups};
+  const listen = await api("/api/listen_stats?days=90").catch(() => null);
+  D = {stats, summary, daily, known, kanji, lookups, listen};
   $("#asof").textContent = "updated " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   renderTiles(); renderDetail();
 }
@@ -152,20 +165,21 @@ function renderTiles() {
   const kd = known.days, k7 = kd.length > 7 ? kd[kd.length - 1].known - kd[kd.length - 8].known : 0;
   const w = sm.words, a = sm.this_week, b = sm.last_week;
   const tiles = [
-    ["reading", "Today", `${n(now)} <small>/ ${n(tgt)} ${UNIT[u]}</small>`, `${st.streak ? `🔥 ${st.streak}-day streak · ` : ""}${n(st.week[u])} this week`,
+    ["reading", "📖 Reading today", `${n(now)} <small>/ ${n(tgt)} ${UNIT[u]}</small>`, `${st.streak ? `🔥 ${st.streak}-day streak · ` : ""}${n(st.week[u])} this week`,
       `<div class="bar"><i style="width:${Math.min(100, Math.round(now / tgt * 100))}%"></i></div>`],
     ["words", "Words known", n(w.known), `${k7 >= 0 ? "+" : ""}${n(k7)} in 7 days · ${Math.round(w.upto_n2.known / w.upto_n2.list * 100)}% of N5–N2 words`, ""],
     ["kanji", "Kanji studied", n(w.kanji_studied), kanji ? `you know ${kanji.coverage}% of the kanji in your library` : "", ""],
     ["level", "Reading level", st.consistent_level ? "≈" + st.consistent_level : "—", "what you read most, last 30 days", ""],
     ["grammar", "Grammar points", n(a.grammar_points), `met this week · last week ${n(b.grammar_points)}`, ""],
+    ...(D.listen ? [["listening", "🎧 Listening today", fmtMin(D.listen.today.seconds, true), `${fmtMin(D.listen.week.seconds)} this week · not counted as reading`, ""]] : []),
   ];
-  $("#tiles").innerHTML = tiles.map(([id, k, v, d, extra]) => `<button class="tile${id === tab ? " on" : ""}" data-t="${id}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div>${extra}</button>`).join("");
+  $("#tiles").innerHTML = tiles.map(([id, k, v, d, extra]) => `<button class="tile${id === tab ? " on" : ""}${id === "listening" ? " lis" : ""}" data-t="${id}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div>${extra}</button>`).join("");
   $("#tiles").querySelectorAll(".tile").forEach(t => t.onclick = () => { tab = t.dataset.t; store.set("dashTab", tab); history.replaceState(null, "", "#" + tab); renderTiles(); renderDetail(); });
 }
 
 function renderDetail() {
   const el = $("#detail"); el.hidden = false; hideTip();
-  ({reading: detailReading, words: detailWords, kanji: detailKanji, level: detailLevel, grammar: detailGrammar}[tab] || detailReading)(el);
+  ({reading: detailReading, words: detailWords, kanji: detailKanji, level: detailLevel, grammar: detailGrammar, listening: detailListening}[tab] || detailReading)(el);
 }
 
 // ------------------------------------------------ reading: calendar (month / year) + daily bars
@@ -174,12 +188,12 @@ function heat(v, tgt) { if (!v) return ""; const r = v / tgt; return r >= 1 ? "l
 
 function detailReading(el) {
   const st = D.stats, u = st.goal.unit;
-  el.innerHTML = `<h2>Reading</h2>
+  el.innerHTML = `<h2>📖 Reading</h2>
     <div class="row"><div class="seg" id="calMode"><button data-m="month">Month</button><button data-m="year">Year</button></div>
       <span id="calNav" class="row"></span></div>
     <div class="calrow cm-${calMode}">
       <div class="calcol"><div id="calBox" style="margin-top:10px"></div>
-        <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>
+        <div class="legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More · ✓ daily goal (${n(st.goal.target)} ${UNIT[u]}) met</div>${D.listen ? `<div class="legend"><span class="lisline"><b>🎧12m</b> = 🎧 minutes listened that day (not reading)</span></div>` : ""}
         <div id="dayInfo"></div></div>
       <div class="logcol"><h3 id="logTitle">Day by day</h3><div id="dayList"></div></div>
     </div>
@@ -202,7 +216,7 @@ async function drawMonth(month) {
   for (let day = 1; day <= d.n_days; day++) {
     const key = `${d.month}-${String(day).padStart(2, "0")}`, x = d.days[key], v = x ? x[u] : 0;
     cells.push(`<div class="cd ${heat(v, tgt)}${x ? " has" : ""}${key === d.today ? " today" : ""}${key > d.today ? " future" : ""}${key === calSel ? " sel" : ""}" data-d="${x ? key : ""}">
-      <span class="n">${day}</span>${v >= tgt ? `<span class="ok" title="goal met">✓</span>` : ""}${v ? `<span class="s">${n(v)}</span>` : ""}</div>`);
+      <span class="n">${day}</span>${v >= tgt ? `<span class="ok" title="goal met">✓</span>` : ""}${v ? `<span class="s">${n(v)}</span>` : ""}${lisDay(key) ? `<span class="lis">🎧${fmtMin(lisDay(key), false, true)}</span>` : ""}</div>`);
   }
   $("#calNav").innerHTML = `<button id="cPrev" ${d.prev ? "" : "disabled"}>‹</button><b>${esc(d.title)}</b><button id="cNext" ${d.next ? "" : "disabled"}>›</button>
     ${d.month !== d.today.slice(0, 7) ? `<button id="cNow">This month</button>` : ""}
@@ -210,9 +224,9 @@ async function drawMonth(month) {
   $("#cPrev").onclick = () => drawMonth(d.prev); $("#cNext").onclick = () => d.next && drawMonth(d.next);
   $("#cNow")?.addEventListener("click", () => drawMonth(null));
   $("#calBox").innerHTML = `<div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<div class="wd">${w}</div>`).join("")}${cells.join("")}</div>`;
-  $("#calBox").querySelectorAll(".cd").forEach(c => {
-    const key = c.dataset.d;
-    c.onmousemove = e => { const x = d.days[key]; if (x) showTip(e, `<b>${fmtD(key, {weekday: "short", month: "short", day: "numeric"})}</b><br>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字`); };
+  $("#calBox").querySelectorAll(".cd").forEach((c, k) => {
+    const key = c.dataset.d, lkey = k >= d.weekday0 ? `${d.month}-${String(k - d.weekday0 + 1).padStart(2, "0")}` : null, ls = lkey && lisDay(lkey);
+    c.onmousemove = e => { const x = d.days[key]; if (x || ls) showTip(e, `<b>${fmtD(key || lkey, {weekday: "short", month: "short", day: "numeric"})}</b><br>${x ? `📖 ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字` : "📖 no reading"}${ls ? `<br>🎧 ${lisTip(lkey)}` : ""}`); };
     c.onmouseleave = hideTip;
     if (key) c.onclick = () => { calSel = key; drawMonth(d.month); showDay(d.days[key], key); };
   });
@@ -226,13 +240,13 @@ function listMonth(d) {
   $("#logTitle").textContent = `Day by day · ${d.title}`;
   $("#dayList").innerHTML = keys.length ? keys.map(k => { const x = d.days[k];
     return `<div class="logday${k === calSel ? " sel" : ""}" data-d="${k}"><div class="lh"><b>${fmtD(k, {weekday: "short", month: "short", day: "numeric"})}</b>
-      <span>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字</span>${x[u] >= tgt ? `<span class="ok">✓ goal</span>` : ""}
+      <span>📖 ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字</span>${x[u] >= tgt ? `<span class="ok">✓ goal</span>` : ""}${lisDay(k) ? `<span class="lisline">🎧 ${fmtMin(lisDay(k))}</span>` : ""}
       <span class="lbar"><i style="width:${Math.min(100, Math.round(x[u] / tgt * 100))}%"></i></span></div>
       <ul>${x.items.map(it => `<li>${it.removed ? esc(it.title) : `<a href="/#t${it.text_id}">${esc(it.title)}</a>`}${it.chapter_title ? " · " + esc(it.chapter_title) : ""} <span class="hint">${it.level && it.level !== "-" ? "≈" + esc(it.level) + " · " : ""}${n(it.sentences)} sentences</span></li>`).join("")}</ul></div>`; }).join("")
     : `<p class="empty">No reading in ${esc(d.title)}.</p>`;
 }
 function showDay(x, key) {
-  $("#dayInfo").innerHTML = `<b>${fmtD(key, {weekday: "long", month: "long", day: "numeric"})}</b> · ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字
+  $("#dayInfo").innerHTML = `<b>${fmtD(key, {weekday: "long", month: "long", day: "numeric"})}</b> · 📖 ${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字${lisDay(key) ? ` · <span class="lisline">🎧 ${lisTip(key)}</span>` : ""}
     <ul>${x.items.map(it => `<li>${it.removed ? esc(it.title) : `<a href="/#t${it.text_id}">${esc(it.title)}</a>`}${it.chapter_title ? " · " + esc(it.chapter_title) : ""} <span class="hint">${it.level && it.level !== "-" ? "≈" + esc(it.level) + " · " : ""}${n(it.sentences)} sentences</span></li>`).join("")}</ul>`;
 }
 
@@ -264,7 +278,7 @@ function drawYear() {
   $("#calBox").innerHTML = `<div class="yearwrap"><div class="year" style="--yc:${yc}px;grid-template-columns:repeat(${weeks},${yc}px)">${html}</div></div>`;
   const by = Object.fromEntries(days.map(x => [x.d, x]));
   $("#calBox").querySelectorAll(".yc[data-d]").forEach(c => {
-    c.onmousemove = e => { const x = by[c.dataset.d]; showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${x.sentences ? `${n(x.sentences)} sentences · ${n(x.words)} words${x[u] >= tgt ? " · ✓ goal" : ""}` : "no reading"}`); };
+    c.onmousemove = e => { const x = by[c.dataset.d]; showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</b><br>${x.sentences ? `📖 ${n(x.sentences)} sentences · ${n(x.words)} words${x[u] >= tgt ? " · ✓ goal" : ""}` : "📖 no reading"}${lisDay(x.d) ? `<br>🎧 ${lisTip(x.d)}` : ""}`); };
     c.onmouseleave = hideTip;
     c.onclick = () => { if (!by[c.dataset.d].sentences) return; calMode = "month"; store.set("calMode", calMode); calSel = c.dataset.d; calMonth = c.dataset.d.slice(0, 7); detailReading($("#detail")); };
   });
@@ -301,6 +315,76 @@ function drawBars() {
   svg.querySelector(".hit").onmousemove = e => {
     const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - r.left) * W / r.width - L) / bw))), x = days[i];
     showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric"})}</b><br>${n(x.sentences)} sentences · ${n(x.words)} words · ${n(x.chars)}字${x[u] >= tgt ? "<br>✓ goal met" : ""}`);
+  };
+  svg.querySelector(".hit").onmouseleave = hideTip;
+}
+
+// ------------------------------------------------ 🎧 listening (its own log: never in the reading numbers above)
+// seconds -> "1h 05m" / "12 min" (tile: bigger number + small unit; short: "12m" for calendar cells)
+function fmtMin(sec, tile, short) {
+  const m = Math.round((sec || 0) / 60);
+  if (short) return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `${Math.max(1, m)}m`;
+  if (sec > 0 && sec < 60) return tile ? `${Math.round(sec)} <small>s</small>` : `${Math.round(sec)} s`;
+  if (m < 60) return tile ? `${m} <small>min</small>` : `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return tile ? `${h}<small>h</small> ${String(r).padStart(2, "0")}<small>m</small>` : `${h}h ${String(r).padStart(2, "0")}m`;
+}
+const lisDay = d => { const x = D.listen?.days?.[d]; return x ? x.ja + x.other : 0; };
+const lisTip = d => { const x = D.listen.days[d]; return `${fmtMin(x.ja + x.other)} listened` + (x.ja && x.other ? ` (🇯🇵 ${fmtMin(x.ja)} · other ${fmtMin(x.other)})` : x.other ? " (other languages)" : " (Japanese)") + (x.chars ? ` · ${n(x.chars)}字 heard` : ""); };
+const langName = c => D.listen?.langs?.[c] || c;
+let lisRange = store.get("lisRange", 30);
+function detailListening(el) {
+  const L = D.listen;
+  if (!L) { el.innerHTML = `<h2>🎧 Listening</h2><p class="empty">Couldn't load listening.</p>`; return; }
+  const kpi = (k, sec, d) => `<div class="kpi"><div class="k">${k}</div><div class="v">${fmtMin(sec)}</div><div class="d">${d || ""}</div></div>`;
+  const split = b => `🇯🇵 ${fmtMin(b.ja_seconds)} · other ${fmtMin(b.other_seconds)}`;
+  const delta = (x, y) => !y ? (x ? `<span class="up">new</span>` : "") : (p => `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`)(Math.round((x - y) / y * 100));
+  const langs = [...new Set([...Object.keys(L.week.by_lang), ...Object.keys(L.total.by_lang)])].sort((a, b) => (L.total.by_lang[b] || 0) - (L.total.by_lang[a] || 0));
+  const top = Math.max(1, ...langs.map(c => L.total.by_lang[c] || 0));
+  const KIND = {readalong: "🎧 Read-along", shadow: "🗣 Shadowing", audiobook: "🎧 Audiobooks"};
+  const byDay = {}; (L.log || []).forEach(r => (byDay[r.d] ||= []).push(r));
+  el.innerHTML = `<h2>🎧 Listening</h2>
+    <p class="hint">Read-along sentences heard, 🗣 shadowing and audiobooks in any language. Kept apart from 📖 Reading: none of it counts toward reading totals, your goal or streak.</p>
+    <div class="kpis">${kpi("Today", L.today.seconds, split(L.today))}${kpi("This week", L.week.seconds, `${delta(L.week.seconds, L.last_week.seconds)} last week ${fmtMin(L.last_week.seconds)}`)}
+      ${kpi("🇯🇵 Japanese · week", L.week.ja_seconds, "read-along + Japanese audiobooks")}${kpi("Other languages · week", L.week.other_seconds, Object.entries(L.week.by_lang).filter(([c]) => c !== "ja").map(([c, v]) => `${esc(c)} ${fmtMin(v)}`).join(" · "))}
+      <div class="kpi"><div class="k">字 heard · week</div><div class="v">${n(L.week.chars)}</div><div class="d">${n(L.week.sentences)} sentences (read-along + shadowing)</div></div>
+      ${kpi("Total", L.total.seconds, `${split(L.total)} · ${n(L.total.days)} days`)}
+      <div class="kpi"><div class="k">字 heard · total</div><div class="v">${n(L.total.chars)}</div><div class="d">${n(L.total.sentences)} sentences</div></div></div>
+    <h3>Minutes per day</h3>
+    <div class="row"><div class="seg" id="lr">${[[14, "2W"], [30, "1M"], [90, "3M"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
+      <span class="legend" style="margin:0"><i class="lisk"></i>Japanese <i class="lisk ot" style="margin-left:8px"></i>Other languages</span></div>
+    <div id="lbars" class="chart" style="margin-top:8px"></div>
+    <h3>By language</h3>
+    ${langs.length ? `<table><tr><th>Language</th><th></th><th>This week</th><th>Total</th></tr>${langs.map(c => `<tr><td>${c === "ja" ? "🇯🇵 " : ""}${esc(langName(c))} <span class="hint">${esc(c)}</span></td>
+      <td style="width:34%"><div class="pbar"><i style="width:${Math.round((L.total.by_lang[c] || 0) / top * 100)}%;background:var(${c === "ja" ? "--lis-ja" : "--lis-ot"})"></i></div></td>
+      <td>${fmtMin(L.week.by_lang[c] || 0)}</td><td>${fmtMin(L.total.by_lang[c] || 0)}</td></tr>`).join("")}</table>` : `<p class="empty">Nothing yet. Press 🎧 Listen in a book, ▶ a sentence, 🗣 Shadow, or play an audiobook.</p>`}
+    <h3>Last 14 days</h3>
+    ${Object.entries(byDay).map(([d, rows]) => `<div class="logday"><div class="lh"><b>${fmtD(d, {weekday: "short", month: "short", day: "numeric"})}</b><span class="lisline">🎧 ${fmtMin(rows.reduce((a, r) => a + r.seconds, 0))}</span></div>
+      <ul>${rows.map(r => `<li>${r.text_id != null ? `<a href="/#t${r.text_id}">${esc(r.title)}</a>` : esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}
+        <span class="hint">${KIND[r.kind] || r.kind} · ${r.lang !== "ja" ? esc(r.lang) + " · " : ""}${fmtMin(r.seconds)}${r.sentences ? ` · ${n(r.sentences)} sentences · ${n(r.chars)}字` : ""}</span></li>`).join("")}</ul></div>`).join("") || `<p class="empty">No listening in the last 14 days.</p>`}`;
+  el.querySelectorAll("#lr button").forEach(b => { b.classList.toggle("on", +b.dataset.r === lisRange); b.onclick = () => { lisRange = +b.dataset.r; store.set("lisRange", lisRange); el.querySelectorAll("#lr button").forEach(x => x.classList.toggle("on", x === b)); drawLisBars(); }; });
+  drawLisBars();
+}
+function drawLisBars() {
+  const box = $("#lbars"); if (!box) return;
+  const days = D.listen.series.slice(-lisRange).map(x => ({...x, ja: x.ja / 60, other: x.other / 60}));
+  const W = Math.max(300, box.clientWidth || 700), H = 170, L = 40, R = 8, T = 10, B = 24;
+  const max = Math.max(10, ...days.map(x => x.ja + x.other)), step = Math.pow(10, Math.floor(Math.log10(max))) / 2, top = Math.ceil(max / step) * step;
+  const bw = (W - L - R) / days.length, Y = v => T + (1 - v / top) * (H - T - B), gap = bw > 6 ? 2 : bw > 3 ? 1 : 0;
+  const xt = [0, Math.floor(days.length / 2), days.length - 1];
+  // stacked: Japanese at the bottom, other languages on top, a 2px gap between; rounded top on the top segment only
+  const seg = (x0, w, v0, v1, round) => { const y0 = Y(v0), y1 = Y(v1), h = y0 - y1; if (h <= 0.5) return "";
+    const r = round ? Math.min(3, h, w / 2) : 0; return `M${x0},${y0}v${-(h - r)}${r ? `q0,-${r} ${r},-${r}h${w - 2 * r}q${r},0 ${r},${r}` : `h${w}`}v${h - r}z`; };
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Minutes listened per day, Japanese and other languages">
+    ${[0, top / 2, top].map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${n(Math.round(v))}m</text>`).join("")}
+    ${days.map((x, i) => { const x0 = L + i * bw + gap / 2, w = Math.max(1, bw - gap), sep = x.ja && x.other ? Math.min(2, (Y(0) - Y(x.ja)) / 2) * top / (H - T - B) : 0;
+      return `<path class="bar lja" d="${seg(x0, w, 0, x.ja, !x.other)}"/><path class="bar lot" d="${seg(x0, w, x.ja + sep, x.ja + x.other, true)}"/>`; }).join("")}
+    ${xt.map(i => `<text class="ax" x="${L + (i + .5) * bw}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}">${fmtD(days[i].d)}</text>`).join("")}
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg>`;
+  const svg = box.querySelector("svg");
+  svg.querySelector(".hit").onmousemove = e => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - r.left) * W / r.width - L) / bw))), x = days[i];
+    showTip(e, `<b>${fmtD(x.d, {weekday: "short", month: "short", day: "numeric"})}</b><br>${x.ja + x.other ? `<i class="lisk"></i>Japanese ${fmtMin(x.ja * 60)}<br><i class="lisk ot"></i>Other ${fmtMin(x.other * 60)}${x.chars ? `<br>${n(x.chars)}字 heard` : ""}` : "no listening"}`);
   };
   svg.querySelector(".hit").onmouseleave = hideTip;
 }
@@ -429,7 +513,7 @@ function detailGrammar(el) {
     <table><tr><th>Level</th><th>Point</th><th>Times</th></tr>${sm.grammar_top.map(g => `<tr><td>${g.level ? `<span class="lvb">${g.level}</span>` : ""}</td><td>${esc(g.point)}${g.weak ? " 🛑" : ""}</td><td>${g.n}×</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Mark something read to start counting.</td></tr>`}</table>`;
 }
 
-addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); if (tab === "reading" && calMode === "year") drawYear(); }, 150); });
+addEventListener("resize", () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (tab === "words") drawKnown(); if (tab === "reading" && calMode === "year") drawYear(); if (tab === "listening") drawLisBars(); }, 150); });
 addEventListener("focus", () => load().catch(() => {}));     // fresh numbers when you come back from reading
 load().catch(e => $("#tiles").innerHTML = `<p class="empty">The reader isn't running (${esc(e.message)}).</p>`);
 
