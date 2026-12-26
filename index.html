@@ -593,7 +593,7 @@ body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cur
 #busyTk{position:fixed;top:10px;left:50%;width:64px;margin-left:-32px;z-index:200;pointer-events:none;opacity:0;transition:opacity .2s;
   background:var(--pop,#222);border:1px solid var(--line,#333);border-radius:16px;padding:4px 6px 0;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 body.busyslow #busyTk{opacity:1}
-.tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
+.tk-loading svg{width:110px}.tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
 .btags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.btags button{font-size:13px;padding:3px 10px;border-radius:999px}
 .btags button.w{border-style:dashed}.btags .cnt{color:var(--muted);font-size:11px;margin-left:2px}.btags a{font-size:13px;color:var(--accent);text-decoration:none;margin-left:4px}
 .cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -839,16 +839,19 @@ let BUSY = 0, BUSY_T = null, lastAct = 0;
 ["pointerdown", "keydown"].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, true));
 const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status)\b/;
 function busyOn() {
-  if (BUSY++ > 0) return;
+  clearTimeout(BUSY_OFF);
+  if (BUSY++ > 0 || document.body.classList.contains("busy")) return;
   clearTimeout(BUSY_T);
   BUSY_T = setTimeout(() => { document.body.classList.add("busy"); BUSY_T = setTimeout(() => document.body.classList.add("busyslow"), 1000); }, 200);
 }
+let BUSY_OFF = null;
 function busyOff() {
   if (--BUSY > 0) return;
-  BUSY = 0; clearTimeout(BUSY_T); document.body.classList.remove("busy", "busyslow");
+  BUSY = 0; clearTimeout(BUSY_OFF);
+  BUSY_OFF = setTimeout(() => { if (BUSY) return; clearTimeout(BUSY_T); document.body.classList.remove("busy", "busyslow"); }, 250);
 }
 const api = async (path, body) => {
-  const fg = Date.now() - lastAct < 1500 && !BG_API.test(path);
+  const fg = (Date.now() - lastAct < 1500 || document.body.classList.contains("busy")) && !BG_API.test(path);
   if (fg) busyOn();
   try {
     const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -900,6 +903,7 @@ function tanukiSVG(kind) {
   return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Lost tanuki">${tail}${body}${head}${map}</svg>`;
 }
 // 🦝 the lost tanuki for "nothing found" places
+const loadingHTML = (msg = "") => `<div class="tk-empty tk-loading">${tanukiSVG("read")}${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
 const lostHTML = msg => `<div class="tk-empty">${tanukiSVG("lost")}<p class="hint">${msg}</p></div>`;
 addEventListener("DOMContentLoaded", () => document.body.insertAdjacentHTML("beforeend", `<div id="busyTk" aria-hidden="true">${tanukiSVG("read")}</div>`));
 const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
@@ -1568,7 +1572,7 @@ async function loadKnownChart(range = knownRange) {
 
 async function showStats() {
   leaveViews(); history.replaceState(null, "", "#stats");
-  $("#view").innerHTML = `<h2 class="title">📊 Stats</h2><p class="empty">Loading…</p>`;
+  $("#view").innerHTML = `<h2 class="title">📊 Stats</h2>${loadingHTML()}`;
   const [d, st] = await Promise.all([api("/api/summary"), api("/api/stats")]);
   const n = x => (x || 0).toLocaleString();
   const a = d.this_week, b = d.last_week;
@@ -1581,7 +1585,7 @@ async function showStats() {
     <h2 class="title">📊 Stats <a href="/stats" target="yomu-stats" style="font-size:13px;font-weight:400;margin-left:8px">Open the dashboard ↗</a></h2>
     <div class="consist">Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span>· goal N2 · ${st.consistent_level ? "the hardest level that's at least a quarter of your last 30 days" : "read 50+ sentences to see it"}</span></div>
     <h3 class="sub">Calendar</h3>
-    <div id="calBox"><p class="empty">Loading…</p></div>
+    <div id="calBox">${loadingHTML()}</div>
     <h3 class="sub">This week</h3>
     <div class="kpis">${card("Sentences", a.sentences, b.sentences)}${card("Words", a.words, b.words)}${card("字", a.chars, b.chars)}${card("Days read", a.days, b.days)}${card("Words learned", a.marked_known + a.confirms, b.marked_known + b.confirms)}${card("Grammar points seen", a.grammar_points, b.grammar_points)}</div>
     <h3 class="sub">Words you know</h3>
@@ -1592,7 +1596,7 @@ async function showStats() {
         <div class="kpi"><div class="k">JLPT words up to N2</div><div class="v">${n(w.upto_n2.known)}</div><div class="d">of ${n(w.upto_n2.list)} · ${pct(w.upto_n2.known, w.upto_n2.list)}%</div></div>
         <div class="kpi"><div class="k">Kanji studied</div><div class="v">${n(w.kanji_studied)}</div><div class="d">in your kanji deck</div></div></div>
       <h3 class="sub">Words known over time</h3>
-      <div id="knownBox"><p class="empty">Loading…</p></div>
+      <div id="knownBox">${loadingHTML()}</div>
       <h3 class="sub">JLPT words by level <span class="hint">(known · left to learn)</span></h3>
       <table class="lvtable"><tr><th>Level</th><th></th><th>Known</th><th>Left</th><th title="Everything from N5 up to this level">Up to this level</th></tr>
       ${(() => { let ck = 0, cl = 0; return ["N5", "N4", "N3", "N2", "N1"].map(l => { const x = w.by_level[l]; ck += x.known; cl += x.list;
@@ -2161,7 +2165,7 @@ async function showRecap(asked) {
     $("#recapNo").onclick = () => $("#recapOffer")?.remove();
     return;
   }
-  const box = helperPanel("📜 Previously on… " + esc(cur.title), `<p class="hint">Reading what you've read so far (only that, no spoilers)…</p><span class="plspin"></span>`);
+  const box = helperPanel("📜 Previously on… " + esc(cur.title), `${loadingHTML("Reading what you've read so far (only that, no spoilers)…")}`);
   const r = await api("/api/recap", whereNow()).catch(e => ({error: e.message}));
   if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't make a recap: ${esc(r.error || "no answer")}</p>`; return; }
   box.innerHTML = `<ul class="recap">${(r.data.recap || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${r.data.who?.length ? `<h4>Who's who right now</h4>${whoHTML(r.data.who)}` : ""}
@@ -2177,7 +2181,7 @@ async function showCharacters() {
 const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null};
 async function showGrammarMeet() {
   leaveViews(); history.replaceState(null, "", "#grammar");
-  $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar you meet</h2><p class="empty">Counting…</p></div>`;
+  $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar you meet</h2>${loadingHTML()}</div>`;
   // offline (phone app without the Mac and no saved copy): still show the search box, it works from the grammar pack
   const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
   const root = $("#gmeet"); if (!root || !d) return;
@@ -2246,7 +2250,7 @@ async function showKeyWords(tab) {
   tab = tab || store.get("byrTab", "grammar");
   back.innerHTML = `<div class="cpanel"><div class="cph"><b>🔑 Before you read</b><span class="hint">${esc(cur.title)}${cur.kind === "book" ? " · " + esc(cur.chapters?.[cur.chapter || 0]?.title || "") : ""}</span>
       <div class="cpt">${[["grammar", "文 Grammar"], ["words", "🔑 Words"], ["kanji", "🈁 Kanji"]].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>
-      <button class="x" title="Close (Esc)">✕</button></div><div class="cpb"><p class="hint">Looking at this chapter…</p><span class="plspin"></span></div></div>`;
+      <button class="x" title="Close (Esc)">✕</button></div><div class="cpb">${loadingHTML()}</div></div>`;
   document.body.appendChild(back);
   const box = back.querySelector(".cpb");
   const close = () => { back.remove(); removeEventListener("keydown", k); };
@@ -2265,7 +2269,7 @@ async function showKeyWords(tab) {
   const draw = async t => {
     tab = t; store.set("byrTab", t);
     back.querySelectorAll(".cpt button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
-    box.innerHTML = `<span class="plspin"></span>`;
+    box.innerHTML = loadingHTML();
     const d = await load(t); if (tab !== t) return;
     if (t === "grammar") box.innerHTML = d.length ? `<p class="hint">N1/N2 grammar in this chapter, most used first. Tap one for the full explanation.</p>
       <div class="gmlist">${d.slice(0, 25).map(g => `<div class="gmr" data-p="${esc(g.point)}"><span class="lv">${g.level}</span><b class="pt">${esc(g.point)}</b>${g.extra ? `<span class="xtag">not in deck</span>` : ""}${g.weak && g.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
