@@ -694,7 +694,26 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gside .acts{display:flex;flex-direction:column;gap:6px;margin-top:6px}.gside .acts button{text-align:left;padding:7px 10px;margin:0;font-size:14px}
 .gside .state{display:inline-block;border-radius:9px;padding:0 8px;font-size:12.5px;font-weight:600;border:1px solid var(--line)}
 .state.solid{color:var(--known);border-color:var(--known)}.state.struggling{color:#ff8a80;border-color:#d9534f}.state.neutral,.state.few{color:var(--muted)}
-.gpage h3{font-size:14px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:30px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.gpage{--gN5:#4caf7a;--gN4:#3fa7c9;--gN3:#7b8cf0;--gN2:#c07ae6;--gN1:#e8697a;--gc:var(--accent)}
+.gpage[data-lv="N5"]{--gc:var(--gN5)}.gpage[data-lv="N4"]{--gc:var(--gN4)}.gpage[data-lv="N3"]{--gc:var(--gN3)}.gpage[data-lv="N2"]{--gc:var(--gN2)}.gpage[data-lv="N1"]{--gc:var(--gN1)}
+.gpage .gtop{position:relative;padding:22px 24px 18px;margin:8px 0 22px;border-radius:16px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gc) 30%,var(--panel)),color-mix(in srgb,var(--gc) 8%,var(--panel)) 70%);border:1px solid color-mix(in srgb,var(--gc) 45%,var(--line))}
+.gpage .gtop .lv{background:var(--gc);color:#111;border:none;font-weight:800;padding:3px 10px;border-radius:8px;font-size:15px}
+.gpage .gtop h1{color:var(--fg)}
+.gpage .gmean2{margin:-14px 0 22px;padding:0 24px;font-size:20px;color:color-mix(in srgb,var(--gc) 55%,var(--fg))}
+.gpage h3{font-size:15px;text-transform:none;letter-spacing:.01em;color:var(--fg);margin:30px 0 12px;border:none;padding:0 0 0 12px;border-left:4px solid var(--gc)}
+.gpage .explain{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.gpage .gex{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gc);border-radius:10px;padding:12px 16px;margin:10px 0}
+.gpage .gex:hover{border-color:color-mix(in srgb,var(--gc) 60%,var(--line))}
+.gpage .gex .say{background:var(--gc);color:#111;border:none;box-shadow:0 2px 8px color-mix(in srgb,var(--gc) 40%,transparent)}
+.gpage .gex .say:hover{filter:brightness(1.1)}
+.gpage mark.gp{background:color-mix(in srgb,var(--gc) 35%,transparent);color:var(--fg);border-bottom:2px solid var(--gc);border-radius:3px}
+.gpage .gchips a{border-color:color-mix(in srgb,var(--gc) 40%,var(--line));background:color-mix(in srgb,var(--gc) 8%,transparent)}
+.gpage .gside{border-top:4px solid var(--gc)}
+.gside h4{color:color-mix(in srgb,var(--gc) 70%,var(--fg))}
+.gside .acts button[data-op="reset"]{border-left:4px solid #e8a33c}.gside .acts button[data-op="today"]{border-left:4px solid #3fa7c9}
+.gside .acts button[data-op="postpone"]{border-left:4px solid #9b8cf0}.gside .acts button[data-pause]{border-left:4px solid #8a8f98}
+.gside .acts .comfbtn{border-left:4px solid var(--known)}.gside .acts .weakbtn,.gside .acts button[data-weak]{border-left:4px solid #d9534f}
 .gpage .explain{font-size:17px;line-height:1.8}.gpage .explain p{margin:0 0 10px}
 .gpage .gex{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .gpage .gex .jp{font:400 22px/2.1 "Hiragino Mincho ProN","Yu Mincho",serif}.gpage .gex .jp rt{font-size:11px;color:var(--muted)}
@@ -5166,6 +5185,7 @@ async function showGrammarPage(point) {
   try { d = await api("/api/grammar/page?point=" + encodeURIComponent(point)); }
   catch (e) { const r = $(".gpage"); if (r) r.innerHTML = `<p class="empty">Couldn't open ${esc(point)}: ${esc(e.message)}</p><p><a href="#grammar">← Grammar</a></p>`; return; }
   const root = $(".gpage"); if (!root || GP.point !== point) return;
+  root.dataset.lv = d.level || "";
   weakNow = (await api("/api/weak").catch(() => ({points: {}}))).points || {};
   const a = d.anki || {}, inDeck = !d.extra && !d.ref;
   const st = (k, v) => v === undefined || v === null || v === "" ? "" : `<div class="st"><span>${k}</span><b>${v}</b></div>`;
@@ -5180,7 +5200,7 @@ async function showGrammarPage(point) {
     ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
     <div class="gcols"><div class="gmain">
       <h3>How it works</h3>
-      ${d.explain ? `<div class="explain">${d.explain}</div>${d.explain_source || d.source ? `<p class="hint">Explanation: ${esc(d.explain_source || d.source)}</p>` : ""}` : `<p class="empty">No explanation in your notes.</p>`}
+      ${d.explain ? `<div class="explain"></div>${d.explain_source || d.source ? `<p class="hint">Explanation: ${esc(d.explain_source || d.source)}</p>` : ""}` : `<p class="empty">No explanation in your notes.</p>`}
       <h3>${inDeck ? `Your deck's sentences (${ex.length})` : "Examples"}</h3>
       ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">🔊</button>
         <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div>
@@ -5216,7 +5236,12 @@ async function showGrammarPage(point) {
       </div>
       ${d.decision && d.decision.decision === "keep" && d.decision.until * 1000 > Date.now() ? `<p class="hint">Check-in: you chose to keep it until ${new Date(d.decision.until * 1000).toLocaleDateString()}.</p>` : ""}
     </div></div>`;
-  styleExplain(root.querySelector(".explain"), d.point);
+  const exEl = root.querySelector(".explain");
+  if (exEl) {
+    exEl.innerHTML = d.explain;     // parsed inside its own box: an unclosed tag in the note can't swallow the page
+    exEl.querySelectorAll("details").forEach(x => { if (/related/i.test(x.querySelector("summary")?.textContent || "")) x.remove(); });
+  }
+  styleExplain(exEl, d.point);
   const reload = () => { GP.point = null; showGrammarPage(point); };
   bindWeak(root, reload);
   root.querySelector("[data-comf]").onclick = async () => { await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
