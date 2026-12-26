@@ -558,11 +558,41 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:2
   background:linear-gradient(90deg,transparent,var(--accent,#d98b4a),transparent);background-size:40% 100%;background-repeat:no-repeat}
 body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cursor:progress}
 @keyframes busyslide{from{background-position:-40% 0}to{background-position:140% 0}}
-body::after{content:"";position:fixed;top:14px;left:50%;width:26px;height:26px;margin-left:-13px;z-index:200;pointer-events:none;opacity:0;transition:opacity .2s;
-  border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:var(--accent,#d98b4a);border-right-color:var(--accent,#d98b4a);
-  box-shadow:0 0 14px rgba(217,139,74,.35);animation:busyspin .7s linear infinite}
-@keyframes busyspin{to{transform:rotate(360deg)}}
-body.busyslow::after{opacity:1}
+.tanuki{--tk:var(--accent,#e0905f);--tk-d:color-mix(in srgb,var(--tk) 45%,#2a1608);--tk-ink:#2a1a10;overflow:visible}
+.tanuki *{transform-box:view-box}
+.tk-fur{fill:var(--tk)}.tk-ln{stroke:var(--tk-ink);stroke-width:2.6;stroke-linejoin:round}
+.tk-dark{fill:var(--tk-d)}.tk-ink{fill:var(--tk-ink)}.tk-belly{fill:#fbe7c4;stroke:var(--tk-ink);stroke-width:2}
+.tk-stripe{fill:none;stroke:var(--tk-d);stroke-width:5;stroke-linecap:round}
+.tk-mouth{fill:none;stroke:var(--tk-ink);stroke-width:1.8;stroke-linecap:round}
+.tk-leaf{fill:#7fb069;stroke:var(--tk-ink);stroke-width:2}.tk-leafvein{stroke:#4d7a3e;stroke-width:1.4}
+.tk-page{fill:#fffaf0;stroke:var(--tk-ink);stroke-width:2.2;stroke-linejoin:round}.tk-text{stroke:#c9b89a;stroke-width:1.6;stroke-linecap:round}
+.tk-route{fill:none;stroke:#c9b89a;stroke-width:1.8;stroke-dasharray:3 3}.tk-x{stroke:#d9534f;stroke-width:2;stroke-linecap:round}
+.tk-qm{font:700 22px/1 system-ui,sans-serif;fill:var(--tk)}.tk-qm.sm{font-size:14px}
+.tk-tail{transform-origin:104px 108px;animation:tk-wag 1.6s ease-in-out infinite}
+.tk-head-read{transform-origin:80px 86px;animation:tk-nod 2.4s ease-in-out infinite}
+.tk-eyes{transform-origin:80px 56px;animation:tk-blink 4.2s infinite}
+.tk-look-down{animation:tk-scan 2.4s ease-in-out infinite}
+.tk-flip{transform-origin:80px 110px;animation:tk-flip 2.4s ease-in-out infinite}
+.tk-head-lost{transform-origin:80px 86px;animation:tk-tilt 3s ease-in-out infinite}
+.tk-look-around{animation:tk-around 3s ease-in-out infinite}
+.tk-scratch{transform-origin:56px 60px;animation:tk-scratch .5s ease-in-out infinite alternate}
+.tk-map{transform-origin:110px 110px;animation:tk-turnmap 3s ease-in-out infinite}
+.tk-q{animation:tk-float 2s ease-in-out infinite}
+@keyframes tk-wag{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+@keyframes tk-nod{0%,100%{transform:rotate(0)}50%{transform:rotate(2deg) translateY(1px)}}
+@keyframes tk-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes tk-scan{0%,100%{transform:translateX(-1.4px)}50%{transform:translateX(1.4px)}}
+@keyframes tk-flip{0%,55%{transform:scaleX(1);opacity:0}60%{opacity:1;transform:scaleX(1)}85%{transform:scaleX(-1);opacity:1}90%,100%{transform:scaleX(-1);opacity:0}}
+@keyframes tk-tilt{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes tk-around{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
+@keyframes tk-scratch{from{transform:translateY(0)}to{transform:translateY(-3px) rotate(-6deg)}}
+@keyframes tk-turnmap{0%,40%,100%{transform:rotate(0)}55%,85%{transform:rotate(180deg)}}
+@keyframes tk-float{0%,100%{transform:translateY(0);opacity:.6}50%{transform:translateY(-5px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.tanuki *{animation:none!important}}
+#busyTk{position:fixed;top:10px;left:50%;width:64px;margin-left:-32px;z-index:200;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:var(--pop,#222);border:1px solid var(--line,#333);border-radius:16px;padding:4px 6px 0;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+body.busyslow #busyTk{opacity:1}
+.tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
 .cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .cpanel{width:min(920px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .cph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 18px;border-bottom:1px solid var(--line)}.cph b{font-size:18px}.cph .hint{flex:1;min-width:120px}
@@ -824,6 +854,48 @@ const api = async (path, body) => {
     return d;
   } finally { if (fg) busyOff(); }
 };
+// 🦝 yomu's tanuki — original SVG, coloured from the theme's --accent. tanukiSVG("read" | "lost")
+function tanukiSVG(kind) {
+  const read = kind !== "lost";
+  const ear = (x, s) => `<g transform="translate(${x} 30) rotate(${s * 14})"><ellipse rx="11" ry="12" class="tk-fur tk-ln"/><ellipse rx="5.5" ry="6.5" class="tk-dark"/></g>`;
+  const tail = `<g class="tk-tail"><path d="M108 112 C128 108 146 92 142 74 C139 62 126 64 122 76 C118 90 108 98 100 102 Z" class="tk-fur tk-ln"/>
+    <path d="M140 80 C136 72 128 70 124 74" class="tk-stripe"/><path d="M134 94 C128 88 122 86 117 90" class="tk-stripe"/></g>`;
+  const body = `<ellipse cx="80" cy="104" rx="35" ry="30" class="tk-fur tk-ln"/><ellipse cx="80" cy="110" rx="23" ry="20" class="tk-belly"/>
+    <ellipse cx="60" cy="131" rx="12" ry="6.5" class="tk-fur tk-ln"/><ellipse cx="100" cy="131" rx="12" ry="6.5" class="tk-fur tk-ln"/>`;
+  const eyes = read
+    ? `<g class="tk-eyes"><circle cx="68" cy="56" r="5.2" fill="#fff"/><circle cx="92" cy="56" r="5.2" fill="#fff"/>
+        <g class="tk-look-down"><circle cx="68" cy="58" r="3" class="tk-ink"/><circle cx="92" cy="58" r="3" class="tk-ink"/></g></g>`
+    : `<g class="tk-eyes"><circle cx="68" cy="55" r="5.6" fill="#fff"/><circle cx="92" cy="55" r="5.6" fill="#fff"/>
+        <g class="tk-look-around"><circle cx="68" cy="55" r="3" class="tk-ink"/><circle cx="92" cy="55" r="3" class="tk-ink"/></g></g>`;
+  const head = `<g class="${read ? "tk-head-read" : "tk-head-lost"}">${ear(56, -1)}${ear(104, 1)}
+    <circle cx="80" cy="56" r="31" class="tk-fur tk-ln"/>
+    <path d="M52 58 C52 44 64 42 74 50 C78 53 82 53 86 50 C96 42 108 44 108 58 C108 66 98 68 90 63 C84 60 76 60 70 63 C62 68 52 66 52 58 Z" class="tk-dark"/>
+    ${eyes}
+    <ellipse cx="80" cy="71" rx="11" ry="8" class="tk-belly"/><ellipse cx="80" cy="67" rx="3.6" ry="2.6" class="tk-ink"/>
+    ${read ? `<path d="M75 73 Q77.5 76 80 73 Q82.5 76 85 73" class="tk-mouth"/>` : `<ellipse cx="80" cy="75" rx="2.2" ry="2.6" class="tk-ink"/>`}
+    <path d="M80 26 C70 22 66 12 72 6 C80 8 84 16 80 26 Z" class="tk-leaf"/><path d="M80 26 L74 10" class="tk-leafvein"/></g>`;
+  if (read) {
+    const lines = (x0, x1, dir) => [0, 1, 2, 3].map(i => `<path d="M${x0} ${103 + i * 4.6 + (dir > 0 ? 0 : 0)} L${x1} ${105 + i * 4.6}" class="tk-text"/>`).join("");
+    const book = `<g class="tk-book">
+      <path d="M80 100 L50 94 L50 120 L80 126 Z" class="tk-page"/><path d="M80 100 L110 94 L110 120 L80 126 Z" class="tk-page"/>
+      ${lines(55, 75, 1).replace(/L75 (\d+\.?\d*)/g, (m, y) => `L75 ${+y + 3}`)}
+      ${[0, 1, 2, 3].map(i => `<path d="M85 ${104 + i * 4.6} L105 ${100 + i * 4.6}" class="tk-text"/>`).join("")}
+      <path d="M80 100 L110 94 L110 120 L80 126 Z" class="tk-page tk-flip"/>
+      <path d="M80 100 L80 126" class="tk-ln" fill="none"/></g>
+      <ellipse cx="51" cy="110" rx="8" ry="7" class="tk-fur tk-ln"/><ellipse cx="109" cy="110" rx="8" ry="7" class="tk-fur tk-ln"/>`;
+    return `<svg class="tanuki read" viewBox="0 0 160 142" role="img" aria-label="Tanuki reading">${tail}${body}${head}${book}</svg>`;
+  }
+  const map = `<g class="tk-map"><path d="M96 92 L126 86 L130 116 L100 122 Z" class="tk-page"/>
+    <path d="M104 112 C108 104 114 110 118 100 C120 95 124 96 125 92" class="tk-route"/>
+    <path d="M119 95 l5 5 m0 -5 l-5 5" class="tk-x"/></g>
+    <ellipse cx="102" cy="108" rx="8" ry="7" class="tk-fur tk-ln"/>
+    <g class="tk-scratch"><ellipse cx="50" cy="40" rx="8" ry="7" class="tk-fur tk-ln"/></g>
+    <g class="tk-q"><text x="118" y="34" class="tk-qm">?</text><text x="134" y="22" class="tk-qm sm">?</text></g>`;
+  return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Lost tanuki">${tail}${body}${head}${map}</svg>`;
+}
+// 🦝 the lost tanuki for "nothing found" places
+const lostHTML = msg => `<div class="tk-empty">${tanukiSVG("lost")}<p class="hint">${msg}</p></div>`;
+addEventListener("DOMContentLoaded", () => document.body.insertAdjacentHTML("beforeend", `<div id="busyTk" aria-hidden="true">${tanukiSVG("read")}</div>`));
 const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
@@ -944,7 +1016,7 @@ async function loadLib() {
     h += `<div class="grp">${sec === "manga" ? "📚 Manga · reading" : "Reading now"}</div>` + list(ip);
   }
   if (!items.some(i => i.status === "in_progress") && items.length) h += `<p class="hint" style="margin-top:10px">Nothing in progress. Open the 📚 Library to pick something.</p>`;
-  $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
+  $("#lib").innerHTML = h || lostHTML("No texts yet. Paste something to start.");
   // 📚 Library always opens the whole library (no Manga / genre / length filter left on from last time)
   $("#libBtn")?.addEventListener("click", () => {
     LIB.kind = "all"; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
@@ -1296,7 +1368,7 @@ function drawLibGrid() {
     if (shown < out.length) { grid.insertAdjacentHTML("beforeend", `<div class="lmore-s"></div>`); LIB.io.observe(grid.querySelector(".lmore-s")); }
   };
   LIB.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, {rootMargin: "1200px"});
-  grid.innerHTML = out.length ? "" : `<p class="hint">Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}${LIB.genre || LIB.len ? " with these filters" : ""}.</p>`;
+  grid.innerHTML = out.length ? "" : lostHTML(`Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}${LIB.genre || LIB.len ? " with these filters" : ""}.`);
   if (out.length) more();
   drawShelf();
   // one handler for every card (cards drawn later included)
@@ -2105,7 +2177,7 @@ async function showGrammarMeet() {
     const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(e => ({results: [], error: e.message}));
     if (gsq.value.trim() !== q) return;
     gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
-      : `<p class="hint">No grammar point matches “${esc(q)}”.</p>`;
+      : lostHTML(`No grammar point matches “${esc(q)}”.`);
     gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => { const det = gsr.querySelector(".gsd"); gsr.querySelectorAll(".gsr-r").forEach(x => x.classList.toggle("on", x === row)); row.after(det); showPoint(det, row.dataset.p); });
   };
   gsq.oninput = () => { clearTimeout(gst); gst = setTimeout(runSearch, 180); };
