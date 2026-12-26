@@ -246,6 +246,9 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 .pinmk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;letter-spacing:normal;word-spacing:normal;text-indent:0;font:600 12px/1 -apple-system,system-ui,sans-serif;margin:0 .3em;padding:4px 9px 4px 6px;border-radius:999px;
   vertical-align:.25em;cursor:help;background:var(--accent);color:#1a1a1a;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent);animation:pinpulse 2.4s ease-in-out 3}
 .pinmk b{font-weight:700;letter-spacing:.02em}
+#pinFab{position:fixed;right:16px;bottom:150px;z-index:45;display:flex;align-items:center;gap:6px;padding:12px 16px 12px 13px;border-radius:999px;border:none;
+  background:var(--accent);color:#1a1a1a;font:700 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+#pinFab span{font-size:17px}#pinFab:active{transform:scale(.96)}body:has(#player) #pinFab{bottom:210px}body.fs #pinFab{display:none}
 .s.pinned{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 -2px 0 var(--accent);border-radius:3px}
 @keyframes pinpulse{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 8%,transparent)}}
 @media (prefers-reduced-motion:reduce){.pinmk{animation:none}}
@@ -1656,7 +1659,7 @@ async function loadStats(editing = false) {
 }
 
 // ------------------------------------------------------------ stats page
-function leaveViews() { flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
+function leaveViews() { document.getElementById("pinFab")?.remove(); flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
 // ------------------------------------------------------------ words known over time (line chart, hover for a day)
 let knownRange = store.get("knownRange", 90);
 async function loadKnownChart(range = knownRange) {
@@ -2475,6 +2478,7 @@ function chapterDrawer() {
 }
 
 function renderText() {
+  setTimeout(updatePinFab, 0);
   if (cur.kind === "manga") return renderManga();
   const d = cur, st = d.stats, book = d.kind === "book";
   const paras = [];
@@ -3118,6 +3122,7 @@ function dockHome() {
 }
 addEventListener("resize", () => requestAnimationFrame(layoutDock));
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.getElementById("view"), {childList: true});
+new MutationObserver(() => requestAnimationFrame(updatePinFab)).observe(document.getElementById("view"), {childList: true});
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.querySelector(".app"), {attributes: true, attributeFilter: ["class"]});
 
 // is the 📍 further on than the place you're at? (other chapter / volume → compare those first)
@@ -3170,6 +3175,26 @@ async function goPin() {
 }
 
 // 📍 count from the last pin (or the start) up to sentence i; the rest is counted later
+// 📍 phone: a big pin button while reading — pins the last sentence you can see on screen
+function updatePinFab() {
+  let b = document.getElementById("pinFab");
+  const show = cur && ["book", "text"].includes(cur.kind || "text") && cur.sentences && document.getElementById("text") && (window.YomuNative || matchMedia("(max-width:760px)").matches);
+  if (!show) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement("button"); b.id = "pinFab"; b.title = "📍 Pin: count what you've read up to the last sentence on screen";
+    b.innerHTML = `<span>📍</span><b>Pin</b>`; document.body.appendChild(b);
+    b.onclick = async () => {
+      const lim = innerHeight - 90; let last = null;
+      document.querySelectorAll("#text .s").forEach(el => { const r = el.getBoundingClientRect(); if (r.bottom > 0 && r.bottom <= lim) last = el; });
+      if (!last) return toast("Scroll to where you are first");
+      const i = +last.dataset.i;
+      if (cur.pin != null && i <= cur.pin) return toast("📍 Your pin is already there or further on");
+      b.disabled = true;
+      try { await readUpTo(i); toast(`📍 Pinned · sentence ${i + 1}`); } catch (e) { toast(e.message); }
+      b.disabled = false;
+    };
+  }
+}
 async function readUpTo(i) {
   const r = await api(`/api/texts/${cur.id}/readto`, {chapter: cur.chapter || 0, idx: i});
   cur.stats = r.stats; cur.status = r.status; cur.pin = r.pin; cur.pin_hi = r.pin_hi; if ("last_pin" in r) cur.last_pin = r.last_pin;
