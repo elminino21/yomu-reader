@@ -1285,7 +1285,7 @@ def book_kanji(tid, limit=20):
         run += n
         d = dict_kanji(k)
         out.append({"k": k, "n": n, "status": IX.kanji.get(k, "missing"),
-                    "meaning": ", ".join(list(dict.fromkeys(d.get("meanings") or []))[:3]), "coverage_after": round(run * 100 / total, 1)})
+                    "meaning": ", ".join(list(dict.fromkeys(m.strip().lower() for x in (d.get("meanings") or []) for m in str(x).split(",") if m.strip()))[:3]), "coverage_after": round(run * 100 / total, 1)})
     return {"tid": tid, "distinct": len(cnt), "known_pct": round(known * 100 / total, 1), "kanji": out}
 
 
