@@ -206,7 +206,7 @@ def _loop():
 
 # ---------------------------------------------------------------- state
 
-def state(device, since=None, tids=()):
+def state(device, since=None, tids=(), abs_=()):
     now = time.time()
     if since is None:
         since = cursor_of(device)
@@ -245,7 +245,9 @@ def state(device, since=None, tids=()):
                 b["bundle"] = bundle_info(b["tid"], urgent=True)
             except Exception as ex:  # noqa: BLE001
                 b["bundle_error"] = str(ex)[:200]
+    import audiobooks
     return {"cursor": now, "server_time": now, "since": since, "device": device, "books": books,
+            "audiobooks": audiobooks.sync_state(device, abs_),
             "known": {"sig": S.known_sig(), "words": words},
             "anki": {"snapshot": S.IX.built, "kanji_note_type": S.CFG.get("kanji_note_type"),
                      "kanji_field": S.CFG.get("kanji_field")}}
@@ -260,7 +262,8 @@ def route(h, method, p, q):
     try:
         if p == "/api/sync/state" and method == "GET":
             tids = [x for x in (q.get("tids") or "").split(",") if x.strip().isdigit()]
-            h.send(200, state(dev, q.get("since") or None, tids))
+            abs_ = [x.strip()[2:] if x.strip().startswith("ab") else x.strip() for x in (q.get("abs") or "").split(",")]
+            h.send(200, state(dev, q.get("since") or None, tids, [x for x in abs_ if x.isdigit()]))
         elif p == "/api/sync/ack" and method == "POST":
             b = h.body()
             if not getattr(h, "device", None) and b.get("device"):
