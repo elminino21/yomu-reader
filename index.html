@@ -9,19 +9,19 @@
 <style>
 :root{
   --bg:#faf7f1;--panel:#f3eee5;--fg:#26221e;--muted:#8b8176;--faint:#c9bfb2;--line:#e6ddd0;
-  --accent:#a8502a;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
+  --accent:#a8502a;--listen:#2f6fb5;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
   --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
   --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
-  --accent:#e0905f;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
+  --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
 }}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
-  --accent:#e0905f;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
+  --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
 }
@@ -756,6 +756,7 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
 @media (max-width:600px){.lvtable td:nth-child(5),.lvtable th:nth-child(5){display:none}.lvtable td.bar{width:25%}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)}
+.listenkpis .kpi{border-left:3px solid var(--listen)}
 .kpi .k{font-size:11px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:700}
 .kpi .d{font-size:11px;color:var(--muted)}.up{color:var(--known)}.down{color:#e8a33c}
 .mixrow{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:12px;color:var(--muted)}.mixrow>span{width:70px}
@@ -932,7 +933,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 // at the top, and a "Loading…" pill if it's slow; background polling never does
 let BUSY = 0, BUSY_T = null, lastAct = 0;
 ["pointerdown", "keydown"].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, true));
-const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status)\b/;
+const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status|listen)\b/;
 function busyOn() {
   clearTimeout(BUSY_OFF);
   if (BUSY++ > 0 || document.body.classList.contains("busy")) return;
@@ -1711,8 +1712,10 @@ async function showStats() {
     <div class="consist">Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span>· goal N2 · ${st.consistent_level ? "the hardest level that's at least a quarter of your last 30 days" : "read 50+ sentences to see it"}</span></div>
     <h3 class="sub">Calendar</h3>
     <div id="calBox">${loadingHTML()}</div>
-    <h3 class="sub">This week</h3>
+    <h3 class="sub">📖 Reading · this week</h3>
     <div class="kpis">${card("Sentences", a.sentences, b.sentences)}${card("Words", a.words, b.words)}${card("字", a.chars, b.chars)}${card("Days read", a.days, b.days)}${card("Words learned", a.marked_known + a.confirms, b.marked_known + b.confirms)}${card("Grammar points seen", a.grammar_points, b.grammar_points)}</div>
+    <h3 class="sub">🎧 Listening · this week <span class="hint">(kept apart: not counted as reading, goal or streak)</span></h3>
+    <div id="listenBox">${loadingHTML()}</div>
     <h3 class="sub">Words you know</h3>
     ${(() => { const w = d.words, pct = (x, y) => y ? Math.round(x / y * 100) : 0;
       return `<div class="kpis">
@@ -1753,6 +1756,22 @@ async function showStats() {
   loadHidden();
   loadCalendar(calMonth);
   loadKnownChart(knownRange);
+  loadListenCard();
+}
+// 🎧 the same week numbers as the dashboard's Listening tab (GET /api/listen_stats)
+function fmtMin(sec) { const m = Math.round((sec || 0) / 60); return sec > 0 && sec < 60 ? `${Math.round(sec)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; }
+async function loadListenCard() {
+  const box = $("#listenBox"); if (!box) return;
+  let L; try { L = await api("/api/listen_stats?days=14"); } catch (e) { box.innerHTML = `<p class="empty">Couldn't load listening (${esc(e.message)}).</p>`; return; }
+  if (!$("#listenBox")) return;
+  const w = L.week, lw = L.last_week, n = x => (x || 0).toLocaleString();
+  const delta = (x, y) => { if (!y) return x ? `<span class="up">new</span>` : ""; const p = Math.round((x - y) / y * 100); return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`; };
+  const other = Object.entries(w.by_lang).filter(([c]) => c !== "ja");
+  box.innerHTML = `<div class="kpis listenkpis">
+    <div class="kpi"><div class="k">🎧 Minutes</div><div class="v">${fmtMin(w.seconds)}</div><div class="d">${delta(w.seconds, lw.seconds)} <span>last week ${fmtMin(lw.seconds)}</span></div></div>
+    <div class="kpi"><div class="k">🇯🇵 Japanese</div><div class="v">${fmtMin(w.ja_seconds)}</div><div class="d">read-along, shadowing + Japanese audiobooks</div></div>
+    <div class="kpi"><div class="k">Other languages</div><div class="v">${fmtMin(w.other_seconds)}</div><div class="d">${other.length ? other.map(([c, v]) => `${esc(c)} ${fmtMin(v)}`).join(" · ") : "audiobooks in other languages"}</div></div>
+    <div class="kpi"><div class="k">字 heard</div><div class="v">${n(w.chars)}</div><div class="d">${n(w.sentences)} sentences · today ${fmtMin(L.today.seconds)}</div></div></div>`;
 }
 
 // ---- calendar: a month at a time, ‹ › to move; click a day for what you read
@@ -2050,6 +2069,7 @@ function stopShadow() {
   shadow.stop = true; shadow.audio?.pause(); clearTimeout(shadow.timer);
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
   shadow = null; const b = $("#shadowBtn"); if (b) b.textContent = "🗣 Shadow";
+  ltFlush();
 }
 function startShadow() {
   if (shadow) return stopShadow();
@@ -2066,7 +2086,11 @@ function startShadow() {
     el?.classList.add("playing"); el?.scrollIntoView({block: "center", behavior: "smooth"});
     const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
     shadow.audio = a; follow(a, i);
-    a.onended = () => { if (!shadow) return; shadow.i++; shadow.timer = setTimeout(step, Math.max(1500, a.duration * 1100)); };
+    a.onended = () => {
+      if (!shadow) return;
+      if (cur && a.duration > 0) ltPush({kind: "shadow", text_id: cur.id, chapter: cur.chapter || 0, idx: i, seconds: +a.duration.toFixed(2), src: "voicevox"});
+      shadow.i++; shadow.timer = setTimeout(step, Math.max(1500, a.duration * 1100));
+    };
     a.onerror = () => { toast("VOICEVOX not reachable"); stopShadow(); };
     a.play().catch(() => stopShadow());
   };
@@ -3252,6 +3276,7 @@ function plStopAudio() {
   document.querySelectorAll(".speaking").forEach(e => e.classList.remove("speaking"));
 }
 function plClose() {
+  ltTick(); setTimeout(() => ltFlush(), 0);
   if (FS.on) fsExit();
   if (BL.on) blindToggle();
   plStopAudio(); player.i = null; $("#player")?.remove();
@@ -3315,6 +3340,7 @@ function plUpdate() {
   b.querySelector('[data-p="follow"]').classList.toggle("on", BK.follow);
   b.classList.toggle("blind", BL.on); b.querySelector('[data-p="blind"]').classList.toggle("on", BL.on);
   const lb = $("#listenBtn"); if (lb) lb.textContent = player.book && playing ? "⏸ Pause" : "🎧 Listen";
+  if (!playing && !player.loading && LT.q.length && !(player.auto && a?.ended)) { ltTick(); ltFlush(); }     // 🎧 stopped: send what was heard (Auto going on: the 20 s batch)
   const sl = b.querySelector('[data-p="sleep"]');
   sl.classList.toggle("on", !!BK.sleep);
   sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ end of ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
@@ -3370,6 +3396,52 @@ function plPlay(i, quiet = false) {
   plUpdate();
 }
 function play(i) { plPlay(i); }
+
+// ------------------------------------------------------------ 🎧 listening log — kept apart from 📖 reading (never in
+// the reading totals, goal, streak or grammar counts). A sentence heard to the end (or 70 %+ of it) while the read-along
+// player runs is one item (VOICEVOX or the audiobook narrator); 🗣 Shadow adds one per sentence played through.
+// Sent every ~20 s and on pause / close; unsent items wait in localStorage (offline on the phone) and go with the next
+// batch — each has a uid, so a resend is counted once.
+const LT = {c: null, prevT: null, prevW: 0, q: store.get("listenQ", []), sending: false};
+function ltPush(it) {
+  LT.q.push({uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 9), ts: Date.now() / 1000, ...it});
+  if (LT.q.length > 3000) LT.q = LT.q.slice(-3000);
+  store.set("listenQ", LT.q);
+}
+function ltTick() {
+  const a = player.audio;
+  if (!a || !cur || player.i == null || player.loading || player.slice != null || (a.paused && !a.ended) || (a.ended && LT.prevT == null)) { LT.prevT = null; return; }
+  const i = player.i, w = performance.now() / 1000, rate = a.playbackRate || 1;
+  let s0 = 0, s1 = a.duration;
+  if (player.book) { const s = bookTime(i); if (!s || s[0] !== BK.part) { LT.prevT = null; return; } s0 = s[1]; s1 = s[2]; }
+  if (!(s1 > s0)) return;
+  const t = a.ended ? s1 : a.currentTime, key = `${cur.id}:${cur.chapter || 0}:${i}:${player.book ? "n" : "v"}`;
+  if (!LT.c || LT.c.key !== key || LT.c.audio !== a || (LT.prevT != null && t < LT.prevT - 0.3))      // a new sentence, or it started again
+    LT.c = {key, audio: a, heard: 0, dur: s1 - s0, done: false};
+  if (LT.prevT != null && t > LT.prevT && t - LT.prevT <= (w - LT.prevW) * Math.max(1, rate) * 1.5 + 0.3)   // played, not a jump
+    LT.c.heard += Math.max(0, Math.min(t, s1) - Math.max(LT.prevT, s0));
+  LT.prevT = a.ended ? null : t; LT.prevW = w;
+  if (!LT.c.done && LT.c.heard >= 0.7 * LT.c.dur) {
+    LT.c.done = true;
+    ltPush({kind: "readalong", text_id: cur.id, chapter: cur.chapter || 0, idx: i, seconds: +(LT.c.dur / rate).toFixed(2), src: player.book ? "narrator" : "voicevox"});
+  }
+}
+async function ltFlush(beacon) {
+  if (!LT.q.length || LT.sending) return;
+  const items = LT.q.slice(0, 500);
+  if (beacon) { try { navigator.sendBeacon("/api/listen", new Blob([JSON.stringify({items})], {type: "application/json"})); } catch {} return; }   // stays queued: the next send dedupes
+  LT.sending = true;
+  try {
+    await api("/api/listen", {items});
+    const sent = new Set(items.map(x => x.uid));
+    LT.q = store.get("listenQ", LT.q).filter(x => !sent.has(x.uid)); store.set("listenQ", LT.q);
+  } catch {} finally { LT.sending = false; }
+}
+setInterval(ltTick, 250);
+setInterval(() => ltFlush(), 20000);
+addEventListener("pagehide", () => ltFlush(true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) ltFlush(true); });
+if (LT.q.length) setTimeout(() => ltFlush(), 3000);      // left over from last time (offline, closed mid-batch)
 
 // ------------------------------------------------------------ 🎧 audiobook read-along: the real narrator's voice, the
 // sentence and each word lit up as they're spoken. Uses the same player bar (⏮ ↺ ⏸ ⏭, 🔁 repeat, Auto, speed);
@@ -3989,7 +4061,7 @@ function abSkip(s) {
   const t = a.currentTime + s, dur = a.duration || 0;
   if (t < 0 && AB.part > 0) return abLoad(AB.part - 1, (AB.d.part_list[AB.part - 1].dur || 0) + t, !a.paused);
   if (dur && t > dur) return abNextPart();
-  a.currentTime = Math.max(0, t); abSave();
+  a.currentTime = Math.max(0, t); abSave(false, true);
 }
 function abSeekTo(part, t, play) {
   if (AB.native) {
@@ -4001,7 +4073,7 @@ function abSeekTo(part, t, play) {
   const playing = play ?? abPlaying();
   if (part !== AB.part || !AB.audio?.src) abLoad(part, t, playing);
   else { AB.audio.currentTime = t; if (playing && AB.audio.paused) AB.audio.play().catch(() => {}); }
-  abSave();
+  abSave(false, true);
 }
 function abSetRate(r) {
   store.set("abRate", r);
@@ -4029,9 +4101,11 @@ async function abNextVolume() {
   abLoad(0, 0, true); abMini();
 }
 // place: every 10 s while playing, on pause, when leaving the page (the app saves it itself)
-function abSave(force) {
+// seek = the place jumped (skip, slider, chapter, bookmark): the 🎧 listening log counts nothing for this update
+function abSave(force, seek) {
   if (AB.native || !AB.id || !AB.audio?.src) return;
-  const body = {part: AB.part, t: Math.round(AB.audio.currentTime * 10) / 10};
+  const body = {part: AB.part, t: Math.round(AB.audio.currentTime * 10) / 10, rate: AB.audio.playbackRate || 1};
+  if (seek) body.seek = 1;
   AB.lastSave = Date.now();
   if (force === "beacon") return navigator.sendBeacon(`/api/audiobooks/${AB.id}/position`, new Blob([JSON.stringify(body)], {type: "application/json"}));
   api(`/api/audiobooks/${AB.id}/position`, body).catch(() => {});

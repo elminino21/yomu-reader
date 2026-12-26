@@ -41,6 +41,7 @@ import autoset  # 📲 automatic phone library: what you read here is on the pho
 import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekly grammar check-in
+import listening  # 🎧 listening log (read-along, shadowing, audiobooks), kept apart from reading: /api/listen*
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
@@ -710,6 +711,7 @@ def init_db():
                          HAVING COUNT(DISTINCT r.idx) >= COALESCE(MAX(ch.n_sent), 1e9) OR (t.kind != 'book' AND t.status='read')""")
         c.execute("INSERT OR IGNORE INTO positions(text_id, chapter, idx, ts) "
                   "SELECT id, COALESCE(chapter, 0), position, updated FROM texts WHERE position > 0")
+    listening.setup(sys.modules[__name__])   # 🎧 the listens table (never part of the reading numbers)
     backfill_read_sizes()
     threading.Thread(target=ensure_levels, daemon=True).start()
     threading.Thread(target=backfill_grammar_seen, daemon=True).start()
@@ -4599,7 +4601,7 @@ class H(BaseHTTPRequestHandler):
         if not auth.check(self, p):
             return
         if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q) \
-                or audiobooks.route(self, method, p, q):
+                or audiobooks.route(self, method, p, q) or listening.route(self, method, p, q):
             return
         if p.startswith(("/api/grammar/", "/api/anki_media/")) and grammarpage.route(self, method, p, q):
             return
@@ -4897,6 +4899,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 if forget:      # also take its sentences out of your stats
                     c.execute("DELETE FROM reads WHERE text_id=?", (tid,))
                     c.execute("DELETE FROM finished WHERE text_id=?", (tid,))
+                    c.execute("DELETE FROM listens WHERE text_id=?", (tid,))
             return self.send(200, {"ok": True, "reads": n, "forgot": forget})
         m = re.fullmatch(r"/api/texts/(\d+)(/\w+)?", p)
         if m:

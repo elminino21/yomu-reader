@@ -546,7 +546,7 @@ def _ensure_table(c):
 def _ev_key(device, e):
     idx = e.get("idx")
     sig = [device or "", e.get("type"), e.get("tid"), e.get("ch"), idx, repr(float(e.get("ts") or 0))]
-    if e.get("type") == "lookup":
+    if e.get("type") in ("lookup", "listen"):
         sig.append(json.dumps(e.get("body") or {}, sort_keys=True, ensure_ascii=False))
     return hashlib.sha1(json.dumps(sig, ensure_ascii=False).encode()).hexdigest()
 
@@ -587,6 +587,11 @@ def sync(b):
 def _apply(typ, e, ts, device=None):
     if typ == "lookup":
         st, _h, out = call("POST", "/api/lookup", e.get("body") or {}, now=ts, device=device)
+        if st != 200:
+            raise RuntimeError(out[:200].decode(errors="replace"))
+        return "applied"
+    if typ == "listen":                # 🎧 read-along / shadowing heard offline: {body: {items: [...]}} (items dedupe by uid)
+        st, _h, out = call("POST", "/api/listen", e.get("body") or {}, now=ts, device=device)
         if st != 200:
             raise RuntimeError(out[:200].decode(errors="replace"))
         return "applied"

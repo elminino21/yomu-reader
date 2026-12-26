@@ -164,6 +164,7 @@ shape matters because the UI reads fields from it.
 | ✓ Mark read (`markRead`) | `POST /api/texts/<tid>/read` | `{chapter}` (no idx = everything after the pin) | same as readto |
 | (manga only) page read | `POST /api/texts/<tid>/read` | `{chapter, idx: [ints]}` | same |
 | word lookup log | `POST /api/lookup` | see §3 | `{"ok": true}` |
+| 🎧 listening log (read-along / 🗣 shadow sentences heard; batched every ~20 s and on pause / close) | `POST /api/listen` | `{items: [{uid, kind: "readalong"\|"shadow", text_id, chapter, idx, seconds, ts, src}]}` | `{"ok": true}` — the page also keeps unsent items in its own localStorage outbox and resends them (items dedupe by `uid`), so a 503 loses nothing |
 
 Note `sendBeacon` sends `Content-Type: application/json` as a Blob POST; `shouldInterceptRequest` can't read POST
 bodies on Android — the app needs the usual workaround (a JS shim that mirrors `fetch`/`sendBeacon` bodies to the
@@ -249,6 +250,7 @@ each downloaded file's sha256 too, and treat a changed manifest (`built` differs
   {type: "read",     tid, ch, idx?: [ints], ts},       // from POST /api/texts/<tid>/read     {chapter, idx?}
   {type: "readto",   tid, ch, idx: <int>, ts},         // from POST /api/texts/<tid>/readto   {chapter, idx}
   {type: "lookup",   ts, body: {...}}                  // from POST /api/lookup (body as sent)
+  {type: "listen",   ts, body: {items: [...]}}         // from POST /api/listen (body as sent; optional, see §6)
 ]}
 ```
 
