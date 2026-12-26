@@ -243,7 +243,12 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 @keyframes dsstamp{from{transform:rotate(-8deg) scale(2.2);opacity:0}to{transform:rotate(-8deg) scale(1);opacity:1}}
 @keyframes dsfade{0%,75%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.donestamp>div{animation:none}}
-.pinmk{font-size:.7em;margin:0 .15em;vertical-align:.15em;cursor:help}
+.pinmk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;letter-spacing:normal;word-spacing:normal;text-indent:0;font:600 12px/1 -apple-system,system-ui,sans-serif;margin:0 .3em;padding:4px 9px 4px 6px;border-radius:999px;
+  vertical-align:.25em;cursor:help;background:var(--accent);color:#1a1a1a;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent);animation:pinpulse 2.4s ease-in-out 3}
+.pinmk b{font-weight:700;letter-spacing:.02em}
+.s.pinned{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 -2px 0 var(--accent);border-radius:3px}
+@keyframes pinpulse{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 8%,transparent)}}
+@media (prefers-reduced-motion:reduce){.pinmk{animation:none}}
 .s.counted{}
 
 /* calendar */
@@ -2259,8 +2264,8 @@ function wordHTML(t) {
 function sentenceHTML(s) {
   // controls sit at the START of their sentence, glued to its first character
   return `<span class="ctl" data-i="${s.i}"><span class="b menu" role="button" tabindex="0" title="Play · Grammar · Translate">◦</span>\u2060</span>` +
-    `<span class="s${cur.pin_hi != null && s.i <= cur.pin_hi ? " counted" : ""}" id="s${s.i}" data-i="${s.i}">${s.toks.map(wordHTML).join("")}</span>` +
-    (cur.pin === s.i ? `<span class="pinmk" title="📍 Counted up to here. Mark read later counts only what comes after.">📍</span>` : "");
+    `<span class="s${cur.pin_hi != null && s.i <= cur.pin_hi ? " counted" : ""}${cur.pin === s.i ? " pinned" : ""}" id="s${s.i}" data-i="${s.i}">${s.toks.map(wordHTML).join("")}</span>` +
+    (cur.pin === s.i ? `<span class="pinmk" title="📍 Counted up to here. Mark read later counts only what comes after.">📍<b>your pin</b></span>` : "");
 }
 
 const lvBadge = (lv, word) => lv && lv !== "-" ? `<span class="lvb${LVN[lv] >= 3 ? " easy" : ""}" title="${word ? "JLPT word level" : "Estimated level: the easiest JLPT level covering 85% of the words"}">${word ? "" : "≈"}${esc(lv)}${word ? " word" : ""}</span>` : "";
