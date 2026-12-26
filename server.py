@@ -41,6 +41,7 @@ import autoset  # 📲 automatic phone library: what you read here is on the pho
 import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekly grammar check-in
+import voice      # 🎙 Koe voice recorder: transcripts + English/Spanish tidy-ups: /api/voice/*
 import listening  # 🎧 listening log (read-along, shadowing, audiobooks), kept apart from reading: /api/listen*
 
 HERE = Path(__file__).resolve().parent
@@ -4704,7 +4705,8 @@ class H(BaseHTTPRequestHandler):
         if not auth.check(self, p):
             return
         if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q) \
-                or audiobooks.route(self, method, p, q) or listening.route(self, method, p, q):
+                or audiobooks.route(self, method, p, q) or listening.route(self, method, p, q) \
+                or voice.route(self, method, p, q):
             return
         if p.startswith(("/api/grammar/", "/api/anki_media/")) and grammarpage.route(self, method, p, q):
             return
@@ -5428,6 +5430,7 @@ def main():
     audiobooks.setup(sys.modules[__name__], scan=not os.environ.get("YOMU_NO_AUDIOBOOK_SCAN"))
     ankisync.setup(anki)
     grammarpage.setup(sys.modules[__name__])
+    voice.setup(sys.modules[__name__])
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
     extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses
     auth.Listeners(H, port, extra).serve()
