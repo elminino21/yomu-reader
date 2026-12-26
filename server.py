@@ -40,6 +40,7 @@ import audiobooks  # 🎧 audiobook library (any language, not tokenized): /api/
 import autoset  # 📲 automatic phone library: what you read here is on the phone (the "auto set")
 import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
+import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekly grammar check-in
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
@@ -127,6 +128,8 @@ DEFAULT_CONFIG = {
 # "＋ Add to kanji deck / today's reviews" buttons (you confirm each click).
 ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "guiBrowse",
                 "setDueDate", "unsuspend", "addNote", "getReviewsOfCards",
+                "retrieveMediaFile",   # read-only: a note's [sound:…] file for the grammar page
+                "forgetCards",         # grammar page "↺ Reset (learn again)": only that point's cards, you confirm
                 "sync"}       # sync = AnkiWeb sync (ankisync.py); changes nothing in the collection itself
 
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
@@ -1129,10 +1132,15 @@ def record_grammar_seen(items):
         c.executemany("INSERT INTO grammar_seen(point, text_id, chapter, idx, ts) VALUES(?,?,?,?,?)", rows)
 
 
+GRAMMAR_MATCHER = "3"     # bump when match_grammar changes: "seen" is recounted from what you've read
+
+
 def backfill_grammar_seen():
     with db() as c:
-        if c.execute("SELECT value FROM settings WHERE key='grammar_seen_done'").fetchone():
+        r = c.execute("SELECT value FROM settings WHERE key='grammar_seen_done'").fetchone()
+        if r and r[0] == GRAMMAR_MATCHER:
             return
+        c.execute("DELETE FROM grammar_seen")       # counted by an older, looser matcher
         reads = c.execute("SELECT text_id, chapter, idx, MIN(ts) ts FROM reads GROUP BY text_id, chapter, idx").fetchall()
         cache, items = {}, []
         for r in reads:
@@ -1144,7 +1152,7 @@ def backfill_grammar_seen():
                 items.append((r["text_id"], r["chapter"] or 0, r["idx"], sents[r["idx"]], r["ts"]))
     record_grammar_seen(items)
     with db() as c:
-        c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('grammar_seen_done', '1')")
+        c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('grammar_seen_done', ?)", (GRAMMAR_MATCHER,))
 
 
 def seen_counts(since=0):
@@ -2585,7 +2593,11 @@ def merge_extra_grammar(points):
 
 
 def grammar_lib_sig():
-    return f"{len(IX.points)}:{IX.built}:2"
+    try:
+        ov = hashlib.sha1(OVERRIDES_FILE.read_bytes()).hexdigest()[:8]
+    except OSError:
+        ov = "-"
+    return f"{len(IX.points)}:{IX.built}:{GRAMMAR_MATCHER}:{ov}"
 
 
 def grammar_lib_loop():
@@ -2595,6 +2607,10 @@ def grammar_lib_loop():
         try:
             sig = grammar_lib_sig()
             with db() as c:
+                old = c.execute("SELECT value FROM settings WHERE key='grammar_lib_ex_sig'").fetchone()
+                if not old or old[0] != sig:       # the example sentences came from another matcher: find them again
+                    c.execute("DELETE FROM grammar_lib_ex")
+                    c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('grammar_lib_ex_sig', ?)", (sig,))
                 todo = [r[0] for r in c.execute(
                     "SELECT t.id FROM texts t LEFT JOIN grammar_lib_done d ON d.text_id=t.id WHERE t.removed IS NULL "
                     "AND t.kind IN ('book','manga') AND (d.sig IS NULL OR d.sig != ?) ORDER BY t.updated DESC", (sig,))]
@@ -2609,9 +2625,9 @@ def grammar_lib_loop():
                 step = max(1, len(sents) // 240)
                 cnt, ex = Counter(), []
                 for ch, i, x in sents[::step]:
-                    for m in {mm["point"] for mm in match_grammar(x)}:
+                    for m in {mm["point"] for mm in match_grammar(x, include_low=True)}:
                         cnt[m] += 1
-                        if ex_n[m] < 8 and len(x) <= 90:
+                        if ex_n[m] < 12 and len(x) <= 90:
                             ex_n[m] += 1; ex.append((m, tid, ch, i, x))
                     time.sleep(0.001)
                 with db() as c:
@@ -2640,7 +2656,7 @@ def grammar_library(levels):
             continue
         n, books = lib.get(p, (0, 0))
         out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")),
-                    "lib": n, "books": books, "seen": seen.get(p, 0), "hidden": p in hidden, "weak": weak.get(p),
+                    "lib": n, "books": books, "seen": seen.get(p, 0), "hidden": p in hidden, "weak": weak.get(p), "low": grammar_low(p),
                     "notes": len(e["notes"]), "reviewed": e["reviewed"]})
     out.sort(key=lambda x: (-x["books"], -x["lib"], x["point"]))
     return {"points": out, "scanned": done, "total": total}
@@ -3763,6 +3779,44 @@ def _wrong_match(point, toks, pos2, spans):
     """Look-alikes the token pattern alone can't tell apart."""
     name = point.split(" · ")[0]
     a, b = spans[0][0], spans[-1][1]
+    o = grammar_overrides().get(point)
+    if o:
+        nxt = toks[b][0] if b < len(toks) else ""
+        prv = toks[a - 1][0] if a > 0 else ""
+        if nxt in o.get("not_after", ()) or prv in o.get("not_before", ()):
+            return True
+        if o.get("after") and nxt not in o["after"]:
+            return True
+        if o.get("before") and prv not in o["before"]:
+            return True
+        if o.get("before_pos") and (a == 0 or toks[a - 1][4] not in o["before_pos"]):
+            return True
+        if o.get("max_gap") is not None and len(spans) > 1 and any(
+                spans[k + 1][0] - spans[k][1] > o["max_gap"] for k in range(len(spans) - 1)):
+            return True
+        if o.get("sentence_start") and any(toks[i][4] != "補助記号" for i in range(0, a)):
+            return True
+        if o.get("after_pos") and (b >= len(toks) or toks[b][4] not in o["after_pos"]):
+            return True
+        if any(k in o for k in ("before_re", "not_before_re", "after_re", "not_after_re", "count")):
+            text = "".join(t[0] for t in toks)
+            pre, post = text[:toks[a][5]], text[toks[b - 1][6]:]
+            if o.get("before_re") and not re.search(o["before_re"] + "$", pre):
+                return True
+            if o.get("not_before_re") and re.search(o["not_before_re"] + "$", pre):
+                return True
+            if o.get("after_re") and not re.match(o["after_re"], post):
+                return True
+            if o.get("not_after_re") and re.match(o["not_after_re"], post):
+                return True
+            if any(text.count(k) < n for k, n in (o.get("count") or {}).items()):
+                return True
+        if o.get("repeat"):      # あることはあるが / 便利であることは便利だ: the same word on both sides
+            e1 = spans[0][1]
+            if a == 0 or e1 >= len(toks) or toks[e1][3] not in {t[3] for t in toks[max(0, a - 3):a]}:
+                return True
+        if o.get("not_in_span") and any(toks[i][0] in o["not_in_span"] for i in range(a, b)):
+            return True
     # ては (te-form + は) vs. で (particle / copula) + は:  態度ではない, 店内では
     if "ては" in name and not name.startswith("では"):
         if any(toks[i][0] == "で" and pos2[i] == "格助詞" for i in range(a, b)):
@@ -3777,17 +3831,133 @@ def _wrong_match(point, toks, pos2, spans):
     return False
 
 
-def match_grammar(text):
+_ANCHORS = {}
+_CONJ = ("動詞", "形容詞", "助動詞")
+
+
+OVERRIDES_FILE = HERE / "grammar_overrides.json"
+_OVR = {"mtime": None, "points": {}}
+
+
+def grammar_overrides():
+    """Per-point fixes from grammar_overrides.json (see its "_doc"), reloaded when the file changes."""
+    try:
+        mt = OVERRIDES_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _OVR["mtime"] != mt:
+        try:
+            _OVR["points"] = json.loads(OVERRIDES_FILE.read_text(encoding="utf-8")).get("points", {})
+            _OVR["mtime"] = mt
+            _ANCHORS.clear()
+        except (OSError, json.JSONDecodeError) as ex:      # half-written: keep the last good copy, try again next time
+            print("grammar_overrides.json:", ex)
+    return _OVR["points"]
+
+
+def grammar_low(point):
+    """Low confidence: the matcher can't find this point reliably, so it isn't highlighted or counted as seen."""
+    o = grammar_overrides().get(point) or {}
+    return bool(o.get("low") or o.get("off"))
+
+
+def grammar_anchors(point):
+    """The literal kana a match must show next to it, from the point's written forms:
+    にせよ・にしろ -> [にせよ, にしろ]; てしまう -> [てしま] (a dictionary-form ending may inflect).
+    None = don't check: a form with kanji (尤も is often written もっとも), a one-kana form (ぬ, げ),
+    or a placeholder-only form."""
+    if point in _ANCHORS:
+        return _ANCHORS[point]
+    req = (grammar_overrides().get(point) or {}).get("require")
+    if req is not None:
+        _ANCHORS[point] = [_kana(x) for x in req] or None
+        return _ANCHORS[point]
+    name = re.sub(r"[（(].*?[)）]|\[.*?\]|[①-⑳]", "", point.split(" · ")[0])
+    out = []
+    for form in re.split(r"[・／/、,]", name):
+        parts = [re.sub(r"[A-Za-zＡ-Ｚａ-ｚ0-9０-９\-]", "", x) for x in re.split(r"[〜～~…+＋\s]+|・・・+", form)]
+        parts = [x for x in parts if x]
+        if not parts:
+            continue
+        if any(has_kanji(x) for x in parts) or not re.fullmatch(r"[ぁ-ゖァ-ヺー]+", "".join(parts)):
+            out = None
+            break
+        stems = [_talk(_anchor_stem(_kana(x))) for x in parts]       # ただ〜のみ: either part will do
+        stems = [x for x in stems if len(x) >= 2]
+        if not stems:
+            out = None
+            break
+        out += [x[:3] for x in stems]       # the first three kana: 〜ようではないか -> ようで (ようではありませんか too)
+    _ANCHORS[point] = out or None
+    return _ANCHORS[point]
+
+
+def _anchor_stem(a):
+    """Drop an ending that inflects in real text: ふりをする -> ふりを (して), てもかまわない -> てもかま (いません),
+    てしまう -> てしま (った), ではなくて -> ではなく. Forms like にせよ / にしろ / ものの stay whole."""
+    if len(a) < 3:
+        return "" if a[-1:] in "うくすつぬむるぐぶて" else a     # だす / がる / びる are verbs: no literal check
+    if a.endswith("です"):
+        a = a[:-2]
+    elif a.endswith("だ"):
+        a = a[:-1]
+    if len(a) < 3:
+        return a
+    if a[-1] in "にの" and a[-2:] not in ("ずに", "ぬに"):
+        return a[:-1]        # たびに / ぶりに / なりに: の度に, ぶりの, なりの
+    if a.endswith(("する", "くる")):
+        return a[:-2]
+    if a.endswith("ない") and len(a) >= 4:
+        return a[:-3] if a[-3] in "わかさたなまらがばあ" else a[:-2]
+    if a.endswith("って") and len(a) >= 4:
+        return a[:-2]
+    if a[-1] in "うくすつぬむるぐぶいて":
+        return a[:-1]
+    return a
+
+
+def _talk(h):
+    return h.replace("もん", "もの").replace("って", "と").replace("じゃ", "では")
+
+
+_UNVOICE = str.maketrans("がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ", "かきくけこさしすせそたちつてとはひふへほはひふへほ")
+
+
+def _anchored(point, toks, spans):
+    """True when one of the point's anchors is written at the match (as written or as read: 訳 = わけ)."""
+    anchors = grammar_anchors(point)
+    if not anchors:
+        return True
+    a, b = max(0, spans[0][0] - 3), min(len(toks), spans[-1][1] + 3)
+    # compared without dakuten (読んで/て, くらい/ぐらい), as read (訳 = わけ, 良い事 = いいこと, 何 = なに) and with
+    # spoken forms written out (もんか = ものか, っていうと = というと, じゃない = ではない)
+    surf = _kana("".join(t[0] for t in toks[a:b]))
+    read = _kana("".join(t[1] for t in toks[a:b]))
+    hay = [surf, read, read.replace("よい", "いい").replace("なん", "なに"), _talk(surf), _talk(read)]
+    if (grammar_overrides().get(point) or {}).get("voiced"):       # たって ≠ だって
+        return any(x in h for x in anchors for h in hay)
+    hay = [h.translate(_UNVOICE) for h in hay]
+    return any(x.translate(_UNVOICE) in h for x in anchors for h in hay)
+
+
+def match_grammar(text, include_low=False):
+    """Grammar points in a sentence. Low-confidence points (grammar_overrides.json) only with include_low=True."""
     toks = tokenize(text, SplitMode.A)
+    ovr = grammar_overrides()
     pos2 = _pos_detail(text)
     keys = [grammar_key(t) for t in toks]
     levels = set(CFG["grammar_levels"])
     found, rejected = [], []
     for p, e in IX.points.items():
+        o = ovr.get(p)
+        if o and (o.get("off") or (o.get("low") and not include_low)):
+            continue
         if not name_parts_present(p, text):
             continue
-        for sig in e["sigs"]:
+        for sig in e["sigs"] + ((o or {}).get("sigs_add") or []):
             spans = find_parts(keys, sig)
+            if spans and not _anchored(p, toks, spans):
+                continue             # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
             if spans and _wrong_match(p, toks, pos2, spans):
                 if not e["level"] or e["level"] in levels:
                     rejected.append((toks[spans[0][0]][5], toks[spans[-1][1] - 1][6]))
@@ -3804,7 +3974,9 @@ def match_grammar(text):
     inlv = lambda m: not m["level"] or m["level"] in levels
     keep = []
     for m in found:
-        outer = next((k for k in keep if k["b"] <= m["b"] and m["e"] <= k["e"] and (k["e"] - k["b"]) > (m["e"] - m["b"])), None)
+        # inside one of its parts, not just inside the gap of a pattern in pieces (か … か)
+        outer = next((k for k in keep if (k["e"] - k["b"]) > (m["e"] - m["b"])
+                      and any(sb <= m["b"] and m["e"] <= se for sb, se in k["spans"])), None)
         if outer:
             if inlv(m):
                 outer["wins"] = True     # swallowed a point you'd have seen
@@ -4428,6 +4600,8 @@ class H(BaseHTTPRequestHandler):
             return
         if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q) \
                 or audiobooks.route(self, method, p, q):
+            return
+        if p.startswith(("/api/grammar/", "/api/anki_media/")) and grammarpage.route(self, method, p, q):
             return
         # ---- end mobile
         if method == "GET" and p in ("/", "/index.html"):
@@ -5140,6 +5314,7 @@ def main():
     autoset.setup(sys.modules[__name__])
     audiobooks.setup(sys.modules[__name__], scan=not os.environ.get("YOMU_NO_AUDIOBOOK_SCAN"))
     ankisync.setup(anki)
+    grammarpage.setup(sys.modules[__name__])
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
     extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses
     auth.Listeners(H, port, extra).serve()

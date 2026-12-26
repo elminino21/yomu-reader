@@ -628,6 +628,46 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gmr .n{font-size:12px;color:var(--muted);white-space:nowrap}.gmr .bar{width:80px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
 .gmr .bar i{display:block;height:100%;background:var(--accent,#d98b4a)}
 .gmd,.kwd{margin:4px 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px}
+/* 文 the grammar point page (#grammar/<point>) and 📅 check-in */
+.wrap:has(> .gpage),.wrap:has(> .gck){max-width:1240px}
+.gpage{font-size:18px;line-height:1.7;padding-bottom:60px}
+.gpage .gtop{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:6px 0 4px}
+.gpage .gtop h1{font:600 40px/1.25 "Hiragino Mincho ProN","Yu Mincho",serif;margin:0}
+.gpage .gtop .lv{font-size:14px}.gpage .gback{font-size:14px;color:var(--muted);text-decoration:none}
+.gpage .gmean2{font-size:21px;color:var(--fg);margin:2px 0 18px}
+.gpage .gcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+.gpage .gside{position:sticky;top:12px;border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);font-size:15px;line-height:1.5}
+.gside h4{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.gside h4:first-child{margin-top:0}
+.gside .st{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)}.gside .st b{font-weight:600;text-align:right}
+.gside .mixbar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:var(--line);margin:6px 0 2px}
+.gside .mixbar i{display:block;height:100%}.gside .mixleg{font-size:12.5px;color:var(--muted)}
+.gside .acts label{display:flex;gap:6px;align-items:flex-start;font-size:13px}.gside .acts label input{width:auto;margin-top:3px}
+.gside .acts{display:flex;flex-direction:column;gap:6px;margin-top:6px}.gside .acts button{text-align:left;padding:7px 10px;margin:0;font-size:14px}
+.gside .state{display:inline-block;border-radius:9px;padding:0 8px;font-size:12.5px;font-weight:600;border:1px solid var(--line)}
+.state.solid{color:var(--known);border-color:var(--known)}.state.struggling{color:#ff8a80;border-color:#d9534f}.state.neutral,.state.few{color:var(--muted)}
+.gpage h3{font-size:14px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:30px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.gpage .explain{font-size:17px;line-height:1.8}.gpage .explain p{margin:0 0 10px}
+.gpage .gex{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.gpage .gex .jp{font:400 22px/2.1 "Hiragino Mincho ProN","Yu Mincho",serif}.gpage .gex .jp rt{font-size:11px;color:var(--muted)}
+.gpage .gex .en{font-size:15.5px;color:var(--muted);line-height:1.5}.gpage .gex .src{font-size:13px;color:var(--muted)}
+.gpage .gex .say{flex:none;width:36px;height:36px;border-radius:50%;padding:0;font-size:15px;margin-top:8px}
+.gpage .gex .body{flex:1;min-width:0}.gpage mark.gp{padding:2px 1px}
+.gpage .gchips{display:flex;flex-wrap:wrap;gap:8px}.gpage .gchips a{border:1px solid var(--line);border-radius:18px;padding:4px 12px;text-decoration:none;color:var(--fg);font:16px "Hiragino Mincho ProN",serif}
+.gpage .gchips a:hover{border-color:var(--accent)}.gpage .gchips a small{font:11px -apple-system,sans-serif;color:var(--muted);margin-right:4px}
+.gpage .more{font-size:14px}.lowtag{border-color:#e8a33c!important;color:#e8a33c!important}
+@media (max-width:900px){.gpage .gcols{grid-template-columns:1fr}.gpage .gside{position:static;order:2}.gpage .gtop h1{font-size:32px}}
+.gck .ckhead{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--panel);margin:10px 0 16px}
+.gck .ckhead .big{font-size:26px;font-weight:700}.gck .ckhead .lab{font-size:12.5px;color:var(--muted)}
+.gck h3{margin:26px 0 4px;font-size:17px}.gck .ghint{font-size:13.5px;color:var(--muted);margin:0 0 8px}
+.gck .ckr{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px}
+.gck .ckr .pt{font:600 20px "Hiragino Mincho ProN",serif;cursor:pointer}.gck .ckr .mn{color:var(--muted);font-size:14px}
+.gck .ckr .why{font-size:13.5px}.gck .ckr .ex{font:16px/1.8 "Hiragino Mincho ProN",serif;color:var(--fg)}.gck .ckr .ex small{font:12px -apple-system,sans-serif;color:var(--muted);margin-left:6px}
+.gck .ckr .ch{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start;justify-content:flex-end}.gck .ckr .ch button{font-size:13px;padding:3px 9px}
+.gck .ckr .ch label{display:flex;gap:5px;align-items:center;justify-content:flex-end}.gck .ckr .ch label input{width:auto;margin:0}
+.gck .ckr .ch button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.gck .ckr.done{opacity:.55}
+@media (max-width:700px){.gck .ckr{grid-template-columns:1fr}.gck .ckr .ch{justify-content:flex-start}}
+.ckbadge{display:inline-block;background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;margin-left:4px}
 .chprev{position:fixed;left:16px;bottom:70px;z-index:40;display:flex;gap:2px;opacity:.92;transition:opacity 1.2s}
 .chprev.gone{opacity:0;pointer-events:none}
 .chprev button{font-size:13px;background:var(--bg);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.25)}
@@ -2207,7 +2247,7 @@ async function showGrammarMeet() {
   const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
   const max = Math.max(1, ...d.points.map(p => p.books));
   const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
-  root.innerHTML = `<h2 class="title">📈 Grammar</h2>
+  root.innerHTML = `<h2 class="title">📈 Grammar <a href="#grammar-checkin" class="cklink" style="font:500 14px -apple-system,sans-serif;margin-left:10px">📅 Weekly check-in${GCK.badge ? `<span class="ckbadge">${GCK.badge}</span>` : ""}</a></h2>
     <div class="gsearch"><input id="gsq" type="search" placeholder="🔎 Search grammar: ものの · although · mono no · にもかかわらず" value="${esc(GM.q || "")}" autocomplete="off"><div id="gsr"></div></div>
     <h3 class="gmh">Grammar you meet</h3>
     ${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac (search above still works once the grammar pack is on this phone)" : "the list as it was when this phone last synced with the Mac"}.</p>` : ""}
@@ -2217,7 +2257,7 @@ async function showGrammarMeet() {
     <div class="ltabs gmtabs">${[["N1,N2", "N1 + N2"], ["N2", "N2"], ["N1", "N1"]].map(l => chip("lv", l, GM.lv)).join("")}<span class="sp"></span>
       ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
     <div class="gmlist">${pts.slice(0, 300).map(p => `<div class="gmr${GM.open === p.point ? " on" : ""}" data-p="${esc(p.point)}">
-        <span class="lv">${p.level}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+        <span class="lv">${p.level}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
         <span class="mn">${esc(p.meaning || "")}</span>
         <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
         <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
@@ -2230,14 +2270,14 @@ async function showGrammarMeet() {
     if (gsq.value.trim() !== q) return;
     gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
       : lostHTML(`No grammar point matches “${esc(q)}”.`);
-    gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => { const det = gsr.querySelector(".gsd"); gsr.querySelectorAll(".gsr-r").forEach(x => x.classList.toggle("on", x === row)); row.after(det); showPoint(det, row.dataset.p); });
+    gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => goGrammar(row.dataset.p));
   };
   gsq.oninput = () => { clearTimeout(gst); gst = setTimeout(runSearch, 180); };
   if (GM.q) runSearch();
   if (GM.focus !== false) setTimeout(() => gsq.focus(), 50);
   root.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
   root.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
-  root.querySelectorAll(".gmr").forEach(r => r.onclick = () => { GM.open = GM.open === r.dataset.p ? null : r.dataset.p; const y = scrollY; showGrammarMeet().then(() => scrollTo(0, y)); });
+  root.querySelectorAll(".gmr").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
   const det = root.querySelector(".gmd"); if (det) showPoint(det, GM.open);
 }
 // 文 + 🔑 before a chapter: a small note that fades by itself; nothing pops over the text
@@ -2321,7 +2361,7 @@ async function showKeyWords(tab) {
     if (e.target === back || e.target.closest(".cph .x")) return close();
     const tb = e.target.closest(".cpt button"); if (tb) return draw(tb.dataset.t);
     const g = e.target.closest(".gmr");
-    if (g && !e.target.closest(".detail")) { const det = box.querySelector(".kwd"); box.querySelectorAll(".gmr").forEach(x => x.classList.toggle("on", x === g)); g.after(det); showPoint(det, g.dataset.p); return; }
+    if (g && !e.target.closest(".detail")) { close(); goGrammar(g.dataset.p); return; }
     const kb = e.target.closest(".kwk");
     if (kb) { const w = kb.closest("tr").dataset.w; await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save")); kb.closest("tr").classList.add("done"); kb.textContent = "✓ known"; kb.disabled = true; return; }
     const ka = e.target.closest(".bkadd"); if (ka) return addKanji(ka.closest(".bki"));
@@ -4944,6 +4984,7 @@ async function showPoint(box, point) {
   const libEx = d.lib_examples || [];
   box.innerHTML = `
     <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>${d.extra ? ` <span class="xtag">not in deck</span>` : ""}
+      <a href="#grammar/${encodeURIComponent(d.point)}" class="gfull" title="Open this point's own page: every example, your books, Anki stats and controls">⤢ full page</a>
       <span class="sp"></span><span class="hint" title="How often the reader has found this point in what you read${d.extra ? "" : " · how many of its Anki cards you've studied"}">you've read it ${d.seen}×${d.extra ? "" : ` · ${d.reviewed}/${d.notes} cards reviewed`}</span>
       ${d.extra ? "" : weakButton(d.point, d.weak)}
       <button class="comfbtn${d.hidden ? " on" : ""}" data-comf="${esc(d.point)}" title="${d.hidden ? "Hidden as comfortable: click to show it again" : "I'm comfortable with it: hide it from the grammar views and chapter previews (no change in Anki)"}">${d.hidden ? "✓ Comfortable · undo" : "✓ Comfortable"}</button></div>
@@ -4960,8 +5001,183 @@ async function showPoint(box, point) {
   box.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault(); document.querySelector(".hp-back")?.remove();
     await openText(+a.dataset.goto, false, +a.dataset.ch); setTimeout(() => $("#s" + a.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
   box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
-  box.querySelectorAll(".rel button").forEach(b => b.onclick = () => showPoint(box, b.dataset.p));
+  box.querySelectorAll(".rel button").forEach(b => b.onclick = () => goGrammar(b.dataset.p));
 }
+
+// ------------------------------------------------------------ 文 a whole page per grammar point: #grammar/<point>
+const GP = {point: null, audio: null};
+const goGrammar = point => { location.hash = "#grammar/" + encodeURIComponent(point); };
+const markSpans = x => {
+  let out = "", pos = 0;
+  for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; }
+  return out + esc(x.jp.slice(pos));
+};
+// the sentence with furigana from the reader's own token rendering, the point highlighted
+const exJP = x => !x.toks ? markSpans(x)
+  : x.toks.map(t => { const h = wordHTML(t); return (x.spans || []).some(([b, e]) => t.b < e && t.e > b) ? `<mark class="gp">${h}</mark>` : h; }).join("");
+function gpSay(url) {
+  GP.audio?.pause();
+  GP.audio = new Audio(url);
+  GP.audio.play().catch(() => toast("Couldn't play it (Anki or VOICEVOX not reachable?)"));
+}
+const mixLine = m => m && m.total ? `last ${m.days} days: Again ${m.again} · Hard ${m.hard} · Good ${m.good} · Easy ${m.easy}` : "no answers in the last 60 days";
+const STATE_TXT = {solid: "solid", struggling: "struggling", neutral: "mixed", few: "too few answers"};
+function mixBar(m) {
+  if (!m || !m.total) return "";
+  const w = k => (m[k] / m.total * 100).toFixed(1) + "%";
+  return `<div class="mixbar" title="${esc(mixLine(m))}"><i style="width:${w("again")};background:#d9534f"></i><i style="width:${w("hard")};background:#e8a33c"></i><i style="width:${w("good")};background:#5cb85c"></i><i style="width:${w("easy")};background:#3b82f6"></i></div>`;
+}
+
+async function showGrammarPage(point) {
+  leaveViews(); GP.point = point;
+  $("#view").innerHTML = `<div class="gpage"><p class="empty">Loading ${esc(point)}…</p></div>`;
+  scrollTo(0, 0);
+  let d;
+  try { d = await api("/api/grammar/page?point=" + encodeURIComponent(point)); }
+  catch (e) { const r = $(".gpage"); if (r) r.innerHTML = `<p class="empty">Couldn't open ${esc(point)}: ${esc(e.message)}</p><p><a href="#grammar">← Grammar</a></p>`; return; }
+  const root = $(".gpage"); if (!root || GP.point !== point) return;
+  weakNow = (await api("/api/weak").catch(() => ({points: {}}))).points || {};
+  const a = d.anki || {}, inDeck = !d.extra && !d.ref;
+  const st = (k, v) => v === undefined || v === null || v === "" ? "" : `<div class="st"><span>${k}</span><b>${v}</b></div>`;
+  const due = a.next_due_days == null ? null : a.next_due_days === 0 ? "today" : a.next_due_days === 1 ? "tomorrow" : `${a.next_due} (in ${a.next_due_days} days)`;
+  const ex = d.all_examples || [], bk = d.book_examples || [];
+  root.innerHTML = `
+    <a href="#grammar" class="gback">← 📈 Grammar</a>
+    <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1>${esc(d.point)}</h1>
+      ${d.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : d.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}
+      ${d.low ? `<span class="xtag lowtag" title="The matcher can't find this point reliably in real text, so it isn't highlighted while you read and isn't counted as seen">low-confidence match</span>` : ""}
+      ${d.weak && d.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}${d.paused ? `<span class="xtag">⏸ paused in Anki</span>` : ""}</div>
+    ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
+    <div class="gcols"><div class="gmain">
+      <h3>How it works</h3>
+      ${d.explain ? `<div class="explain">${d.explain}</div>${d.explain_source || d.source ? `<p class="hint">Explanation: ${esc(d.explain_source || d.source)}</p>` : ""}` : `<p class="empty">No explanation in your notes.</p>`}
+      <h3>${inDeck ? `Your deck's sentences (${ex.length})` : "Examples"}</h3>
+      ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">🔊</button>
+        <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div>
+        ${x.nid ? `<div class="src"><a href="#" data-nid="${x.nid}">open in Anki</a></div>` : x.src ? `<div class="src">${esc(x.src)}</div>` : ""}</div></div>`).join("") || `<p class="empty">No examples.</p>`}
+      <h3>From your books${bk.length ? ` (${bk.length})` : ""}</h3>
+      ${bk.map((x, i) => `<div class="gex"><button class="say" data-bk="${i}" title="Read it aloud (VOICEVOX)">🔊</button>
+        <div class="body"><div class="jp">${exJP(x)}</div><div class="src">${esc(x.title)} · <a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open the book there</a></div></div></div>`).join("")
+        || `<p class="empty">${d.ref ? "Reference points aren't searched for in your books." : d.books ? "No checked sentence saved yet (the library scan is still going)." : "Not found in your books yet."}</p>`}
+      ${d.related && d.related.length ? `<h3>Related grammar</h3><div class="gchips">${d.related.map(r => `<a href="#grammar/${encodeURIComponent(r.point)}" title="${esc(r.meaning || "")}">${r.level ? `<small>${r.level}</small>` : ""}${esc(r.point)}</a>`).join("")}</div>` : ""}
+    </div>
+    <div class="gside">
+      <h4>In your reading</h4>
+      ${st("Level", d.level || "–")}
+      ${st("Seen while reading", d.low ? "not counted" : `${d.seen}×`)}
+      ${d.seen_books ? st("…in books you read", d.seen_books) : ""}
+      ${st("In your library", d.ref ? "–" : `${d.books} of ${d.library_total || "?"} books`)}
+      ${inDeck ? `<h4>Anki</h4>${a.error ? `<p class="hint">Anki isn't reachable: ${esc(a.error)}</p>` : `
+        ${st("Cards", a.cards)}${st("Reviewed", a.reviewed)}${a.new ? st("New", a.new) : ""}${a.suspended ? st("Suspended / paused", a.suspended) : ""}
+        ${st("Next review", due || "–")}${st("Interval (median)", a.interval_median != null ? a.interval_median + " days" : "")}
+        ${st("Ease (average)", a.ease_avg != null ? a.ease_avg + "%" : "")}${st("Lapses", a.lapses)}${st("Last review", a.last_review || "")}
+        <div style="margin-top:8px">${mixBar(a.mix)}<div class="mixleg">${esc(mixLine(a.mix))}</div>
+        ${a.state ? `<div style="margin-top:4px">Per point: <span class="state ${a.state}" title="Judged from the mix of answers across all of this point's cards: Hard counts as a pass, an Again on one card is noise">${STATE_TXT[a.state] || a.state}</span></div>` : ""}</div>`}` : ""}
+      <h4>Your call</h4>
+      <div class="acts">
+        ${inDeck ? weakButton(d.point, d.weak) : ""}
+        <button class="comfbtn${d.hidden ? " on" : ""}" data-comf="1" title="${d.hidden ? "Hidden as comfortable: click to show it again" : "Hide it from the grammar views and chapter previews (no change in Anki)"}">${d.hidden ? "✓ Comfortable · undo" : "✓ Comfortable"}</button>
+        ${inDeck && !a.error ? `
+        <button data-op="reset" title="Forget this point's cards in Anki: they become new cards and you learn them again">↺ Reset (learn again)</button>
+        <button data-op="today" title="Make this point's review cards due today">📅 Review today</button>
+        <button data-op="postpone" title="Push this point's review cards a week later">⏩ Postpone 1 week</button>
+        <button data-pause="${d.paused ? "unpause" : "pause"}" title="${d.paused ? "Bring its cards back into review (the Anki add-on unsuspends them)" : "Pause its cards in Anki (the grammar_pause add-on suspends them and checks in after 3 weeks, 1, 2, 3, 4 months…)"}">${d.paused ? "▶ Unpause in Anki" : "⏸ Pause in Anki"}</button>
+        <label class="hint" title="When the weekly check-in sees 2+ Agains across its cards in a week, it suggests resetting it again"><input type="checkbox" data-watch ${d.reset_watch ? "checked" : ""}> Suggest a reset when I keep missing it</label>` : ""}
+      </div>
+      ${d.decision && d.decision.decision === "keep" && d.decision.until * 1000 > Date.now() ? `<p class="hint">Check-in: you chose to keep it until ${new Date(d.decision.until * 1000).toLocaleDateString()}.</p>` : ""}
+    </div></div>`;
+  styleExplain(root.querySelector(".explain"), d.point);
+  const reload = () => { GP.point = null; showGrammarPage(point); };
+  bindWeak(root, reload);
+  root.querySelector("[data-comf]").onclick = async () => { await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
+  root.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
+    const x = ex[+b.dataset.ex];
+    gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp));
+  });
+  root.querySelectorAll("[data-bk]").forEach(b => b.onclick = () => gpSay("/api/audio?text=" + encodeURIComponent(bk[+b.dataset.bk].jp)));
+  root.querySelectorAll("a[data-goto]").forEach(l => l.onclick = async e => { e.preventDefault();
+    await openText(+l.dataset.goto, false, +l.dataset.ch); setTimeout(() => $("#s" + l.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
+  root.querySelectorAll("a[data-nid]").forEach(l => l.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + l.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
+  const OPS = {reset: [`↺ Reset 「${point}」?\n\nIts ${a.reviewed || 0} reviewed cards go back to NEW in Anki and you learn them again from the start (their review history stays).`, "↺ Back to learning"],
+               today: [`📅 Make the review cards of 「${point}」 due today in Anki?`, "📅 Due today"],
+               postpone: [`⏩ Push the review cards of 「${point}」 one week later in Anki?`, "⏩ Postponed a week"]};
+  root.querySelectorAll("[data-op]").forEach(b => b.onclick = async () => {
+    if (!confirm(OPS[b.dataset.op][0])) return;
+    try { const r = await api("/api/grammar/cards", {point, op: b.dataset.op}); toast(`${OPS[b.dataset.op][1]}: ${r.cards} card${r.cards === 1 ? "" : "s"}${r.dry ? " (test: not sent)" : ""}`); reload(); }
+    catch (e) { toast("Anki: " + e.message); }
+  });
+  root.querySelector("[data-pause]")?.addEventListener("click", async e => {
+    const op = e.currentTarget.dataset.pause;
+    if (!confirm(op === "pause" ? `⏸ Pause 「${point}」 in Anki?\n\nThe grammar_pause add-on suspends its cards (only ones it suspends itself) and asks you about it after 3 weeks, then 1, 2, 3, 4 months and a year.` : `▶ Bring 「${point}」 back into review in Anki?`)) return;
+    await api("/api/grammar/checkin", {point, decision: op});
+    toast(op === "pause" ? "⏸ Sent to Anki (picked up within 30 s while Anki is open)" : "▶ Sent to Anki"); reload();
+  });
+  root.querySelector("[data-watch]")?.addEventListener("change", async e => { await api("/api/grammar/checkin", {point, decision: e.target.checked ? "watch" : "unwatch"}); toast(e.target.checked ? "The check-in will suggest a reset when you keep missing it" : "Off"); });
+}
+
+// ------------------------------------------------------------ 📅 weekly grammar check-in: fewer low-value cards, more time to read
+const GCK = {badge: 0, d: null, pick: {}};
+const CK_GROUPS = {
+  A: ["Reading has this covered → ⏸ pause in Anki", "You meet these all the time in what you read, and your answers are solid. The add-on pauses their cards and checks in after 3 weeks, 1, 2, 3, 4 months, a year."],
+  C: ["You keep missing it → 🛑 weak or ↺ reset", "Agains across several of its cards (one Again on one card doesn't count, and Hard is a pass), and it shows up in your books."],
+  D: ["You should know these by now → ⏸ pause", "Below the N2–N1 books you read and common in your library; your answers are fine. Pausing keeps check-ins, so nothing is lost."],
+  B: ["Rare in your books → keep in Anki", "Hardly ever in your library, so reading won't practise them: Anki is where you'll meet them."]};
+const CK_ACTS = [["pause", "⏸ Pause"], ["keep", "Keep"], ["weak", "🛑 Weak"], ["reset", "↺ Reset"]];
+async function showCheckin(fresh) {
+  leaveViews(); GP.point = null;
+  $("#view").innerHTML = `<div class="gck"><h2 class="title">📅 Grammar check-in</h2><p class="empty">Looking at your reading and your Anki answers…</p></div>`;
+  let d;
+  try { d = await api("/api/grammar/checkin" + (fresh ? "?fresh=1" : "")); } catch (e) { const r = $(".gck"); if (r) r.innerHTML += `<p class="empty">Couldn't build it: ${esc(e.message)}</p>`; return; }
+  const root = $(".gck"); if (!root) return;
+  GCK.d = d; GCK.pick = Object.fromEntries(d.rows.map(r => [r.point, r.action]));
+  const ex2 = r => (r.examples || []).map(x => `<div class="ex">${markSpans(x)}<small>${esc(x.title)}</small></div>`).join("");
+  const rowHTML = r => `<div class="ckr" data-p="${esc(r.point)}">
+      <div><span class="lv">${r.level}</span> <span class="pt" data-open="1" title="Open its page">${esc(r.point)}</span> <span class="mn">${esc(r.meaning || "")}</span>
+        <div class="why">💡 ${esc(r.reason)}</div>
+        <div class="hint">read ${r.seen}× (${r.seen30}× in 30 days, ${r.books30} books) · in ${r.lib_books} of your books · Anki: ${r.anki.cards || 0} cards${r.anki.state ? ", " + (STATE_TXT[r.anki.state] || r.anki.state) : ""}${r.anki.mix && r.anki.mix.total ? " · " + esc(mixLine(r.anki.mix)) : ""}</div>
+        ${ex2(r)}</div>
+      <div class="ch">${CK_ACTS.filter(([k]) => k !== "reset" || r.group === "C").map(([k, l]) => `<button data-act="${k}" class="${GCK.pick[r.point] === k ? "on" : ""}">${l}</button>`).join("")}
+        <a href="#grammar/${encodeURIComponent(r.point)}" class="hint" style="align-self:center">page →</a>
+        ${r.group === "C" ? `<label class="hint" style="width:100%" title="When it gets 2+ Agains across its cards in a week, the check-in suggests ↺ Reset again"><input type="checkbox" data-watch ${r.watch ? "checked" : ""}> reset on lapse</label>` : ""}</div></div>`;
+  const groups = ["A", "C", "D", "B"].map(g => [g, d.rows.filter(r => r.group === g)]).filter(([, rs]) => rs.length);
+  root.innerHTML = `<h2 class="title">📅 Grammar check-in</h2>
+    <p class="ghint">Each row already has the recommended choice picked. <b>Apply recommendations</b> does all of them at once, or change any row first. Nothing is sent to Anki before you apply.</p>
+    <div class="ckhead"><div><div class="big" id="ckSave">≈${d.save_per_day}</div><div class="lab">cards/day you'd save</div></div>
+      <div><div class="big">${d.paused_total}</div><div class="lab">points paused so far${d.paused_cards != null ? ` (${d.paused_cards} cards)` : ""}</div></div>
+      ${d.book && d.book.pct != null ? `<div><div class="big">${d.book.pct}%</div><div class="lab">of the grammar in <i>${esc(d.book.title)}</i> you've studied or seen ${d.rules.seen_min}+ times${d.book.seen_pct != null ? ` (seen ${d.rules.seen_min}+ times while reading: ${d.book.seen_pct}%)` : ""}</div></div>` : ""}
+      <span class="sp" style="flex:1"></span><button class="primary" id="ckApply">✓ Apply recommendations</button><button id="ckRe" title="Look again (fresh from Anki)">↻</button></div>
+    ${d.anki_error ? `<p class="hint">⚠ Anki isn't reachable (${esc(d.anki_error)}), so nothing can be judged right now.</p>` : ""}
+    ${groups.map(([g, rs]) => `<h3>${CK_GROUPS[g][0]}</h3><p class="ghint">${CK_GROUPS[g][1]}</p>${rs.map(rowHTML).join("")}`).join("") || `<p class="empty">Nothing to decide this week. 🎉</p>`}
+    <p class="hint">Rules: “solid” = over the last ${d.rules.mix_days} days, Good/Easy plus Hard×${d.rules.hard_weight} make ≥${Math.round(d.rules.solid_pass * 100)}% of the point's answers and at most one card got Again. Covered by reading = ${d.rules.seen_min}+ times in ${d.rules.seen_days} days across ${d.rules.seen_books}+ books, cards every ${d.rules.solid_interval}+ days. “Keep” isn't asked again for ${d.rules.keep_weeks} weeks. Change them in config.json → "grammar_checkin".</p>`;
+  const perDay = p => (d.rows.find(r => r.point === p)?.anki.per_day) || 0;
+  const updSave = () => { const v = d.rows.filter(r => GCK.pick[r.point] === "pause").reduce((s, r) => s + perDay(r.point), 0); $("#ckSave").textContent = "≈" + v.toFixed(1); };
+  root.querySelectorAll(".ckr").forEach(row => {
+    const p = row.dataset.p;
+    row.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { GCK.pick[p] = b.dataset.act; row.querySelectorAll("[data-act]").forEach(x => x.classList.toggle("on", x === b)); updSave(); });
+    row.querySelector("[data-open]").onclick = () => goGrammar(p);
+    row.querySelector("[data-watch]")?.addEventListener("change", e => api("/api/grammar/checkin", {point: p, decision: e.target.checked ? "watch" : "unwatch"}));
+  });
+  $("#ckRe").onclick = () => showCheckin(true);
+  $("#ckApply").onclick = async () => {
+    const items = d.rows.filter(r => !root.querySelector(`.ckr[data-p="${CSS.escape(r.point)}"]`).classList.contains("done")).map(r => ({point: r.point, decision: GCK.pick[r.point]}));
+    const n = k => items.filter(i => i.decision === k).length;
+    if (!items.length) return toast("Nothing left to apply");
+    if (!confirm(`Apply ${items.length} choices?\n\n⏸ Pause ${n("pause")} · Keep ${n("keep")} · 🛑 Weak ${n("weak")} · ↺ Reset ${n("reset")}\n\n${n("reset") ? "Reset makes those points' reviewed cards NEW again in Anki.\n" : ""}Pauses go to the Anki add-on (picked up within 30 s while Anki is open).`)) return;
+    const r = await api("/api/grammar/checkin", {items});
+    const bad = r.results.filter(x => x.error);
+    r.results.filter(x => !x.error).forEach(x => root.querySelector(`.ckr[data-p="${CSS.escape(x.point)}"]`)?.classList.add("done"));
+    toast(bad.length ? `${bad.length} failed: ${bad[0].error}` : `✓ Applied ${items.length}`);
+    GCK.badge = 0;
+  };
+}
+// Mondays: a small number on 📈 Grammar when the check-in has something
+setTimeout(async () => {
+  if (new Date().getDay() !== 1) return;
+  const d = await api("/api/grammar/checkin").catch(() => null);
+  if (!d || !d.rows.length) return;
+  GCK.badge = d.rows.length;
+  const b = $("#gramBtn"); if (b && !b.querySelector(".ckbadge")) b.insertAdjacentHTML("beforeend", `<span class="ckbadge" title="📅 Grammar check-in: ${d.rows.length} to look at">${d.rows.length}</span>`);
+}, 15000);
 
 // ------------------------------------------------------------ popovers (word / kanji)
 let pop = null;
@@ -5506,6 +5722,8 @@ addEventListener("hashchange", () => {
   else if (h === "#stats" && !$("#calBox")) showStats();
   else if (h === "#saved" && !$("#savedView")) showSaved();
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
+  else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
+  else if (h === "#grammar-checkin" && !$(".gck")) showCheckin();
   else if (h === "#settings" && !$("#settingsView")) showSettings();
   else if (h === "#library" && !$(".libview")) showLibrary();
   else if (h.startsWith("#library=") && LIB.series !== decodeURIComponent(h.slice(9))) showLibrary(decodeURIComponent(h.slice(9)));
@@ -5525,6 +5743,8 @@ addEventListener("hashchange", () => {
   if (location.hash === "#stats") return showStats();
   if (location.hash === "#saved") return showSaved();
   if (location.hash === "#grammar") return showGrammarMeet();
+  if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));
+  if (location.hash === "#grammar-checkin") return showCheckin();
   if (location.hash === "#settings") return showSettings();
   if (location.hash === "#library") return showLibrary();
   if (location.hash.startsWith("#library=")) return showLibrary(decodeURIComponent(location.hash.slice(9)));
