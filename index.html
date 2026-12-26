@@ -259,9 +259,9 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 .pinmk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;letter-spacing:normal;word-spacing:normal;text-indent:0;font:600 12px/1 -apple-system,system-ui,sans-serif;margin:0 .3em;padding:4px 9px 4px 6px;border-radius:999px;
   vertical-align:.25em;cursor:help;background:var(--accent);color:#1a1a1a;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent);animation:pinpulse 2.4s ease-in-out 3}
 .pinmk b{font-weight:700;letter-spacing:.02em}
-#pinFab{position:fixed;right:16px;bottom:150px;z-index:45;display:flex;align-items:center;gap:6px;padding:12px 16px 12px 13px;border-radius:999px;border:none;
-  background:var(--accent);color:#1a1a1a;font:700 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45)}
-#pinFab span{font-size:17px}#pinFab:active{transform:scale(.96)}body:has(#player) #pinFab{bottom:210px}body.fs #pinFab{display:none}
+#pinFab{position:fixed;right:14px;bottom:150px;z-index:45;display:grid;place-items:center;width:50px;height:50px;padding:0;border-radius:50%;border:none;
+  background:color-mix(in srgb,var(--accent) 88%,transparent);color:#1a1a1a;box-shadow:0 4px 14px rgba(0,0,0,.45);opacity:.92}
+#pinFab span{font-size:22px;line-height:1}#pinFab b{display:none}#pinFab:active{transform:scale(.96)}body:has(#player) #pinFab{bottom:180px}body.fs #pinFab{display:none}
 .s.pinned{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 -2px 0 var(--accent);border-radius:3px}
 @keyframes pinpulse{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 8%,transparent)}}
 @media (prefers-reduced-motion:reduce){.pinmk{animation:none}}
@@ -839,8 +839,9 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   .libview .lgrid{grid-template-columns:repeat(3,1fr);gap:10px}.lcard .tt{font-size:12px}.lcard .mt,.lcard .gen{font-size:10.5px}
   .lcard .bdg span{font-size:9.5px;padding:1px 4px}.lcard .fav{font-size:16px}
   .ltabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ltabs::-webkit-scrollbar{display:none}.ltabs button{flex:0 0 auto}
-  #player{left:0;right:0;bottom:0;transform:none;border-radius:0;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-  #player button,#player select{flex:0 0 auto}#player .plh{display:none}
+  #player{left:0;right:0;bottom:0;transform:none;border-radius:14px 14px 0 0;max-width:none;flex-wrap:wrap;justify-content:center;row-gap:6px;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+  #player button,#player select{flex:0 0 auto}#player button{min-width:42px;padding:6px 10px}#player .plh{display:none}
   #rbar.float{flex-wrap:nowrap;overflow-x:auto}#rbar.float > *{flex:0 0 auto}
   .gx-back{padding:0}.gx{height:100vh;border-radius:0;padding:10px 12px 0}.gx .gxsent{font-size:20px;padding:8px 10px}
   .gx .cards{grid-template-columns:1fr}.gx .gcard{padding:10px 12px;overflow-wrap:anywhere}.gx .gcard h4{font-size:18px}
