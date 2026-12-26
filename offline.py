@@ -285,22 +285,67 @@ def _build(params, report):
     put("kanji.json", json.dumps(kanji_t, ensure_ascii=False, separators=(",", ":")).encode())
     put("grammar.json", json.dumps(gram_t, ensure_ascii=False, separators=(",", ":")).encode())
 
-    # 3. word recordings already cached on the Mac (no downloading here)
+    # 3. word recordings: every one already cached on the Mac, plus — for the words you don't know yet, most frequent
+    #    first, up to phone_word_audio words / phone_word_audio_mb MB — fetched now (JapanesePod101, throttled and cached
+    #    on the Mac forever; VOICEVOX when it has none), so 🔊 works offline for the words that matter
     wdir = Path(S.AUDIO_CACHE) / "words"
-    n_words = 0
+    n_words = n_fetched = 0
+    freq = {}
+    for x in toks:
+        if x.get("w") and not x.get("name") and not x.get("known"):
+            k, _w, _rd = say_request(x)
+            freq[k] = freq.get(k, 0) + 1
+    want = sorted(freq, key=lambda k: -freq[k])[:max(0, int(S.CFG.get("phone_word_audio", 400) or 0))]
+    budget = max(0, int(S.CFG.get("phone_word_audio_mb", 20) or 0)) * 1_000_000
+    used = 0
+
+    def add_word(key, data, ct):
+        nonlocal n_words, used
+        h = hashlib.sha1(key.encode()).hexdigest()[:16]
+        rel = f"words/{h}{'.mp3' if ct == 'audio/mpeg' else '.wav'}"
+        if not (tmp / rel).exists():
+            (tmp / "words").mkdir(exist_ok=True)
+            (tmp / rel).write_bytes(data)
+            used += len(data)
+        routes[key] = rel
+        ctypes[rel] = ct
+        n_words += 1
     for key, (w, rd) in says.items():
         reading = S.hira(rd) if rd else S.word_reading(w)
-        h = hashlib.sha1(f"{w}|{reading}".encode()).hexdigest()[:16]
-        mp3 = wdir / f"{h}.mp3"
+        mp3 = wdir / f"{hashlib.sha1(f'{w}|{reading}'.encode()).hexdigest()[:16]}.mp3"
         if mp3.exists():
-            rel = f"words/{h}.mp3"
-            if not (tmp / rel).exists():
-                (tmp / "words").mkdir(exist_ok=True)
-                shutil.copy2(mp3, tmp / rel)
-            routes[key] = rel
-            ctypes[rel] = "audio/mpeg"
-            n_words += 1
+            add_word(key, mp3.read_bytes(), "audio/mpeg")
+    for k, key in enumerate(want):
+        if key in routes:
+            continue
+        if used >= budget:
+            break
+        w, rd = says[key]
+        got = S.word_audio_offline(w, rd) if hasattr(S, "word_audio_offline") else None
+        if got:
+            add_word(key, got[0], got[1])
+            n_fetched += 1
+        if k % 20 == 0:
+            report(0.86 + 0.02 * k / max(1, len(want)), f"word recordings {k}/{len(want)}")
     report(0.88, "audio")
+
+    # 3b. manga: the page images of the current volume and the next ones (text for every volume is above)
+    n_pages = 0
+    if t["kind"] == "manga":
+        for vol in manga_vols(tid):
+            with S.db() as c:
+                pg = c.execute("SELECT page, img FROM manga_pages WHERE text_id=? AND vol=? ORDER BY page", (tid, vol)).fetchall()
+            for r in pg:
+                src = Path(r["img"])
+                if not src.is_file() or src.suffix.lower() not in S.IMG_EXT:
+                    continue
+                rel = f"manga/{tid}/{vol}/{r['page']}{src.suffix.lower()}"
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                _link_or_copy(src, tmp / rel)
+                routes[f"/manga/{tid}/{vol}/{r['page']}"] = rel
+                ctypes[rel] = _ctype(rel)
+                n_pages += 1
+        report(0.9, f"{n_pages} manga pages")
 
     # 4. read-along audio (original files) and the UI
     if with_audio:
@@ -342,7 +387,7 @@ def _build(params, report):
            "tables": ["dict.json", "kanji.json", "grammar.json"], "content_types": ctypes,
            "counts": {"chapters": len(chapters), "sentences": len(sents), "define": len(dict_t), "kanji": len(kanji_t),
                       "kanji_failed": kanji_err, "grammar": len(sents), "grammar_points": len(points) - point_err,
-                      "word_audio": n_words},
+                      "word_audio": n_words, "word_audio_new": n_fetched, "manga_pages": n_pages},
            "expires": time.time() + keep_days() * 86400}
     for x in files:      # re-read everything before it's offered
         if x["path"] not in same and sha256_file(tmp / x["path"]) != x["sha256"]:
@@ -363,6 +408,16 @@ def _build(params, report):
 
 jobs.register(KIND, build)
 jobs.register(REFRESH, refresh)
+
+
+def manga_vols(tid):
+    """Volumes of a manga whose page images go into its bundle: the current one and the next phone_manga_vols - 1."""
+    n = max(1, int(S.CFG.get("phone_manga_vols", 3) or 3))
+    with S.db() as c:
+        t = c.execute("SELECT chapter FROM texts WHERE id=?", (int(tid),)).fetchone()
+        vols = [r[0] for r in c.execute("SELECT DISTINCT vol FROM manga_pages WHERE text_id=? ORDER BY vol", (int(tid),))]
+    cur = (t[0] or 0) if t else 0
+    return [v for v in vols if cur <= v < cur + n]
 
 
 def bundle_version(files):
@@ -406,7 +461,8 @@ def bundle_sigs(tid):
         _anki_sig[:] = [key, _sha(sorted(k for k, v in S.IX.kanji.items() if v == "studied"),
                                   sorted(k for k, v in S.IX.kanji.items() if v == "suspended"), len(S.IX.points))]
     ui = hashlib.sha256((Path(S.HERE) / "index.html").read_bytes()).hexdigest()[:12]
-    return {"content": _sha([tuple(r) for r in chs], [tuple(r) for r in aud]), "state": _sha(state),
+    vols = manga_vols(tid) if t and t["kind"] == "manga" else []      # manga: which volumes carry page images
+    return {"content": _sha([tuple(r) for r in chs], [tuple(r) for r in aud], *([vols] if vols else [])), "state": _sha(state),
             "anki": _anki_sig[1], "ui": ui}
 
 
@@ -611,6 +667,21 @@ def handle(h, method, p, q):
     if S is None:
         setup(__import__("sys").modules[type(h).__module__])
     import audiobooks
+    import grammarpack
+    if p == "/api/offline/estimate" and method == "GET" and q.get("tid") == grammarpack.TID:
+        return h.send(200, grammarpack.estimate())
+    if p in ("/api/offline/prepare", "/api/offline/remove") and method == "POST":
+        b = h.body()
+        h.body = lambda: b         # already read: hand the same body on
+        if b.get("tid") == grammarpack.TID:          # 文 the grammar pack (grammarpack.py)
+            if p.endswith("/remove"):
+                with grammarpack._LOCK:
+                    shutil.rmtree(grammarpack.bdir(), ignore_errors=True)
+                return h.send(200, {"ok": True})
+            dev = getattr(h, "device", None)
+            return h.send(200, {"job": grammarpack.enqueue(dev["id"] if dev else b.get("device_id"),
+                                                           force=bool(b.get("rebuild")) or grammarpack.manifest() is None,
+                                                           why=["asked"])})
     if p == "/api/offline/estimate" and method == "GET" and ab_id(q.get("tid")) is not None:
         d = audiobooks.estimate(ab_id(q.get("tid")))
         return h.send(200 if d else 404, d or {"error": "not found"})
@@ -647,6 +718,9 @@ def handle(h, method, p, q):
         dev = getattr(h, "device", None)
         d = listing(q.get("device") or (dev["id"] if dev else None))
         d["bundles"] += audiobooks.listing()
+        g = grammarpack.listing_row()
+        if g:
+            d["bundles"].append(g)
         return h.send(200, d)
     if p == "/api/offline/sync" and method == "POST":
         b = h.body()
@@ -661,9 +735,10 @@ def handle(h, method, p, q):
         return h.send(200, {"ok": True})
     if method == "GET" and p.startswith("/api/offline/book_"):
         name, _, rel = p[len("/api/offline/"):].partition("/")
-        if not (name[5:].isdigit() or ab_id(name[5:]) is not None) or not rel:
+        if not (name[5:].isdigit() or ab_id(name[5:]) is not None or name[5:] == grammarpack.TID) or not rel:
             return h.send(404, {"error": "not found"})
-        base = (audiobooks.bundle_dir(ab_id(name[5:])) if ab_id(name[5:]) is not None else bdir(name[5:])).resolve()
+        base = (grammarpack.bdir() if name[5:] == grammarpack.TID else audiobooks.bundle_dir(ab_id(name[5:]))
+                if ab_id(name[5:]) is not None else bdir(name[5:])).resolve()
         rel = urllib.parse.unquote(rel)
         f = (base / rel).resolve()
         if base not in f.parents or not f.is_file() or not (base / "manifest.json").exists():

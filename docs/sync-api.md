@@ -24,7 +24,8 @@ The Mac is the main keeper: the phone app mirrors it ("laptop wins") and only as
                    job?: {id, kind, state, progress, eta_s, msg}} | null}
          | {tid, missing: true}],
  known: {sig, words: [{word, state, ts}]},        // known_sig() and manual word marks changed after `since`
- anki: {snapshot, kanji_note_type, kanji_field}}  // so the app can read the same deck from AnkiDroid
+ anki: {snapshot, kanji_note_type, kanji_field},  // so the app can read the same deck from AnkiDroid
+ grammar: {tid:"grammar", version, built, total_bytes, points, stale, reasons, job?} | null}   // 文 grammar pack, offline-api.md §11
 ```
 
 `GET /api/sync/state?abs=ab12,ab13` also answers `audiobooks: [{tid:"ab12", id, title, kind:"audiobook",
@@ -83,3 +84,44 @@ while the Mac is out of reach.
 ## Testing
 
 `tests/test_sync.py` runs against a test server on a database copy (instructions at the top of the file).
+
+## 📲 Automatic phone library (autoset.py)
+
+Whatever you read on the Mac is on the phone without asking. The Mac decides the set (the "auto set"), the phone obeys.
+
+* **Active** = a saved place, read marks or reading activity (any device); audiobooks: a saved place.
+* **Caps per kind**: the most recently active `phone_books` (5) books, `phone_manga` (5) manga, `phone_audiobooks` (3)
+  audiobooks; older ones fall off. Dropped / finished (status `read`; an audiobook finished more than
+  `audiobook_finished_keep_days` ago) / removed → off the phone, unless 📌 **Keep on phone** (`phone_keep`; audiobooks
+  also their own 📌). Kept items stay beyond the caps; only removing them from the library takes them off.
+* **Next volume**: past `phone_next_at` (80 %) of a volume in a series (books/manga by the Library's series rule +
+  volume number, audiobooks by their `next`), the next volume joins with reason `next`, outside the caps until opened.
+* **Travel mode** (`phone_travel`, switchable on the Mac and in the app): caps become `phone_travel_books` /
+  `phone_travel_manga` (10 / 10), the next volume of everything in the set comes too, and all of it is prepared
+  right away. Switched off: the caps come down by one per kind per day (oldest fall off first).
+* Books come with their read-along audio; manga with the page images of the current volume and the next
+  `phone_manga_vols - 1` (routes `/manga/<tid>/<vol>/<page>`); 🔊 recordings for up to `phone_word_audio` (400) unknown
+  words per book, most frequent first, ≤ `phone_word_audio_mb` (20) MB, fetched once ever (JapanesePod101 at most one
+  request per 1.5 s, cached; VOICEVOX when it has none).
+* Bundles for the set are built as low-priority jobs (sync.py's loop: one at a time when the heavy queue is idle; a
+  phone asking or travel mode: all queued at once, still one heavy job at a time).
+
+`GET /api/sync/state?…&have=<every tid on the phone>` →
+`auto: {on, caps, travel, travel_caps, travel_off_at, manga_vols, audio_mobile, storage_gb, next_at,
+items: [{tid, kind, last, reason: recent|kept|next, audio, title, bundle: {version, total_bytes, …, job?} | null, job?}],
+drop: [{tid, why: older|dropped|finished|removed}]}`.
+
+The phone (SyncWorker + AutoSet.kt): downloads missing items (delta + staging as for any bundle; audio items wait for
+Wi-Fi when `audio_mobile` is off), removes copies the set brought that left it, removes hand-picked copies only when
+dropped / finished / removed. **Storage guard** (StorageGuard.kt): within `storage_gb` (default 15 GB, also settable on
+the Offline screen) the grammar pack, hand-picked and kept items always count; the automatic ones fill up to 95 % in
+priority order (kept → most recent → next volumes); what doesn't fit is removed (oldest automatic first, with a
+notification) or not downloaded. The Offline screen and the reader's side panel show
+"Last synced 5 min ago · 4 books · 3 manga · 1 audiobook · 6.2 GB of 15 GB" plus downloads and problems.
+
+| Request | |
+|---|---|
+| `GET /api/sync/auto` | settings, the set (with Mac-side bundle sizes / jobs), kept tids, each phone's last report |
+| `POST /api/sync/auto {phone_*}` | change settings (a phone may only change `phone_storage_gb` and `phone_travel`) |
+| `POST /api/sync/keep {tid, keep}` | 📌 keep on phone ("12" book, "ab3" audiobook) |
+| `POST /api/sync/report {bundles:[{tid,title,bytes,state,version,auto}], used_bytes, free_bytes, auto_on}` | the phone's holdings (Settings → Devices) |

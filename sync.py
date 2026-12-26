@@ -183,6 +183,17 @@ def maybe_refresh(tid, man, reasons, urgent=False, now=None):
 
 
 def check_all():
+    try:
+        import grammarpack                  # 文 the grammar pack: rebuilt when the deck / Hanabira lists change
+        grammarpack.check()
+    except Exception as ex:  # noqa: BLE001
+        print("sync: grammar pack:", ex)
+    try:
+        import autoset                      # 📲 bundles for what's being read now (low priority, one at a time)
+        if autoset.S is not None:
+            autoset.prepare_missing()
+    except Exception as ex:  # noqa: BLE001
+        print("sync: auto set:", ex)
     root = offline.root()
     if not root.exists():
         return
@@ -206,7 +217,7 @@ def _loop():
 
 # ---------------------------------------------------------------- state
 
-def state(device, since=None, tids=(), abs_=()):
+def state(device, since=None, tids=(), abs_=(), have=None):
     now = time.time()
     if since is None:
         since = cursor_of(device)
@@ -246,11 +257,23 @@ def state(device, since=None, tids=(), abs_=()):
             except Exception as ex:  # noqa: BLE001
                 b["bundle_error"] = str(ex)[:200]
     import audiobooks
+    import grammarpack
     return {"cursor": now, "server_time": now, "since": since, "device": device, "books": books,
             "audiobooks": audiobooks.sync_state(device, abs_),
+            "grammar": grammarpack.info(urgent=True),       # 文 the grammar pack (phones keep a copy; laptop wins)
+            "auto": _auto(device, have if have is not None else [str(t) for t in tids] + [f"ab{a}" for a in abs_]),
             "known": {"sig": S.known_sig(), "words": words},
             "anki": {"snapshot": S.IX.built, "kanji_note_type": S.CFG.get("kanji_note_type"),
                      "kanji_field": S.CFG.get("kanji_field")}}
+
+
+def _auto(device, have):
+    try:
+        import autoset
+        return autoset.state(device, have) if autoset.S is not None else None
+    except Exception as ex:  # noqa: BLE001
+        print("sync: auto set:", ex)
+        return {"on": False, "error": str(ex)[:200], "items": [], "drop": []}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -263,7 +286,11 @@ def route(h, method, p, q):
         if p == "/api/sync/state" and method == "GET":
             tids = [x for x in (q.get("tids") or "").split(",") if x.strip().isdigit()]
             abs_ = [x.strip()[2:] if x.strip().startswith("ab") else x.strip() for x in (q.get("abs") or "").split(",")]
-            h.send(200, state(dev, q.get("since") or None, tids, [x for x in abs_ if x.isdigit()]))
+            have = [x for x in (q.get("have") or "").split(",") if x.strip()] if "have" in q else None
+            h.send(200, state(dev, q.get("since") or None, tids, [x for x in abs_ if x.isdigit()], have))
+        elif p in ("/api/sync/auto", "/api/sync/keep", "/api/sync/report"):
+            import autoset
+            autoset.route(h, method, p, q, dev)
         elif p == "/api/sync/ack" and method == "POST":
             b = h.body()
             if not getattr(h, "device", None) and b.get("device"):

@@ -301,3 +301,29 @@ and the native player saves the place itself (online POST, else the queued event
 
 See `docs/sync-api.md`: `GET /api/sync/state`, `POST /api/sync/ack`, the manifest's `version` / `sigs`, and the
 `offline_refresh` job that keeps prepared bundles current automatically.
+
+## 11. 文 The grammar pack (grammarpack.py)
+
+One bundle for the whole grammar dictionary, so 🔎 grammar search, every grammar card and the 📈 Grammar page work
+on the phone without the Mac. tid `"grammar"` everywhere: `GET /api/offline/estimate?tid=grammar`,
+`POST /api/offline/prepare {tid:"grammar", rebuild?}` (job kind `grammar_pack`, heavy queue), `POST /api/offline/remove
+{tid:"grammar"}`, a row in `/api/offline/list` (`kind:"grammar"`), files under `/api/offline/book_grammar/…`.
+
+```
+manifest.json   kind "grammar", version, sigs {points, hanabira, anki, format}, counts, routes {}, tables []
+search.json     {format, points: [{point, level, meaning, extra, ref, notes, romaji, alias,      // = /api/grammar/search rows
+                                   n, jp, en, ro, mn, lv}],                                     // precomputed normalised strings
+                 library: {points, scanned, total}}                                             // = /api/grammar/library (all levels)
+points.json     {"<point>": <GET /api/grammar/point?point=<point> answer>}                      // EVERY point: deck, extras, Hanabira reference
+```
+
+No timestamps inside the files, so an unchanged dictionary keeps its sha256 and the phone downloads nothing.
+The app answers offline: `/api/grammar/search` with a port of `grammar_search()` (GrammarSearch.kt, tested against the
+live server's answers), `/api/grammar/point` from points.json (else the books' grammar.json), `/api/grammar/library`
+from the pack (else the last online copy, else `{points:[], offline:true, failed:true}`; the page shows a note).
+
+Build: one bulk AnkiConnect `notesInfo` per 500 note ids (≈14k notes, ~1 minute for ~1400 points, ~5.4 MB). Anki closed →
+the job ends as `{skipped}` and the previous pack stays. Rebuilt automatically (sync.py's 60 s loop, low priority) when the
+deck's points (name, level, meaning, notes) or the Hanabira files change — after 2 min unchanged, at most every 10 min — and
+when only the Anki index was re-read (`IX.built`) at most every 12 h. `/api/sync/state` carries `grammar: {version, built,
+total_bytes, points, stale, reasons, job?}`; the phone downloads / updates it by itself (delta, atomic swap).
