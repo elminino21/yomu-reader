@@ -1964,7 +1964,8 @@ const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null};
 async function showGrammarMeet() {
   leaveViews(); history.replaceState(null, "", "#grammar");
   $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar you meet</h2><p class="empty">Counting…</p></div>`;
-  const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => null);
+  // offline (phone app without the Mac and no saved copy): still show the search box, it works from the grammar pack
+  const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
   const root = $("#gmeet"); if (!root || !d) return;
   const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
   const max = Math.max(1, ...d.points.map(p => p.books));
@@ -1972,6 +1973,7 @@ async function showGrammarMeet() {
   root.innerHTML = `<h2 class="title">📈 Grammar</h2>
     <div class="gsearch"><input id="gsq" type="search" placeholder="🔎 Search grammar: ものの · although · mono no · にもかかわらず" value="${esc(GM.q || "")}" autocomplete="off"><div id="gsr"></div></div>
     <h3 class="gmh">Grammar you meet</h3>
+    ${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac (search above still works once the grammar pack is on this phone)" : "the list as it was when this phone last synced with the Mac"}.</p>` : ""}
     <p class="hint">Every N1/N2 point, ranked by how many of your books use it${d.scanned < d.total ? ` · still counting the library: ${d.scanned}/${d.total} books so far, so numbers will grow` : ""}.
       The ones near the top are the ones that pay off. Mark what you're <b>✓ comfortable</b> with (hidden from previews), and <b>🛑 weak</b> what gives you trouble (Anki prioritizes it).
       “not in deck” points are extras from Hanabira's free list, just so you notice them.</p>
@@ -1987,9 +1989,9 @@ async function showGrammarMeet() {
   const runSearch = async () => {
     const q = gsq.value.trim(); GM.q = q;
     if (!q) { gsr.innerHTML = ""; return; }
-    const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(() => ({results: []}));
+    const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(e => ({results: [], error: e.message}));
     if (gsq.value.trim() !== q) return;
-    gsr.innerHTML = r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
+    gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
       : `<p class="hint">No grammar point matches “${esc(q)}”.</p>`;
     gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => { const det = gsr.querySelector(".gsd"); gsr.querySelectorAll(".gsr-r").forEach(x => x.classList.toggle("on", x === row)); row.after(det); showPoint(det, row.dataset.p); });
   };
@@ -4612,7 +4614,8 @@ function styleExplain(el, point) {
 
 async function showPoint(box, point) {
   box.hidden = false; box.innerHTML = `<div class="empty">Loading ${esc(point)}…</div>`;
-  const d = await api("/api/grammar/point?point=" + encodeURIComponent(point));
+  const d = await api("/api/grammar/point?point=" + encodeURIComponent(point)).catch(e => ({error: e.message}));
+  if (d.error) { box.innerHTML = `<div class="empty">Couldn't load ${esc(point)}: ${esc(d.error)}</div>`; return; }
   const exHTML = x => {   // the grammar the note marks, highlighted inside the example
     let out = "", pos = 0;
     for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; }

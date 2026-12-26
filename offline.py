@@ -611,6 +611,21 @@ def handle(h, method, p, q):
     if S is None:
         setup(__import__("sys").modules[type(h).__module__])
     import audiobooks
+    import grammarpack
+    if p == "/api/offline/estimate" and method == "GET" and q.get("tid") == grammarpack.TID:
+        return h.send(200, grammarpack.estimate())
+    if p in ("/api/offline/prepare", "/api/offline/remove") and method == "POST":
+        b = h.body()
+        h.body = lambda: b         # already read: hand the same body on
+        if b.get("tid") == grammarpack.TID:          # 文 the grammar pack (grammarpack.py)
+            if p.endswith("/remove"):
+                with grammarpack._LOCK:
+                    shutil.rmtree(grammarpack.bdir(), ignore_errors=True)
+                return h.send(200, {"ok": True})
+            dev = getattr(h, "device", None)
+            return h.send(200, {"job": grammarpack.enqueue(dev["id"] if dev else b.get("device_id"),
+                                                           force=bool(b.get("rebuild")) or grammarpack.manifest() is None,
+                                                           why=["asked"])})
     if p == "/api/offline/estimate" and method == "GET" and ab_id(q.get("tid")) is not None:
         d = audiobooks.estimate(ab_id(q.get("tid")))
         return h.send(200 if d else 404, d or {"error": "not found"})
@@ -647,6 +662,9 @@ def handle(h, method, p, q):
         dev = getattr(h, "device", None)
         d = listing(q.get("device") or (dev["id"] if dev else None))
         d["bundles"] += audiobooks.listing()
+        g = grammarpack.listing_row()
+        if g:
+            d["bundles"].append(g)
         return h.send(200, d)
     if p == "/api/offline/sync" and method == "POST":
         b = h.body()
@@ -661,9 +679,10 @@ def handle(h, method, p, q):
         return h.send(200, {"ok": True})
     if method == "GET" and p.startswith("/api/offline/book_"):
         name, _, rel = p[len("/api/offline/"):].partition("/")
-        if not (name[5:].isdigit() or ab_id(name[5:]) is not None) or not rel:
+        if not (name[5:].isdigit() or ab_id(name[5:]) is not None or name[5:] == grammarpack.TID) or not rel:
             return h.send(404, {"error": "not found"})
-        base = (audiobooks.bundle_dir(ab_id(name[5:])) if ab_id(name[5:]) is not None else bdir(name[5:])).resolve()
+        base = (grammarpack.bdir() if name[5:] == grammarpack.TID else audiobooks.bundle_dir(ab_id(name[5:]))
+                if ab_id(name[5:]) is not None else bdir(name[5:])).resolve()
         rel = urllib.parse.unquote(rel)
         f = (base / rel).resolve()
         if base not in f.parents or not f.is_file() or not (base / "manifest.json").exists():

@@ -183,6 +183,11 @@ def maybe_refresh(tid, man, reasons, urgent=False, now=None):
 
 
 def check_all():
+    try:
+        import grammarpack                  # 文 the grammar pack: rebuilt when the deck / Hanabira lists change
+        grammarpack.check()
+    except Exception as ex:  # noqa: BLE001
+        print("sync: grammar pack:", ex)
     root = offline.root()
     if not root.exists():
         return
@@ -246,8 +251,10 @@ def state(device, since=None, tids=(), abs_=()):
             except Exception as ex:  # noqa: BLE001
                 b["bundle_error"] = str(ex)[:200]
     import audiobooks
+    import grammarpack
     return {"cursor": now, "server_time": now, "since": since, "device": device, "books": books,
             "audiobooks": audiobooks.sync_state(device, abs_),
+            "grammar": grammarpack.info(urgent=True),       # 文 the grammar pack (phones keep a copy; laptop wins)
             "known": {"sig": S.known_sig(), "words": words},
             "anki": {"snapshot": S.IX.built, "kanji_note_type": S.CFG.get("kanji_note_type"),
                      "kanji_field": S.CFG.get("kanji_field")}}

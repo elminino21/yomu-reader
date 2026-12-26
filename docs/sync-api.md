@@ -24,7 +24,8 @@ The Mac is the main keeper: the phone app mirrors it ("laptop wins") and only as
                    job?: {id, kind, state, progress, eta_s, msg}} | null}
          | {tid, missing: true}],
  known: {sig, words: [{word, state, ts}]},        // known_sig() and manual word marks changed after `since`
- anki: {snapshot, kanji_note_type, kanji_field}}  // so the app can read the same deck from AnkiDroid
+ anki: {snapshot, kanji_note_type, kanji_field},  // so the app can read the same deck from AnkiDroid
+ grammar: {tid:"grammar", version, built, total_bytes, points, stale, reasons, job?} | null}   // 文 grammar pack, offline-api.md §11
 ```
 
 `GET /api/sync/state?abs=ab12,ab13` also answers `audiobooks: [{tid:"ab12", id, title, kind:"audiobook",

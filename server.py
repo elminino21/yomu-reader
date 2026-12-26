@@ -37,6 +37,7 @@ import jobs   # persistent queue for slow work (mobile)
 import offline  # offline book bundles for the phone app + /api/offline/sync (mobile)
 import sync     # always-on phone sync: /api/sync/*, reading-activity log, stale-bundle refresh (mobile)
 import audiobooks  # 🎧 audiobook library (any language, not tokenized): /api/audiobooks/*
+import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 
 HERE = Path(__file__).resolve().parent
@@ -3809,7 +3810,20 @@ def find_parts(keys, sig, max_gap=12):
     return out
 
 
+_PARTS_CACHE = {}
+
+
 def _parts(p):
+    """Cached: related_points() compares one point with every other one (the grammar pack does that for all of them)."""
+    r = _PARTS_CACHE.get(p)
+    if r is None:
+        if len(_PARTS_CACHE) > 20000:
+            _PARTS_CACHE.clear()
+        r = _PARTS_CACHE[p] = frozenset(_parts_raw(p))
+    return r
+
+
+def _parts_raw(p):
     p = re.sub(r"[（(].*?[)）]", "", p.split(" · ")[0])
     p = p.replace("〜", "").replace("～", "").replace("~", "").replace(" ", "")
     return {re.sub(r"[①-⑳\d]+$", "", x.strip()) for x in re.split(r"[・／/、,]", p) if x.strip()}
@@ -3909,7 +3923,12 @@ def grammar_search(q, limit=40):
     return [{k: v for k, v in x[3].items() if not k.startswith("_")} for x in out[:limit]]
 
 
-def grammar_detail(point):
+def grammar_detail(point, info=None, ctx=None):
+    """The grammar card. info: {noteId: notesInfo row} fetched in bulk beforehand (grammar pack build) instead of one
+    AnkiConnect call per point; ctx: {"seen", "weak", "hidden"} computed once for many points."""
+    ctx = ctx or {}
+    seen_c = ctx["seen"] if "seen" in ctx else None
+    hidden_s = ctx["hidden"] if "hidden" in ctx else None
     e = IX.points.get(point)
     if not e and point in REF:
         x = REF[point]
@@ -3930,11 +3949,14 @@ def grammar_detail(point):
         expl = "".join(f"<p>{html.escape(t)}</p>" for t in [x.get("explain", "")] if t)
         if x.get("formation"):
             expl += f"<p><b>Formation:</b> {html.escape(x['formation'])}</p>"
-        return {"point": point, "level": e["level"], "meaning": e["meaning"], "seen": seen_counts().get(point, 0),
-                "weak": None, "hidden": point in hidden_grammar(), "extra": True, "source": "Hanabira (hanabira.org, CC BY 4.0)",
+        return {"point": point, "level": e["level"], "meaning": e["meaning"], "seen": (seen_c if seen_c is not None else seen_counts()).get(point, 0),
+                "weak": None, "hidden": point in (hidden_s if hidden_s is not None else hidden_grammar()), "extra": True, "source": "Hanabira (hanabira.org, CC BY 4.0)",
                 "explain": expl, "examples": [{"jp": ex["jp"], "spans": [], "en": ex["en"], "nid": None} for ex in x.get("examples", [])],
                 "notes": 0, "reviewed": 0, "related": related_points(point), **libinfo}
-    info = notes_info(e["notes"][:40])
+    if info is None:
+        info = notes_info(e["notes"][:40])
+    else:
+        info = [info[i] for i in e["notes"][:40] if i in info]
     best, examples = None, []
     for n in info:
         v = note_view({k: x["value"] for k, x in n["fields"].items()})
@@ -3944,10 +3966,10 @@ def grammar_detail(point):
             jp, spans = highlighted(v["jp_html"])
             examples.append({"jp": jp, "spans": spans, "en": plain(v["en"]), "nid": n["noteId"]})
     best = best or (note_view({k: x["value"] for k, x in info[0]["fields"].items()}) if info else {})
-    seen = seen_counts().get(point, 0)
+    seen = (seen_c if seen_c is not None else seen_counts()).get(point, 0)
     return {"point": point, "level": e["level"], "meaning": e["meaning"] or best.get("meaning", ""), "seen": seen,
-            "weak": weak_state()["points"].get(point),
-            "hidden": point in hidden_grammar(),
+            "weak": (ctx["weak"] if "weak" in ctx else weak_state()["points"]).get(point),
+            "hidden": point in (hidden_s if hidden_s is not None else hidden_grammar()),
             "explain": best.get("explain", ""), "examples": examples, "notes": len(e["notes"]),
             "reviewed": e["reviewed"], "related": related_points(point), **libinfo}
 
@@ -5031,6 +5053,7 @@ def main():
             IX.error = str(ex)
             print("Anki not reachable; furigana/grammar data empty until you press Refresh:", ex)
     offline.setup(sys.modules[__name__])
+    grammarpack.setup(sys.modules[__name__])
     threading.Thread(target=anki_autosync, daemon=True).start()
     threading.Thread(target=backup_loop, daemon=True).start()
     port = int(os.environ.get("READER_PORT") or CFG["port"])
