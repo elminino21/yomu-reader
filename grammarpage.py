@@ -542,7 +542,13 @@ def checkin(fresh=False):
         r["examples"] = ex.get(r["point"], [])
     save = round(sum((stats.get(r["point"]) or {}).get("per_day", 0) for r in rows if r["action"] == "pause"), 1)
     studied = [p for p in cur_pts if p in S.IX.points and (S.IX.points[p].get("reviewed") or seen_all.get(p, 0) >= cf["seen_min"])]
-    d = {"rows": rows, "save_per_day": save, "paused_total": sum(v == "paused" for v in paused["points"].values()),
+    # the Anki add-on's reader bridge only handles ⏸ pause after Anki was restarted with the new version: its export then has "paused"
+    try:
+        _wp = json.loads((S.EXCHANGE / "weak_points.json").read_text(encoding="utf-8"))
+        bridge_ok = "paused" in _wp
+    except (OSError, json.JSONDecodeError):
+        bridge_ok = False
+    d = {"bridge_ok": bridge_ok, "rows": rows, "save_per_day": save, "paused_total": sum(v == "paused" for v in paused["points"].values()),
          "paused_cards": paused["paused_cards"], "anki_error": anki_err, "anki_seen": paused["anki_seen"],
          "book": {"id": cur[0], "title": cur[1], "points": len(cur_pts), "covered": len(studied),
                   "seen_pct": round(100 * sum(seen_all.get(p, 0) >= cf["seen_min"] for p in cur_pts) / len(cur_pts)) if cur_pts else None,

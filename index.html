@@ -756,6 +756,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gck .ckr .ch{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start;justify-content:flex-end}.gck .ckr .ch button{font-size:13px;padding:3px 9px}
 .gck .ckr .ch label{display:flex;gap:5px;align-items:center;justify-content:flex-end}.gck .ckr .ch label input{width:auto;margin:0}
 .gck .ckr .ch button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.gck .ckwarn{border:1px solid #e8a33c;background:color-mix(in srgb,#e8a33c 14%,transparent);border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .gck .ckr.done{opacity:.6}
 .gck .ckr .ch{flex-direction:column;align-items:flex-end;gap:6px;min-width:230px}
 .gck .ckr .rec{font-size:13px;color:var(--muted)}.gck .ckr .rec b{color:var(--fg)}
@@ -5431,6 +5432,7 @@ async function showCheckin(fresh) {
       <div><div class="big">${d.paused_total}</div><div class="lab">points paused so far${d.paused_cards != null ? ` (${d.paused_cards} cards)` : ""}</div></div>
       ${d.book && d.book.pct != null ? `<div><div class="big">${d.book.pct}%</div><div class="lab">of the grammar in <i>${esc(d.book.title)}</i> you've studied or seen ${d.rules.seen_min}+ times${d.book.seen_pct != null ? ` (seen ${d.rules.seen_min}+ times while reading: ${d.book.seen_pct}%)` : ""}</div></div>` : ""}
       <span class="sp" style="flex:1"></span><button class="primary" id="ckApply">✓ Agree to all the rest</button><button id="ckRe" title="Look again (fresh from Anki)">↻</button></div>
+    ${d.bridge_ok === false ? `<div class="ckwarn">⚠ <b>Restart Anki first.</b> Its grammar add-on was updated and only handles ⏸ Pause after a restart; until then pauses don't reach Anki (Weak and Keep work).</div>` : ""}
     ${d.anki_error ? `<p class="hint">⚠ Anki isn't reachable (${esc(d.anki_error)}), so nothing can be judged right now.</p>` : ""}
     ${groups.map(([g, rs]) => `<h3>${CK_GROUPS[g][0]}</h3><p class="ghint">${CK_GROUPS[g][1]}</p>${rs.map(rowHTML).join("")}`).join("") || `<p class="empty">Nothing to decide this week. 🎉</p>`}
     <p class="hint">Rules: “solid” = over the last ${d.rules.mix_days} days, Good/Easy plus Hard×${d.rules.hard_weight} make ≥${Math.round(d.rules.solid_pass * 100)}% of the point's answers and at most one card got Again. Covered by reading = ${d.rules.seen_min}+ times in ${d.rules.seen_days} days across ${d.rules.seen_books}+ books, cards every ${d.rules.solid_interval}+ days. “Keep” isn't asked again for ${d.rules.keep_weeks} weeks. Change them in config.json → "grammar_checkin".</p>`;
