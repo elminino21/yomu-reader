@@ -51,7 +51,7 @@ aside{border-right:1px solid var(--line);background:var(--panel);padding:14px;po
 aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .anki{font-size:12px;color:var(--muted);margin-bottom:12px}
 .app.noside{grid-template-columns:1fr}.app.noside aside{display:none}
-#sideShow{display:block;position:fixed;top:12px;left:12px;z-index:40;width:34px;height:30px;padding:0;background:var(--panel);opacity:.6;transition:opacity .2s}
+#sideShow{display:block;position:fixed;top:12px;left:12px;z-index:46;width:34px;height:30px;padding:0;background:var(--panel);opacity:.6;transition:opacity .2s}
 #sideShow:hover,.app:not(.noside) #sideShow{opacity:1}
 /* ☰ ⇄ ← : the three bars fold into a left arrow while the panel is open */
 #sideShow .bg{position:relative;display:block;width:16px;height:12px;margin:auto}
@@ -461,6 +461,7 @@ body.blind #text .s.shown{filter:none}
 #rbar.float{position:fixed;top:0;z-index:45;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.35);
   padding:8px 12px;border-radius:0 0 10px 10px;transform:translateY(-115%);transition:transform .18s ease-out;box-sizing:border-box}
 #rbar.float.show{transform:none}
+@media (max-width:760px){#rbar.float{padding-left:56px}}   /* ☰ stays tappable above the floating bar */
 #rbar.float .ftop{display:inline-block}
 /* ⤢ big grammar view */
 .gx-back{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:85;display:flex;justify-content:center;align-items:center;padding:2vh 2vw;overscroll-behavior:contain}
@@ -850,7 +851,16 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
 .dropzone{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;color:#fff;font:600 22px "Hiragino Sans",sans-serif}
 .dropzone.on{display:flex}
 .dropzone div{border:3px dashed #fff;border-radius:16px;padding:40px 60px}
-@media (max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}}
+@media (max-width:760px){.app{grid-template-columns:1fr}
+  /* 📱 the panel takes over the whole screen (wherever you are in the page), listening first */
+  aside{position:fixed;inset:0;z-index:62;height:100dvh;border:0;overflow-y:auto;overscroll-behavior:contain;
+    padding:calc(58px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom))}
+  html.sideopen,html.sideopen body{overflow:hidden}
+  html.sideopen #sideShow{z-index:63}
+  aside .sidehead{position:fixed;top:calc(12px + env(safe-area-inset-top));left:58px;margin:0;line-height:30px;z-index:63}
+  .sideaudio{gap:8px;margin-bottom:18px}
+  .sacont{padding:16px;border-radius:16px}.sacont b{font-size:18px}
+  .sarow{padding:12px 14px!important;font-size:15px}}
 /* phone + touch (last, so it wins) */
 @media (pointer:coarse){button,select{min-height:36px}.ctl .b{padding:8px 6px;margin:-8px -2px}}
 @media (max-width:640px){
@@ -1657,6 +1667,7 @@ function drawShelf() {
 let sideOn = false, statsOn = false;
 function applySide() {
   document.querySelector(".app").classList.toggle("noside", !sideOn);
+  document.documentElement.classList.toggle("sideopen", sideOn);
   // today's numbers live on 📊 Stats; the goal and Anki refresh are in ⚙ Settings
 }
 // 🎧 phone app only: the panel opens with your audiobooks first (continue in one tap)
@@ -1676,7 +1687,7 @@ async function loadSideAudio() {
   box.innerHTML = (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
       <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
       <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
-    + recent.slice(1, 3).map(x => `<button class="sarow" ${at(x)}>▶ ${esc(x.title)} <span class="sam">${x.tag ? esc(x.tag) + " · " : ""}${x.pct}%</span></button>`).join("")
+    + recent.slice(1, 5).map(x => `<button class="sarow" ${at(x)}>▶ ${esc(x.title)} <span class="sam">${x.tag ? esc(x.tag) + " · " : ""}${x.pct}%</span></button>`).join("")
     + `<div class="saalls"><button class="saall" data-k="audiobook">🎧 Audiobooks <span class="sam">${abs.length}</span></button>
        <button class="saall" data-k="sync">📖 Read-along <span class="sam">${ra.length}</span></button></div>`;
   const go = () => { if (sideOn) toggleSide(); };
