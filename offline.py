@@ -21,6 +21,7 @@ import jobs
 
 FORMAT = 1
 KIND = "offline_book"
+REFRESH = "offline_refresh"      # same build, reusing the old bundle's dictionary/kanji/grammar answers (sync.py)
 S = None                 # the server module (set by setup / handle)
 _LOCK = threading.Lock()
 _SYNC_LOCK = threading.Lock()
@@ -39,7 +40,8 @@ def enc(s):
 def _book_jobs(device=None):
     """Newest offline_book job per tid."""
     out = {}
-    for j in jobs.list_jobs(device=device, kind=KIND, limit=200):
+    js = jobs.list_jobs(device=device, kind=KIND, limit=200) + jobs.list_jobs(kind=REFRESH, limit=200)
+    for j in sorted(js, key=lambda j: -j["id"]):
         tid = (j.get("params") or {}).get("tid")
         if tid is not None and int(tid) not in out:
             out[int(tid)] = j
@@ -48,9 +50,10 @@ def _book_jobs(device=None):
 
 # ---------------------------------------------------------------- calling the reader's own endpoints in-process
 
-def call(method, path, body=None, now=None):
+def call(method, path, body=None, now=None, device=None):
     """Run one request through server.H.route exactly as a loopback client would, without a socket.
-    -> (status, headers dict, body bytes). `now` makes a write happen at that time (synced offline events)."""
+    -> (status, headers dict, body bytes). `now` makes a write happen at that time (synced offline events);
+    `device` says which paired device the write really came from (sync.py's reading-activity log)."""
     h = object.__new__(S.H)
     raw = b"" if body is None else json.dumps(body, ensure_ascii=False).encode()
     hd = http.client.HTTPMessage()
@@ -62,6 +65,7 @@ def call(method, path, body=None, now=None):
     h.rfile, h.wfile = io.BytesIO(raw), io.BytesIO()
     h.client_address = ("127.0.0.1", 0)
     h.offline_now = now
+    h.sync_device = device
     out = {"status": None, "headers": {}}
     h.send_response = lambda code, msg=None: out.update(status=code)
     h.send_header = lambda k, v: out["headers"].__setitem__(k, v)
@@ -141,10 +145,40 @@ def build(params, report=lambda *a, **k: None):
         raise
 
 
+def _old_table(tid, name):
+    try:
+        return json.loads((bdir(tid) / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def refresh(params, report=lambda *a, **k: None):
+    """The offline_refresh job: rebuild an existing bundle, re-asking only for answers the old one doesn't have
+    (chapters, book info, word marks and the UI are always fresh). full=True or no bundle yet: a normal build."""
+    tid = int(params["tid"])
+    old = manifest(tid)
+    p = dict(params, audio=bool(params.get("audio", (old or {}).get("audio", True))))
+    if old and not params.get("full"):
+        p["reuse"] = True
+    return build(p, report)
+
+
 def _build(params, report):
     """Build: build <DATA>/offline/book_<tid>/ (into a temp folder, swapped in when verified)."""
     tid, with_audio = int(params["tid"]), bool(params.get("audio", True))
     t0 = time.time()
+    sigs = bundle_sigs(tid)              # before reading anything: a change during the build makes it stale again
+    old_man = manifest(tid) if params.get("reuse") else None
+    reuse = {n: _old_table(tid, n) for n in ("dict.json", "kanji.json", "grammar.json")} if old_man else {}
+    old_all = {k: v for t in reuse.values() for k, v in t.items()}
+    reused = 0
+
+    def cached_json(key):
+        nonlocal reused
+        if key in old_all:
+            reused += 1
+            return 200, old_all[key]
+        return call_json(key)
     with S.db() as c:
         t = c.execute("SELECT id, title, kind, removed FROM texts WHERE id=?", (tid,)).fetchone()
         if not t or t["removed"]:
@@ -208,7 +242,7 @@ def _build(params, report):
             k, w, rd = say_request(x)
             says.setdefault(k, (w, rd))
     for k, key in enumerate(keys):
-        st, d = call_json(key)
+        st, d = cached_json(key)
         if st == 200:
             dict_t[key] = d
         if k % 500 == 0:
@@ -217,7 +251,7 @@ def _build(params, report):
     kanji_err = 0
     kkeys = [f"/api/kanji?k={enc(ch)}" for ch in kanji]
     with ThreadPoolExecutor(4) as ex:       # each one is an AnkiConnect round trip: a few at a time
-        for k, (key, (st, d)) in enumerate(zip(kkeys, ex.map(call_json, kkeys))):
+        for k, (key, (st, d)) in enumerate(zip(kkeys, ex.map(cached_json, kkeys))):
             if st == 200:
                 kanji_t[key] = d
             else:
@@ -227,7 +261,7 @@ def _build(params, report):
     points = set()
     for k, s in enumerate(sents):
         key = f"/api/grammar?text={enc(s)}"
-        st, d = call_json(key)
+        st, d = cached_json(key)
         if st == 200:
             gram_t[key] = d
             points.update(m["point"] for m in d.get("matches", []))
@@ -241,7 +275,7 @@ def _build(params, report):
         for pt in todo:
             done.add(pt)
             key = f"/api/grammar/point?point={enc(pt)}"
-            st, d = call_json(key)
+            st, d = cached_json(key)
             if st == 200:
                 gram_t[key] = d
             else:
@@ -284,11 +318,25 @@ def _build(params, report):
 
     # 5. manifest, verified
     report(0.92, "checking")
-    files = []
+    files, same = [], set()
+    old_sha = {x["path"]: x for x in (old_man or {}).get("files", [])}
     for f in sorted(p for p in tmp.rglob("*") if p.is_file()):
         rel = f.relative_to(tmp).as_posix()
-        files.append({"path": rel, "bytes": f.stat().st_size, "sha256": sha256_file(f)})
-    man = {"format": FORMAT, "tid": tid, "title": t["title"], "kind": t["kind"], "built": time.time(),
+        st_new, o = f.stat(), old_sha.get(rel)
+        try:
+            st_old = (bdir(tid) / rel).stat() if o else None
+        except OSError:
+            st_old = None
+        if st_old and st_old.st_ino == st_new.st_ino and st_old.st_dev == st_new.st_dev and o["bytes"] == st_new.st_size:
+            files.append({"path": rel, "bytes": st_new.st_size, "sha256": o["sha256"]})   # same file: already verified
+            same.add(rel)
+        else:
+            files.append({"path": rel, "bytes": st_new.st_size, "sha256": sha256_file(f)})
+    built = time.time()
+    man = {"format": FORMAT, "tid": tid, "title": t["title"], "kind": t["kind"], "built": built,
+           "version": bundle_version(files), "sigs": sigs,
+           "full_built": (old_man.get("full_built") or old_man.get("built")) if old_man else built,
+           "reused_answers": reused,
            "anki_snapshot": S.IX.built, "index_version": hashlib.sha256(ui).hexdigest()[:12], "audio": with_audio,
            "files": files, "total_bytes": sum(x["bytes"] for x in files), "routes": routes,
            "tables": ["dict.json", "kanji.json", "grammar.json"], "content_types": ctypes,
@@ -297,7 +345,7 @@ def _build(params, report):
                       "word_audio": n_words},
            "expires": time.time() + keep_days() * 86400}
     for x in files:      # re-read everything before it's offered
-        if sha256_file(tmp / x["path"]) != x["sha256"]:
+        if x["path"] not in same and sha256_file(tmp / x["path"]) != x["sha256"]:
             raise RuntimeError(f"verify failed: {x['path']}")
     (tmp / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
     with _LOCK:
@@ -310,10 +358,56 @@ def _build(params, report):
         shutil.rmtree(old, ignore_errors=True)
     report(1.0, "ready", 0)
     return {"tid": tid, "total_bytes": man["total_bytes"], "files": len(files), "built": man["built"],
-            "seconds": round(time.time() - t0, 1)}
+            "version": man["version"], "reused": bool(old_man), "seconds": round(time.time() - t0, 1)}
 
 
 jobs.register(KIND, build)
+jobs.register(REFRESH, refresh)
+
+
+def bundle_version(files):
+    """Short id of a bundle's exact contents (changes iff some file's sha256 / path changes)."""
+    h = hashlib.sha256()
+    for x in sorted(files, key=lambda x: x["path"]):
+        h.update(f'{x["path"]}\0{x["sha256"]}\n'.encode())
+    return h.hexdigest()[:16]
+
+
+_anki_sig = [None, None]
+
+
+def _sha(*parts):
+    return hashlib.sha1(json.dumps(parts, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def bundle_sigs(tid):
+    """What a bundle was built from, in four cheap fingerprints (compared by sync.py to spot a stale bundle):
+    content = the book's chapters/audio, state = read marks / pins / word marks / readings / grammar choices
+    (NOT the reading position: the phone patches that itself), anki = the studied-kanji set, ui = index.html."""
+    tid = int(tid)
+    with S.db() as c:
+        t = c.execute("SELECT title, kind, status, dropped, kept, reread_from, level FROM texts WHERE id=?", (tid,)).fetchone()
+        chs = c.execute("SELECT idx, title, n_sent, chars, length(body) FROM chapters WHERE text_id=? ORDER BY idx", (tid,)).fetchall()
+        aud = c.execute("SELECT part, path, dur FROM book_audio WHERE text_id=? ORDER BY part", (tid,)).fetchall()
+        q = lambda sql, *a: tuple(c.execute(sql, a).fetchone())  # noqa: E731
+        state = [tuple(t) if t else None,
+                 q("SELECT COUNT(*), MAX(ts) FROM reads WHERE text_id=?", tid),
+                 [tuple(r) for r in c.execute("SELECT chapter, idx, hi FROM pins WHERE text_id=? ORDER BY chapter", (tid,))],
+                 q("SELECT COUNT(*), MAX(ts) FROM finished WHERE text_id=?", tid),
+                 q("SELECT COUNT(*), MAX(ts) FROM readings"),
+                 q("SELECT COUNT(*) FROM book_readings WHERE text_id=?", tid),
+                 q("SELECT COUNT(*), MAX(ts) FROM names"),
+                 q("SELECT COUNT(*), MAX(ts) FROM weak_pending"),
+                 q("SELECT COUNT(*), MAX(ts) FROM hidden_grammar"),
+                 q("SELECT COUNT(*), MAX(ts) FROM grammar_wrong")]
+    state.append(S.known_sig())
+    key = (S.IX.built, len(S.IX.kanji))
+    if _anki_sig[0] != key:
+        _anki_sig[:] = [key, _sha(sorted(k for k, v in S.IX.kanji.items() if v == "studied"),
+                                  sorted(k for k, v in S.IX.kanji.items() if v == "suspended"), len(S.IX.points))]
+    ui = hashlib.sha256((Path(S.HERE) / "index.html").read_bytes()).hexdigest()[:12]
+    return {"content": _sha([tuple(r) for r in chs], [tuple(r) for r in aud]), "state": _sha(state),
+            "anki": _anki_sig[1], "ui": ui}
 
 
 def manifest(tid):
@@ -419,7 +513,7 @@ def sync(b):
                         if e.get("tid") is not None:
                             tids.add(int(e["tid"]))
                         continue
-                result = _apply(typ, e, ts)
+                result = _apply(typ, e, ts, device)
                 with S.db() as c:
                     c.execute("INSERT OR IGNORE INTO offline_events VALUES(?,?,?,?,?,?,?,?,?)",
                               (key, device, typ, e.get("tid"), e.get("ch"), json.dumps(e.get("idx")), ts, time.time(), result))
@@ -434,9 +528,9 @@ def sync(b):
     return {"applied": applied, "skipped": skipped, "errors": errors, "positions": positions(tids)}
 
 
-def _apply(typ, e, ts):
+def _apply(typ, e, ts, device=None):
     if typ == "lookup":
-        st, _h, out = call("POST", "/api/lookup", e.get("body") or {}, now=ts)
+        st, _h, out = call("POST", "/api/lookup", e.get("body") or {}, now=ts, device=device)
         if st != 200:
             raise RuntimeError(out[:200].decode(errors="replace"))
         return "applied"
@@ -464,7 +558,7 @@ def _apply(typ, e, ts):
         path = f"/api/texts/{tid}/{typ}"
     else:
         raise ValueError(f"unknown event type {typ!r}")
-    st, _h, out = call("POST", path, body, now=ts)
+    st, _h, out = call("POST", path, body, now=ts, device=device)
     if st != 200:
         raise RuntimeError(out[:200].decode(errors="replace"))
     return "applied"

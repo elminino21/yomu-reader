@@ -261,3 +261,8 @@ the event's `ts` as the time (so reading stats land on the day you read). Idempo
 
 Answer: `{applied, skipped, errors:[{i, error}], positions: {"<tid>": {ch, idx, ts}}}` — the server's place for
 every book in the batch after applying; the app can drop the events it sent once it gets a 200.
+
+## 9. Always-on sync
+
+See `docs/sync-api.md`: `GET /api/sync/state`, `POST /api/sync/ack`, the manifest's `version` / `sigs`, and the
+`offline_refresh` job that keeps prepared bundles current automatically.

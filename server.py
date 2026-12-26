@@ -35,6 +35,8 @@ from sudachipy import Dictionary, SplitMode
 import auth   # device pairing + tokens + extra listeners (mobile)
 import jobs   # persistent queue for slow work (mobile)
 import offline  # offline book bundles for the phone app + /api/offline/sync (mobile)
+import sync     # always-on phone sync: /api/sync/*, reading-activity log, stale-bundle refresh (mobile)
+import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 
 HERE = Path(__file__).resolve().parent
 # READER_DB / READER_PORT let tests run on a copy without touching your data
@@ -114,7 +116,8 @@ DEFAULT_CONFIG = {
 # AnkiConnect actions this helper may call. Reading only, except the three used by the
 # "＋ Add to kanji deck / today's reviews" buttons (you confirm each click).
 ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "guiBrowse",
-                "setDueDate", "unsuspend", "addNote", "getReviewsOfCards"}
+                "setDueDate", "unsuspend", "addNote", "getReviewsOfCards",
+                "sync"}       # sync = AnkiWeb sync (ankisync.py); changes nothing in the collection itself
 
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
 READING_FIXES = {"私": "わたし", "一杯": "いっぱい", "一人": "ひとり", "二人": "ふたり",
@@ -393,6 +396,7 @@ def anki(action, **params):
     r = json.load(urllib.request.urlopen(req, timeout=60))
     if r.get("error"):
         raise RuntimeError(f"{action}: {r['error']}")
+    ankisync.changed(action)        # a write → AnkiWeb sync shortly after (no-op for reads)
     return r["result"]
 
 
@@ -4134,6 +4138,7 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, body, ctype="application/json; charset=utf-8"):
+        self._status = code
         if not isinstance(body, (bytes, bytearray)):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
@@ -4192,13 +4197,19 @@ class H(BaseHTTPRequestHandler):
             self.send(500, {"error": str(ex)})
 
     def route(self, method):
+        self._status = 200
+        probe = sync.before(self, method)      # mobile: who moved the place / marked read (conflict detection)
+        self._route(method)
+        sync.after(self, probe)
+
+    def _route(self, method):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         p = u.path
         # ---- mobile: device auth for every non-loopback request (static, audio, media too), then auth/jobs endpoints
         if not auth.check(self, p):
             return
-        if auth.route(self, method, p, q) or jobs.route(self, method, p, q):
+        if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q):
             return
         # ---- end mobile
         if method == "GET" and p in ("/", "/index.html"):
@@ -4901,6 +4912,8 @@ def main():
     auth.setup(DB_PATH, CFG, save_settings)
     jobs.setup(DB_PATH)
     jobs.start()
+    sync.setup(sys.modules[__name__])
+    ankisync.setup(anki)
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
     extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses
     auth.Listeners(H, port, extra).serve()
