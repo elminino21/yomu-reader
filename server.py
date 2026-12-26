@@ -5276,6 +5276,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20)), int(q.get("ch") or 0)))
         if p == "/api/kanji_meet":
             return self.send(200, kanji_meet(int(q.get("limit", 150))))
+        if method == "GET" and p == "/api/version":     # the page reloads itself when this changes (phone app: new UI without a restart)
+            return self.send(200, {"v": int(max((HERE / f).stat().st_mtime for f in ("index.html", "stats.html")))})
         if method == "GET" and p == "/stats":
             return self.send(200, (HERE / "stats.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/api/known_history":

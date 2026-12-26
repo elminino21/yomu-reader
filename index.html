@@ -6003,6 +6003,21 @@ document.addEventListener("keydown", e => {
   if (e.key === "+" || e.key === "=") zoom(+1);
   if (e.key === "-" || e.key === "_") zoom(-1);
 });
+// 🔄 new version of the reader on the Mac → reload when you come back to the app/tab (never in the middle of listening)
+(() => {
+  let v0 = null;
+  const check = async () => {
+    try {
+      const {v} = await (await fetch("/api/version", {cache: "no-store"})).json();
+      if (v0 == null) { v0 = v; return; }
+      const busy = (player && player.audio && !player.audio.paused) || (typeof AB !== "undefined" && AB.ns?.playing) || document.querySelector(".gx-back, .cp-back, .bcard-back, textarea:focus, input:focus");
+      if (v !== v0 && !busy) { flushPos?.(); location.reload(); }
+    } catch {}
+  };
+  check();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+  setInterval(() => { if (document.visibilityState === "visible") check(); }, 10 * 60 * 1000);
+})();
 if (window.YomuNative) { document.documentElement.classList.add("native"); setTimeout(() => sideOn && loadSideAudio(), 0); }   // the phone app: no Mac drop-folder card
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
