@@ -145,6 +145,9 @@ body.sdopen #sideShow .bg i:nth-child(3){top:5px;width:10px;transform:translateX
 #sdrawer a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none;font-size:14px}
 #sdrawer a:hover,#sdrawer a.on{background:var(--bg)}#sdrawer .ic{width:20px;text-align:center}
 body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
+
+.lvtab td.goal{white-space:nowrap}.lvtab td.goal.ok b{color:var(--known)}
+.lvtab .gbar{height:4px;border-radius:3px;background:var(--line);margin-top:3px;max-width:140px}.lvtab .gbar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 </style>
 </head>
 <body>
@@ -432,10 +435,27 @@ function drawLisBars() {
 
 // ------------------------------------------------ words: known over time + JLPT table
 let knownRange = store.get("knownRange", 90);
+
+// 🎯 per JLPT level: what you know out of the level's list, and the commonly quoted totals you need for each test
+const GOALS = {words: {N5: 800, N4: 1500, N3: 3750, N2: 6000, N1: 10000}, kanji: {N5: 100, N4: 300, N3: 650, N2: 1000, N1: 2000}};
+function levelTable(by, kind, extraKnown) {
+  if (!by) return "";
+  const pct = (x, y) => y ? Math.round(x / y * 100) : 0;
+  let ck = 0, cl = 0;
+  const rows = LV.map(l => { const x = by[l]; if (!x) return ""; ck += x.known; cl += x.list;
+    const cum = ck + (l === "N1" ? (extraKnown || 0) : 0), goal = GOALS[kind][l], ok = cum >= goal;
+    return `<tr><td><span class="lvb">${l}</span></td>
+      <td style="width:30%"><div class="pbar"><i style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%;background:var(--l${l[1]})"></i></div></td>
+      <td><b>${n(x.known)}</b> <span class="hint">/ ${n(x.list)} · ${pct(x.known, x.list)}%</span></td>
+      <td class="goal ${ok ? "ok" : ""}"><b>${n(cum)}</b> <span class="hint">/ ${n(goal)}</span>${ok ? " ✓" : `<div class="gbar"><i style="width:${Math.min(100, pct(cum, goal))}%"></i></div>`}</td></tr>`; }).join("");
+  return `<table class="lvtab"><tr><th>Level</th><th></th><th>Known in the level's list</th><th title="All you know up to this level, against the total usually quoted for passing that JLPT level">Toward the ${kind === "words" ? "word" : "kanji"} goal</th></tr>${rows}</table>
+    <p class="hint">Goal = the ${kind === "words" ? "vocabulary" : "kanji"} usually quoted as needed for each JLPT level (cumulative: N5 ${n(GOALS[kind].N5)} … N1 ${n(GOALS[kind].N1)}). “Toward the goal” counts everything you know up to that level${extraKnown ? ` (the N1 row also counts the ${n(extraKnown)} you know that aren't on any list)` : ""}.</p>`;
+}
 function detailWords(el) {
   const w = D.summary.words, pct = (x, y) => y ? Math.round(x / y * 100) : 0;
   let ck = 0, cl = 0;
   el.innerHTML = `<h2>Words you know</h2>
+    <h3>By JLPT level</h3>${levelTable(w.by_level, "words", w.off_list)}
     <div class="kpis"><div class="kpi"><div class="k">Words known</div><div class="v">${n(w.known)}</div><div class="d">${n(w.from_kanji)} kanji · ${n(w.marked)} marked · ${n(w.learned)} learned</div></div>
       <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div></div>
       <div class="kpi"><div class="k">JLPT words N5–N2</div><div class="v">${pct(w.upto_n2.known, w.upto_n2.list)}%</div><div class="d">${n(w.upto_n2.known)} of ${n(w.upto_n2.list)}</div></div></div>
@@ -444,12 +464,6 @@ function detailWords(el) {
     <h3>Over time</h3>
     <div class="seg" id="kr">${[[30, "1M"], [90, "3M"], [365, "1Y"], [0, "All"]].map(([v, l]) => `<button data-r="${v}">${l}</button>`).join("")}</div>
     <div id="kline" class="chart" style="margin-top:8px"></div>
-    <h3>JLPT words by level</h3>
-    <table><tr><th>Level</th><th></th><th>Known</th><th>Left</th><th class="hide-s">Up to this level</th></tr>
-    ${LV.map(l => { const x = w.by_level[l]; ck += x.known; cl += x.list;
-      return `<tr><td><span class="lvb">${l}</span></td><td style="width:34%"><div class="pbar"><i style="width:${Math.max(x.known ? 1 : 0, pct(x.known, x.list))}%;background:var(--l${l[1]})"></i></div></td>
-        <td><b>${n(x.known)}</b> <span class="hint">/ ${n(x.list)} · ${pct(x.known, x.list)}%</span></td><td>${n(x.list - x.known)}</td>
-        <td class="hide-s hint">${n(ck)} / ${n(cl)} · ${n(cl - ck)} left</td></tr>`; }).join("")}</table>
     ${w.recent.length ? `<h3>Recently added</h3><div class="chips">${w.recent.map(x => `<span class="chip">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : ""}`;
   el.querySelectorAll("#kr button").forEach(b => { b.classList.toggle("on", +b.dataset.r === knownRange); b.onclick = () => { knownRange = +b.dataset.r; store.set("knownRange", knownRange); el.querySelectorAll("#kr button").forEach(x => x.classList.toggle("on", x === b)); drawKnown(); }; });
   drawKnown();
@@ -514,7 +528,9 @@ function detailKanji(el) {
   const k = D.kanji;
   if (!k) { el.innerHTML = `<h2>Kanji</h2><p class="empty">Couldn't load kanji data.</p>`; return; }
   const bar = (label, v, strong) => `<div class="mixrow"><span>${label}</span><div class="pbar" style="flex:1"><i style="width:${v}%;background:${strong ? "var(--accent)" : "color-mix(in srgb,var(--accent) 45%,var(--bg))"}"></i></div><b style="width:52px;text-align:right">${v}%</b></div>`;
-  el.innerHTML = `<h2>Kanji in what you read</h2>
+  el.innerHTML = `<h2>Kanji you've studied</h2>
+    <h3>By JLPT level</h3>${levelTable(k.by_level, "kanji", k.by_level && k.by_level.off_list)}
+    <h2 style="margin-top:22px">Kanji in what you read</h2>
     <p class="hint">Out of ${n(k.total)} kanji in your library (books, manga, articles), counting repeats.</p>
     <div class="cover">${bar("You know now", k.coverage, true)}${Object.entries(k.if_learned).map(([m, v]) => bar(`+ the next ${m}`, v)).join("")}</div>
     <h3>Kanji you meet most but haven't studied <span class="hint" style="text-transform:none;letter-spacing:0">(${n(k.unstudied_kinds)} in total)</span></h3>

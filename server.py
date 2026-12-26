@@ -1417,7 +1417,33 @@ def kanji_meet(limit=150):
             "coverage": round(covered / total * 100, 1) if total else 0, "total": total,
             # how much of the kanji you'd recognize if you learned the top 50 / 100 / 250 next
             "if_learned": {str(m): round((covered + sum(n for _, n in todo[:m])) / total * 100, 1) if total else 0
-                           for m in (50, 100, 250, 500)}}
+                           for m in (50, 100, 250, 500)},
+            "by_level": kanji_by_level(studied)}
+
+
+_KLV = {}
+
+
+def kanji_by_level(studied):
+    """Studied kanji per JLPT level (levels from the offline kanji dictionary) out of each level's list."""
+    if not _KLV:
+        try:
+            for ch, st in dict_con().execute("SELECT character, stats FROM kanji"):
+                try:
+                    lv = json.loads(st or "{}").get("jlpt")
+                except json.JSONDecodeError:
+                    lv = None
+                if lv in ("N5", "N4", "N3", "N2", "N1"):
+                    _KLV.setdefault(ch, lv)
+        except sqlite3.Error:
+            return {}
+    out = {lv: {"known": 0, "list": 0} for lv in ("N5", "N4", "N3", "N2", "N1")}
+    for ch, lv in _KLV.items():
+        out[lv]["list"] += 1
+        if ch in studied:
+            out[lv]["known"] += 1
+    out["off_list"] = sum(1 for k in studied if k not in _KLV)
+    return out
 
 
 def reading_stats():
