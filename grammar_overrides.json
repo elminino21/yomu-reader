@@ -12,7 +12,7 @@
   "repeat: the word right after the first part must also be one of the 3 tokens before the match (あることはある). not_in_span: token surfaces that may not be inside the match.",
   "before_re / not_before_re / after_re / not_after_re: regular expressions on the text right before (ending there) / right after (starting there) the match. count: {literal: n} the sentence must contain it n times. after_pos: part of speech of the next token. voiced: compare anchors with dakuten (たって ≠ だって).",
   "off: never matched automatically.",
-  "note: why. Audited with tools/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
+  "note: why. Audited with tests/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
  ],
  "points": {
   "〜ようではないか": {
