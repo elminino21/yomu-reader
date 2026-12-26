@@ -488,6 +488,13 @@ body.gxlock{overflow:hidden}
 .gx .gcard .rel button.on{border-color:var(--gc);background:color-mix(in srgb,var(--gc) 25%,transparent)}.gx .gcard .rel .rl{font-size:12px;color:var(--muted)}
 .gx .gcard .relbox .gcard{margin-top:10px;border-left-style:dashed}
 .gx .gcard .explain{font-size:14px}
+.gx .cards.one{display:block}.gx .gxone{max-width:960px;margin:0 auto}
+.gx .gxp{font-size:16px;padding-bottom:30px}.gx .gxp .gtop{margin:4px 0 16px;padding:16px 20px 14px}.gx .gxp .gtop h1{font-size:30px}
+.gx .gxp .gmean2{margin:-8px 0 14px;padding:0 20px;font-size:18px}.gx .gxp .grel{padding:0 20px;margin:0 0 10px}
+.gx .gxp .gxmeta{padding:0 20px;font-size:13px;color:var(--muted)}.gx .gxp h3{margin:22px 0 10px}
+.gx .gxp .gfull{font-size:13px;color:var(--accent);text-decoration:none;margin-left:6px}
+.gx .gxp .gxbackp{font-size:13px;margin:0 0 6px}.gx .gxp .gxmore{margin:6px 0 0}
+.gx .legend button.on{box-shadow:0 0 0 2px var(--gc)}
 .gpanel .src{font:18px/1.9 "Hiragino Mincho ProN",serif;margin-bottom:8px}
 .gm{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:6px;cursor:pointer}
 .gm:hover,.gm.on{background:var(--bg)}
@@ -4668,55 +4675,57 @@ async function expandGrammar(i) {
   back.innerHTML = `<div class="gx"><div class="gxtop"><div class="gxhead"><b>文 Grammar in this sentence</b><span class="hint">${pts.length} pattern${pts.length > 1 ? "s" : ""} from your Anki decks · click one to light it up</span><span class="sp"></span><button class="x" title="Close (Esc)">✕ Close</button></div>
     <div class="gxsent text${textCls()}">${sentHTML}</div>
     <div class="legend">${pts.map(p => `<button data-g="${p.gi}" style="--gc:${p.col}">${p.level ? `<b>${p.level}</b> ` : ""}${esc(p.point)}</button>`).join("")}</div></div>
-    <div class="cards">${pts.map(p => `<div class="gcard" id="gxc${p.gi}" style="--gc:${p.col}"><div class="ld sm"><i class="spin"></i></div></div>`).join("")}</div></div>`;
+    <div class="cards one"><div class="gxone" id="gxone"></div></div></div>`;
   document.body.appendChild(back); document.body.classList.add("gxlock");
   const close = () => { back.remove(); document.body.classList.remove("gxlock"); removeEventListener("keydown", onKey, true); };
   const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   addEventListener("keydown", onKey, true);
   back.onclick = e => { if (e.target === back || e.target.closest(".gxhead .x")) close(); };
+  const box = back.querySelector("#gxone");
   const light = gi => {
     back.querySelectorAll(".gxsent mark").forEach(m => { m.classList.toggle("glow", +m.dataset.g === gi); m.classList.toggle("dim", gi != null && +m.dataset.g !== gi); });
     back.querySelectorAll(".legend button").forEach(b => b.classList.toggle("on", +b.dataset.g === gi));
   };
+  // ONE point described at a time (the tags above pick which); a related point opens in the same place, with a way back
+  const cache = {};
+  const load = point => cache[point] ||= api("/api/grammar/page?point=" + encodeURIComponent(point)).catch(() => null);
+  let trail = [];
+  const show = async (point, alts = [], fromRel = false) => {
+    if (!fromRel) trail = [];
+    box.innerHTML = `<div class="gpage gxp">${loadingHTML()}</div>`;
+    const d = await load(point);
+    if (!box.isConnected) return;
+    if (!d) { box.innerHTML = `<p class="empty">Couldn't load ${esc(point)} (is Anki running?)</p>`; return; }
+    const ex = d.all_examples || d.examples || [], many = ex.length > 6;
+    box.innerHTML = `<div class="gpage gxp" data-lv="${esc(d.level || "")}">
+      ${trail.length ? `<button class="gxbackp">← ${esc(trail[trail.length - 1])}</button>` : ""}
+      <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1>${esc(d.point)}</h1>
+        ${d.weak && d.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}<span style="flex:1"></span>
+        ${weakButton(d.point, d.weak)}<a class="gfull" href="#grammar/${encodeURIComponent(d.point)}" title="Open its full page">⤢ Full page</a></div>
+      ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
+      ${d.related && d.related.length ? `<div class="grel"><span class="grl">Related</span><div class="gchips">${d.related.map(r => `<a href="#" data-rp="${esc(r.point)}" title="${esc(r.meaning || "")}">${r.level ? `<small>${r.level}</small>` : ""}${esc(r.point)}</a>`).join("")}</div></div>` : ""}
+      <div class="gxmeta">seen in your reading ${d.low ? "(not counted)" : (d.seen || 0) + "×"}${d.notes ? ` · ${d.reviewed || 0}/${d.notes} Anki cards reviewed` : ""}${alts.length ? ` · same words could also be ${alts.map(a => esc(a.point)).join(", ")}` : ""}</div>
+      ${d.explain ? `<h3>How it works</h3><div class="explain"></div>` : ""}
+      ${ex.length ? `<h3>Your deck's sentences (${ex.length})</h3>` + ex.map((x, k) => `<div class="gex${k >= 6 ? " more" : ""}"${k >= 6 ? " hidden" : ""}><button class="say" data-k="${k}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">${SPK_SVG}</button>
+          <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div></div></div>`).join("")
+        + (many ? `<button class="gxmore">Show all ${ex.length}</button>` : "") : ""}
+    </div>`;
+    const exEl = box.querySelector(".explain");
+    if (exEl) { exEl.innerHTML = d.explain; exEl.querySelectorAll("details").forEach(x => { if (/related/i.test(x.querySelector("summary")?.textContent || "")) x.remove(); }); styleExplain(exEl, d.point); }
+    bindWeak(box, () => { delete cache[point]; show(point, alts, fromRel); });
+    box.querySelectorAll(".say").forEach(b => b.onclick = () => { const x = ex[+b.dataset.k];
+      gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp)); });
+    box.querySelector(".gxmore")?.addEventListener("click", e => { box.querySelectorAll(".gex.more").forEach(x => x.hidden = false); e.target.remove(); });
+    box.querySelectorAll("[data-rp]").forEach(a => a.onclick = e => { e.preventDefault(); trail.push(d.point); show(a.dataset.rp, [], true); box.scrollIntoView({block: "start"}); });
+    box.querySelector(".gxbackp")?.addEventListener("click", () => { const prev = trail.pop(); show(prev, [], trail.length > 0); });
+    box.querySelector(".gfull")?.addEventListener("click", () => close());
+  };
   back.querySelectorAll(".legend button, .gxsent mark").forEach(b => b.onclick = e => {
     if (b.closest(".gxsent") && e.target.closest(".w")) return;     // a word in the sentence: its usual popup
-    const gi = +b.dataset.g, card = back.querySelector("#gxc" + gi);
-    light(gi); card.scrollIntoView({block: "nearest", behavior: "smooth"});
-    card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 900);
+    const gi = +b.dataset.g; light(gi); show(pts[gi].point, pts[gi].alts);
   });
-  // each point's full card
-  const exHTML = x => { let out = "", pos = 0; for (const [b, e] of (x.spans || [])) { out += esc(x.jp.slice(pos, b)) + `<mark class="gp">${esc(x.jp.slice(b, e))}</mark>`; pos = e; } return out + esc(x.jp.slice(pos)); };
-  const cardHTML = (d, alts = []) => `
-    <h4>${d.level ? `<span class="lv">${d.level}</span>` : ""}${esc(d.point)}<span class="sp" style="flex:1"></span>${weakButton(d.point, d.weak)}</h4>
-    ${d.meaning ? `<div class="gmean">${esc(d.meaning)}</div>` : ""}
-    <div class="hint">seen in your reading ${d.seen}× · ${d.reviewed}/${d.notes} of its Anki cards reviewed</div>
-    ${alts.length ? `<div class="hint">Same words could also be: ${alts.map(a => esc(a.point)).join(", ")}</div>` : ""}
-    <div class="rel"><span class="rl">Related in your deck:</span>${d.related.length ? d.related.map(r => `<button data-rp="${esc(r.point)}" title="${esc(r.meaning || "")} · click to open it here">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("") : `<span class="rl">none found</span>`}</div><div class="relbox"></div>
-    ${d.explain ? `<div class="gsec">How it works</div><div class="explain">${d.explain}</div>` : ""}
-    ${d.examples.length ? `<div class="gsec">Examples from your Anki cards</div>` + d.examples.map(x => `<div class="ex">${exHTML(x)}<small>${esc(x.en)} · <a href="#" data-nid="${x.nid}">open in Anki</a></small></div>`).join("") : ""}`;
-  const bindCard = (box, point) => {
-    box.querySelectorAll(".explain").forEach(x => styleExplain(x, point));
-    bindWeak(box, () => fill(box, point));
-    box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
-    box.querySelectorAll(":scope > .rel button[data-rp]").forEach(b => b.onclick = async () => {
-      const rb = box.querySelector(":scope > .relbox"), rp = b.dataset.rp;
-      const open = rb.querySelector(`[data-point="${CSS.escape(rp)}"]`);
-      if (open) { open.remove(); b.classList.remove("on"); return; }
-      setTimeout(() => sub.scrollIntoView({block: "nearest", behavior: "smooth"}), 50);
-      b.classList.add("on");
-      const sub = document.createElement("div"); sub.className = "gcard"; sub.dataset.point = rp; sub.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
-      rb.appendChild(sub);
-      const d = await api("/api/grammar/point?point=" + encodeURIComponent(rp)).catch(() => null);
-      if (!d) { sub.innerHTML = `<div class="empty">Couldn't load ${esc(rp)}</div>`; return; }
-      sub.innerHTML = cardHTML(d); bindCard(sub, rp);
-    });
-  };
-  const fill = async (box, point, alts) => {
-    const d = await api("/api/grammar/point?point=" + encodeURIComponent(point)).catch(() => null);
-    if (!d) { box.innerHTML = `<div class="empty">Couldn't load ${esc(point)} (is Anki running?)</div>`; return; }
-    box.innerHTML = cardHTML(d, alts); bindCard(box, point);
-  };
-  pts.forEach(p => fill(back.querySelector("#gxc" + p.gi), p.point, p.alts));
+  if (pts.length) { light(0); show(pts[0].point, pts[0].alts); }
+  pts.forEach(p => load(p.point));      // the other tags are ready by the time you click them
 }
 
 // ---- 🤖 Ask AI: a tutor for one sentence (understand it, grammar, translation, examples, try your own; speak 🎤 or type)
@@ -5266,6 +5275,7 @@ const markSpans = x => {
   return out + esc(x.jp.slice(pos));
 };
 // the sentence with furigana from the reader's own token rendering, the point highlighted
+const SPK_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const exJP = x => !x.toks ? markSpans(x)
   : x.toks.map(t => { const h = wordHTML(t); return (x.spans || []).some(([b, e]) => t.b < e && t.e > b) ? `<mark class="gp">${h}</mark>` : h; }).join("");
 function gpSay(url) {
