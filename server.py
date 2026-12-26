@@ -1364,7 +1364,7 @@ def book_kanji(tid, limit=20, ch=0):
             bodies = [r[0]] if r else []
     cnt = Counter(ch for b in bodies for ch in (b or "") if "\u4e00" <= ch <= "\u9fff")
     total = sum(cnt.values()) or 1
-    studied = {k for k, st in IX.kanji.items() if st == "studied"}
+    studied = {k for k, st in IX.kanji.items() if st == "studied"} | marked_known_kanji()
     known = sum(n for k, n in cnt.items() if k in studied)
     todo = [(k, n) for k, n in cnt.most_common() if k not in studied][:limit]
     out, run = [], known
@@ -1374,6 +1374,13 @@ def book_kanji(tid, limit=20, ch=0):
         out.append({"k": k, "n": n, "status": IX.kanji.get(k, "missing"),
                     "meaning": ", ".join(list(dict.fromkeys(m.strip().lower() for x in (d.get("meanings") or []) for m in str(x).split(",") if m.strip()))[:3]), "coverage_after": round(run * 100 / total, 1)})
     return {"tid": tid, "distinct": len(cnt), "known_pct": round(known * 100 / total, 1), "kanji": out}
+
+
+def marked_known_kanji():
+    """Single kanji you marked ✓ known (you know them, even if your kanji deck hasn't reached them)."""
+    with db() as c:
+        return {r[0] for r in c.execute("SELECT word FROM words WHERE state='known' AND length(word)=1")
+                if "\u4e00" <= r[0] <= "\u9fff"}
 
 
 def kanji_meet(limit=150):
@@ -1402,7 +1409,8 @@ def kanji_meet(limit=150):
             _KANJI_MEET.update(key=key, data=(lib, read))
     lib, read = _KANJI_MEET["data"]
     studied = {k for k, st in IX.kanji.items() if st == "studied"}
-    todo = [(k, n) for k, n in lib.most_common() if k not in studied]
+    known_marks = marked_known_kanji()          # ✓ "I know it" on a kanji you never studied in the deck
+    todo = [(k, n) for k, n in lib.most_common() if k not in studied and k not in known_marks]
     out = []
     for k, n in todo[:limit]:
         try:

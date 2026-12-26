@@ -679,7 +679,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .cpt{display:flex;gap:6px}.cpt button{font-size:15px;padding:6px 14px;border-radius:999px}.cpt button.on{background:var(--accent,#d98b4a);color:#1a1a1a;border-color:transparent}
 .cpb{overflow:auto;padding:14px 18px 18px;font-size:16px}.cpb .gmr .pt{font-size:20px}.cpb .gmr .mn{font-size:14px}
 .cpb table.kw{width:100%;border-collapse:collapse}.cpb .kw td{padding:8px 6px;border-bottom:1px solid var(--line)}.cpb .kw .w{font-size:24px}.cpb .kw rt{font-size:12px;color:var(--muted)}
-.cpb .bki b{font-size:30px;cursor:pointer}.cpb .bkl{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}.cpb .bki .m{white-space:normal;overflow:visible;text-overflow:clip;font-size:14px}.cp-back~.pop{z-index:70}.cpfoot{margin-top:14px}
+.cpb .bki b{font-size:30px;cursor:pointer}.bkknow{padding:2px 8px;margin-left:4px}.cpb .bkl{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}.cpb .bki .m{white-space:normal;overflow:visible;text-overflow:clip;font-size:14px}.cp-back~.pop{z-index:70}.cpfoot{margin-top:14px}
 @media (max-width:640px){.cpanel{max-height:94vh}.cph .hint{display:none}}
 .bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
@@ -1076,6 +1076,12 @@ function tanukiSVG(kind) {
     <g class="tk-q"><text x="122" y="20" class="tk-qm">?</text><text x="138" y="8" class="tk-qm sm">?</text></g>`;
   return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Lost tanuki">${tail}${body}${head}${map}</svg>`;
 }
+// ✓ "I know this kanji" in any kanji list: marked known, removed from the list (Anki untouched)
+document.addEventListener("click", async e => {
+  const b = e.target.closest(".bkknow"); if (!b) return;
+  e.stopPropagation(); const row = b.closest(".bki"); const k = row?.dataset.k; if (!k) return;
+  try { await api("/api/word", {word: k, state: "known"}); row.remove(); toast(`✓ ${k} marked known`); } catch (err) { toast(err.message); }
+}, true);
 // 🦝 the lost tanuki for "nothing found" places
 const loadingHTML = (msg = "") => `<div class="ld"><i class="spin"></i>${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
 const lostHTML = msg => `<div class="tk-empty">${tanukiSVG("lost")}<p class="hint">${msg}</p></div>`;
@@ -1447,7 +1453,7 @@ async function bookCard({tid, pick}) {
     const at = n => d.kanji[Math.min(n, d.kanji.length) - 1]?.coverage_after;
     box.innerHTML = `<p class="hint">You already know <b>${d.known_pct}%</b> of the kanji you'll meet in this book (${d.distinct} different ones). Learning the top 10 below brings it to <b>${at(10)}%</b>, the top 20 to <b>${at(20)}%</b>.</p>
       <div class="bkl">${d.kanji.map(k => `<div class="bki" data-k="${esc(k.k)}"><b>${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}</span><span class="n">${k.n}×</span>
-        <button class="bkadd" title="${k.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${k.status === "missing" ? "＋ Add" : "＋ Today"}</button></div>`).join("")}</div>
+        <button class="bkadd" title="${k.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${k.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list">✓</button></div>`).join("")}</div>
       <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
     const add = async (row) => {
       const b = row.querySelector(".bkadd"); if (b.disabled) return;
@@ -2517,7 +2523,7 @@ async function showKeyWords(tab) {
       box.innerHTML = !d.kanji.length ? `<p class="hint">You've studied every kanji from here to the end. 🎉</p>`
         : `<p class="hint">Kanji you haven't studied that you'll meet most from here to the end. You know <b>${d.known_pct}%</b> of the kanji ahead; the top 10 bring it to <b>${at(10)}%</b>. Tap a kanji for its card, mnemonic and words.</p>
         <div class="bkl">${d.kanji.map(x => `<div class="bki" data-k="${esc(x.k)}"><b>${esc(x.k)}</b><span class="m">${esc(x.meaning || "")}</span><span class="n">${x.n}×</span>
-          <button class="bkadd" title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${x.status === "missing" ? "＋ Add" : "＋ Today"}</button></div>`).join("")}</div>
+          <button class="bkadd" title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${x.status === "missing" ? "＋ Add" : "＋ Today"}</button><button class="bkknow" title="I already know it: off this list">✓</button></div>`).join("")}</div>
         <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
     }
     box.insertAdjacentHTML("beforeend", `<p class="hint cpfoot"><label><input type="checkbox" id="chPrevOn" ${on() ? "checked" : ""}> Show a short note when a chapter has N1/N2 grammar (it fades by itself)</label></p>`);
