@@ -3763,6 +3763,23 @@ def _wrong_match(point, toks, pos2, spans):
     """Look-alikes the token pattern alone can't tell apart."""
     name = point.split(" · ")[0]
     a, b = spans[0][0], spans[-1][1]
+    o = grammar_overrides().get(point)
+    if o:
+        nxt = toks[b][0] if b < len(toks) else ""
+        prv = toks[a - 1][0] if a > 0 else ""
+        if nxt in o.get("not_after", ()) or prv in o.get("not_before", ()):
+            return True
+        if o.get("after") and nxt not in o["after"]:
+            return True
+        if o.get("before") and prv not in o["before"]:
+            return True
+        if o.get("before_pos") and (a == 0 or toks[a - 1][4] not in o["before_pos"]):
+            return True
+        if o.get("max_gap") is not None and len(spans) > 1 and any(
+                spans[k + 1][0] - spans[k][1] > o["max_gap"] for k in range(len(spans) - 1)):
+            return True
+        if o.get("sentence_start") and any(toks[i][4] != "補助記号" for i in range(0, a)):
+            return True
     # ては (te-form + は) vs. で (particle / copula) + は:  態度ではない, 店内では
     if "ては" in name and not name.startswith("では"):
         if any(toks[i][0] == "で" and pos2[i] == "格助詞" for i in range(a, b)):
@@ -3777,17 +3794,131 @@ def _wrong_match(point, toks, pos2, spans):
     return False
 
 
-def match_grammar(text):
+_ANCHORS = {}
+_CONJ = ("動詞", "形容詞", "助動詞")
+
+
+OVERRIDES_FILE = HERE / "grammar_overrides.json"
+_OVR = {"mtime": None, "points": {}}
+
+
+def grammar_overrides():
+    """Per-point fixes from grammar_overrides.json (see its "_doc"), reloaded when the file changes."""
+    try:
+        mt = OVERRIDES_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _OVR["mtime"] != mt:
+        try:
+            _OVR["points"] = json.loads(OVERRIDES_FILE.read_text(encoding="utf-8")).get("points", {})
+        except (OSError, json.JSONDecodeError) as ex:
+            print("grammar_overrides.json:", ex)
+            _OVR["points"] = {}
+        _OVR["mtime"] = mt
+        _ANCHORS.clear()
+    return _OVR["points"]
+
+
+def grammar_low(point):
+    """Low confidence: the matcher can't find this point reliably, so it isn't highlighted or counted as seen."""
+    o = grammar_overrides().get(point) or {}
+    return bool(o.get("low") or o.get("off"))
+
+
+def grammar_anchors(point):
+    """The literal kana a match must show next to it, from the point's written forms:
+    にせよ・にしろ -> [にせよ, にしろ]; てしまう -> [てしま] (a dictionary-form ending may inflect).
+    None = don't check: a form with kanji (尤も is often written もっとも), a one-kana form (ぬ, げ),
+    or a placeholder-only form."""
+    if point in _ANCHORS:
+        return _ANCHORS[point]
+    req = (grammar_overrides().get(point) or {}).get("require")
+    if req is not None:
+        _ANCHORS[point] = [_kana(x) for x in req] or None
+        return _ANCHORS[point]
+    name = re.sub(r"[（(].*?[)）]|\[.*?\]|[①-⑳]", "", point.split(" · ")[0])
+    out = []
+    for form in re.split(r"[・／/、,]", name):
+        parts = [re.sub(r"[A-Za-zＡ-Ｚａ-ｚ0-9０-９\-]", "", x) for x in re.split(r"[〜～~…+＋\s]+|・・・+", form)]
+        parts = [x for x in parts if x]
+        if not parts:
+            continue
+        if any(has_kanji(x) for x in parts) or not re.fullmatch(r"[ぁ-ゖァ-ヺー]+", "".join(parts)):
+            out = None
+            break
+        stems = [_talk(_anchor_stem(_kana(x))) for x in parts]       # ただ〜のみ: either part will do
+        stems = [x for x in stems if len(x) >= 2]
+        if not stems:
+            out = None
+            break
+        out += [x[:3] for x in stems]       # the first three kana: 〜ようではないか -> ようで (ようではありませんか too)
+    _ANCHORS[point] = out or None
+    return _ANCHORS[point]
+
+
+def _anchor_stem(a):
+    """Drop an ending that inflects in real text: ふりをする -> ふりを (して), てもかまわない -> てもかま (いません),
+    てしまう -> てしま (った), ではなくて -> ではなく. Forms like にせよ / にしろ / ものの stay whole."""
+    if len(a) < 3:
+        return "" if a[-1:] in "うくすつぬむるぐぶて" else a     # だす / がる / びる are verbs: no literal check
+    if a.endswith("です"):
+        a = a[:-2]
+    elif a.endswith("だ"):
+        a = a[:-1]
+    if len(a) < 3:
+        return a
+    if a[-1] in "にの" and a[-2:] not in ("ずに", "ぬに"):
+        return a[:-1]        # たびに / ぶりに / なりに: の度に, ぶりの, なりの
+    if a.endswith(("する", "くる")):
+        return a[:-2]
+    if a.endswith("ない") and len(a) >= 4:
+        return a[:-3] if a[-3] in "わかさたなまらがばあ" else a[:-2]
+    if a.endswith("って") and len(a) >= 4:
+        return a[:-2]
+    if a[-1] in "うくすつぬむるぐぶいて":
+        return a[:-1]
+    return a
+
+
+def _talk(h):
+    return h.replace("もん", "もの").replace("って", "と").replace("じゃ", "では")
+
+
+_UNVOICE = str.maketrans("がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ", "かきくけこさしすせそたちつてとはひふへほはひふへほ")
+
+
+def _anchored(point, toks, spans):
+    """True when one of the point's anchors is written at the match (as written or as read: 訳 = わけ)."""
+    anchors = grammar_anchors(point)
+    if not anchors:
+        return True
+    a, b = max(0, spans[0][0] - 3), min(len(toks), spans[-1][1] + 3)
+    # compared without dakuten (読んで/て, くらい/ぐらい), as read (訳 = わけ, 良い事 = いいこと, 何 = なに) and with
+    # spoken forms written out (もんか = ものか, っていうと = というと, じゃない = ではない)
+    surf = _kana("".join(t[0] for t in toks[a:b]))
+    read = _kana("".join(t[1] for t in toks[a:b]))
+    hay = [h.translate(_UNVOICE) for h in (surf, read, read.replace("よい", "いい").replace("なん", "なに"), _talk(surf), _talk(read))]
+    return any(x.translate(_UNVOICE) in h for x in anchors for h in hay)
+
+
+def match_grammar(text, include_low=False):
+    """Grammar points in a sentence. Low-confidence points (grammar_overrides.json) only with include_low=True."""
     toks = tokenize(text, SplitMode.A)
+    ovr = grammar_overrides()
     pos2 = _pos_detail(text)
     keys = [grammar_key(t) for t in toks]
     levels = set(CFG["grammar_levels"])
     found, rejected = [], []
     for p, e in IX.points.items():
+        o = ovr.get(p)
+        if o and (o.get("off") or (o.get("low") and not include_low)):
+            continue
         if not name_parts_present(p, text):
             continue
-        for sig in e["sigs"]:
+        for sig in e["sigs"] + ((o or {}).get("sigs_add") or []):
             spans = find_parts(keys, sig)
+            if spans and not _anchored(p, toks, spans):
+                continue             # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
             if spans and _wrong_match(p, toks, pos2, spans):
                 if not e["level"] or e["level"] in levels:
                     rejected.append((toks[spans[0][0]][5], toks[spans[-1][1] - 1][6]))

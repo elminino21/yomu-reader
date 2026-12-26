@@ -1,0 +1,43 @@
+{
+  "_doc": [
+    "Per-point fixes for the grammar matcher (server.py match_grammar). Keys are point names exactly as in the deck index.",
+    "require: literal kana (or kanji) that must be written within 3 tokens of the match, as written or as read, ignoring dakuten; replaces the anchors derived from the point's name. [] = no literal check.",
+    "not_after / not_before: token surfaces right after / before the match that mean it's a look-alike.",
+    "after / before: the token right after / before the match must be one of these.",
+    "before_pos: part of speech of the token before the match must be one of these (動詞, 名詞, 形容詞, 助動詞 ...).",
+    "max_gap: for patterns in several parts (決して…ない), at most this many tokens between parts.",
+    "sentence_start: only at the start of a sentence (punctuation before is fine).",
+    "sigs_add: extra token patterns ([[\"lemma/品詞\", ...], ...] parts) besides the ones learned from the deck.",
+    "low: low confidence. Still searchable with its own page, but not highlighted while reading and not counted as seen.",
+    "off: never matched automatically.",
+    "note: why. Audited with tools/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
+  ],
+  "points": {
+    "〜ようではないか": {"require": ["ではない", "じゃない"], "note": "volitional + ではないか: 戦おうではないか has no よう"},
+    "のではないだろうか": {"require": ["ではない", "じゃない"], "note": "の is often dropped or spoken"},
+    "そういう": {"require": ["そうい", "こうい", "ああい", "どうい", "そうゆ", "こうゆ", "ああゆ", "どうゆ"], "note": "the deck uses it for the whole こそあど family"},
+    "ほかに(も)・ほか(に)は": {"require": ["ほか"], "note": "usually written 他"},
+    "おおよそ": {"require": ["およそ"], "note": "およそ is the same word"},
+    "Verb[ない]もの(だろう)か": {"require": ["もの"], "note": "ないものだろうか / ないものか"},
+    "というところ": {"require": ["という", "といった", "とこ"], "note": "といったところ"},
+    "にしたところで": {"require": ["にした", "とした"], "note": "としたところで / としたって"},
+    "からある": {"require": ["から"], "note": "からいる / からする"},
+    "ずにはおかない": {"require": ["ずには", "ないでは"], "note": "ないではおかない"},
+    "させてもらう": {"require": ["せて", "せても"], "note": "帰らせてもらう"},
+    "させる(使役)": {"require": [], "note": "causative endings vary"},
+    "させられる(使役受身)": {"require": [], "note": "causative-passive endings vary"},
+    "じゃあるまいし": {"require": ["あるまい"], "note": "ではあるまいし / でもあるまいし"},
+    "てからというもの": {"require": ["からという"], "note": "それからというもの"},
+    "であれ": {"require": ["であれ", "であろう"], "note": "であろうと"},
+    "ねばならない": {"require": ["ねば"], "note": "ねば alone (帰らねば)"},
+    "～るまでだ": {"require": ["まで"], "note": "までのことだ"},
+    "～たまでだ": {"require": ["まで"], "note": "たまでのことだ"},
+    "にしたら": {"require": ["にした", "にすれ", "にして"], "note": "にすれば / にしてみれば"},
+    "にきがつく": {"require": ["きがつ", "気がつ", "気付", "きづ"], "note": "に is often dropped"},
+    "～のだろうか": {"require": ["だろうか", "でしょうか"], "note": "(の)だろうか"},
+    "かもしれない": {"require": ["かも"], "note": "かも alone"},
+    "～といっても": {"require": ["といっ", "と言っ"], "note": "と言っても"},
+    "ちゃう・ちゃった": {"require": ["ちゃ", "じゃ", "ちま", "じま"], "note": "飲んじゃった"},
+    "んだけど・んですが": {"require": ["んだ", "んで", "のだ", "ので"], "note": "んだが / のですが"}
+  }
+}
