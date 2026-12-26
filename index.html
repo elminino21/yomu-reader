@@ -556,7 +556,7 @@ a{color:var(--accent)}
 .bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:200;pointer-events:none;opacity:0;transition:opacity .15s;
   background:linear-gradient(90deg,transparent,var(--accent,#d98b4a),transparent);background-size:40% 100%;background-repeat:no-repeat}
-body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cursor:progress}
+body.busy{cursor:progress}
 @keyframes busyslide{from{background-position:-40% 0}to{background-position:140% 0}}
 .tanuki{--tk:var(--accent,#e0905f);--tk-d:color-mix(in srgb,var(--tk) 45%,#2a1608);--tk-ink:#2a1a10;overflow:visible}
 .tanuki *{transform-box:view-box}
@@ -590,9 +590,16 @@ body.busy::before{opacity:1;animation:busyslide 1s linear infinite}body.busy{cur
 @keyframes tk-turnmap{0%,40%,100%{transform:rotate(0)}55%,85%{transform:rotate(180deg)}}
 @keyframes tk-float{0%,100%{transform:translateY(0);opacity:.6}50%{transform:translateY(-5px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.tanuki *{animation:none!important}}
-#busyTk{position:fixed;top:10px;left:50%;width:64px;margin-left:-32px;z-index:200;pointer-events:none;opacity:0;transition:opacity .2s;
-  background:var(--pop,#222);border:1px solid var(--line,#333);border-radius:16px;padding:4px 6px 0;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-body.busyslow #busyTk{opacity:1}
+.spin{display:inline-block;width:34px;height:34px;border-radius:50%;border:3px solid color-mix(in srgb,var(--fg,#ddd) 14%,transparent);border-top-color:var(--accent);animation:spin .75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ld.sm{min-height:0;padding:12px 0}.ld.sm .spin{width:22px;height:22px;border-width:2.5px}
+.ld{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:120px;padding:24px 0;text-align:center}
+#busySpin{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:200;pointer-events:none;opacity:0;transition:opacity .15s}
+#busySpin .spin{width:44px;height:44px;border-width:4px;background:color-mix(in srgb,var(--bg,#111) 70%,transparent);box-shadow:0 0 0 10px color-mix(in srgb,var(--bg,#111) 70%,transparent)}
+body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin{opacity:0}
+.hostbusy::after{content:"";position:absolute;top:10px;right:42px;width:16px;height:16px;border-radius:50%;border:2px solid color-mix(in srgb,var(--fg,#ddd) 14%,transparent);border-top-color:var(--accent);animation:spin .75s linear infinite;z-index:5}
+.pop.hostbusy::after{right:10px}.cpanel.hostbusy,.gpanel.hostbusy{position:relative}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:1.6s}}
 .tk-loading svg{width:110px}.tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
 .btags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.btags button{font-size:13px;padding:3px 10px;border-radius:999px}
 .btags button.w{border-style:dashed}.btags .cnt{color:var(--muted);font-size:11px;margin-left:2px}.btags a{font-size:13px;color:var(--accent);text-decoration:none;margin-left:4px}
@@ -842,16 +849,21 @@ function busyOn() {
   clearTimeout(BUSY_OFF);
   if (BUSY++ > 0 || document.body.classList.contains("busy")) return;
   clearTimeout(BUSY_T);
-  BUSY_T = setTimeout(() => { document.body.classList.add("busy"); BUSY_T = setTimeout(() => document.body.classList.add("busyslow"), 1000); }, 200);
+  BUSY_T = setTimeout(() => {
+    document.body.classList.add("busy");
+    // a pop-up / panel is open → the spinner goes in its corner, not the middle of the screen
+    const host = (pop && pop.isConnected && pop) || document.querySelector(".cp-back .cpanel, .bcard-back .bcard, .gpanel, .helper");
+    if (host) { host.classList.add("hostbusy"); document.body.classList.add("busyin"); }
+  }, 300);
 }
 let BUSY_OFF = null;
 function busyOff() {
   if (--BUSY > 0) return;
   BUSY = 0; clearTimeout(BUSY_OFF);
-  BUSY_OFF = setTimeout(() => { if (BUSY) return; clearTimeout(BUSY_T); document.body.classList.remove("busy", "busyslow"); }, 250);
+  BUSY_OFF = setTimeout(() => { if (BUSY) return; clearTimeout(BUSY_T); document.body.classList.remove("busy", "busyin"); document.querySelectorAll(".hostbusy").forEach(e => e.classList.remove("hostbusy")); }, 250);
 }
 const api = async (path, body) => {
-  const fg = (Date.now() - lastAct < 1500 || document.body.classList.contains("busy")) && !BG_API.test(path);
+  const fg = (Date.now() - lastAct < 3000 || BUSY > 0 || document.body.classList.contains("busy")) && !BG_API.test(path);
   if (fg) busyOn();
   try {
     const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -903,9 +915,9 @@ function tanukiSVG(kind) {
   return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Lost tanuki">${tail}${body}${head}${map}</svg>`;
 }
 // 🦝 the lost tanuki for "nothing found" places
-const loadingHTML = (msg = "") => `<div class="tk-empty tk-loading">${tanukiSVG("read")}${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
+const loadingHTML = (msg = "") => `<div class="ld"><i class="spin"></i>${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
 const lostHTML = msg => `<div class="tk-empty">${tanukiSVG("lost")}<p class="hint">${msg}</p></div>`;
-addEventListener("DOMContentLoaded", () => document.body.insertAdjacentHTML("beforeend", `<div id="busyTk" aria-hidden="true">${tanukiSVG("read")}</div>`));
+addEventListener("DOMContentLoaded", () => document.body.insertAdjacentHTML("beforeend", `<div id="busySpin" aria-hidden="true"><i class="spin"></i></div>`));
 const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
@@ -1148,6 +1160,7 @@ async function showLibrary(series) {
   cur = null; inNHK = false;
   // everything the gallery needs, fetched at the same time (not one after another)
   const fresh = !libItems.length || Date.now() - (window.libItemsAt || 0) > 20000;
+  if (!libItems.length) $("#view").innerHTML = loadingHTML();
   const [texts, pk, fv, media, abs] = await Promise.all([fresh ? api("/api/texts") : null, api("/api/picks").catch(() => []),
     api("/api/favorites").catch(() => []), api("/api/media").catch(() => ({items: []})), api("/api/audiobooks").catch(() => ({items: []}))]);
   if (texts) { libItems = texts; window.libItemsAt = Date.now(); }
@@ -1250,7 +1263,7 @@ async function bookCard({tid, pick}) {
       ${tid ? volsHTML(tid, info) : ""}
       ${tagsHTML((libItems.find(i => i.id === tid) || {}).genre || info?.ai?.genre || pick?.ai?.genre || "", title, info?.kind)}
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
-      ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><span class="hint">Counting the kanji in this book…</span></div></details>` : ""}
+      ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
       <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
@@ -1526,6 +1539,7 @@ let knownRange = store.get("knownRange", 90);
 async function loadKnownChart(range = knownRange) {
   knownRange = range; store.set("knownRange", range);
   const box = $("#knownBox"); if (!box) return;
+  if (!box.querySelector("svg")) box.innerHTML = loadingHTML();
   let d;
   try { d = await api("/api/known_history?days=" + (range || 3650)); } catch { box.innerHTML = `<p class="empty">Couldn't load.</p>`; return; }
   const days = d.days; if (!$("#knownBox")) return;
@@ -1679,6 +1693,7 @@ async function loadCalendar(month) {
 
 async function loadHidden() {
   const box = $("#hidList"); if (!box) return;
+  box.innerHTML = loadingHTML();
   const {points} = await api("/api/grammar/hidden");
   box.innerHTML = points.length ? points.map(h => `<button class="chip" data-show="${esc(h.point)}" title="${esc(h.meaning || "")} · click to show again">${h.level ? `<span class="lv">${h.level}</span> ` : ""}${esc(h.point)} ↺</button>`).join("")
     : `<span class="empty">None. Use 🙈 next to a point in a sentence's grammar view.</span>`;
@@ -1729,6 +1744,7 @@ const samplePrev = () => `<div class="preview text${textCls()}">${SAMPLE.map(wor
 async function showSettings() {
   plStopWatch();
   leaveViews(); history.replaceState(null, "", "#settings");
+  $("#view").innerHTML = loadingHTML();
   const segs = d => `<div class="seg" data-k="${d.key}">${d.opts.map(([v, l]) =>
     `<button data-v='${JSON.stringify(v)}' class="${getDisp(d.key) === v ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
   let srv = null;
@@ -1794,6 +1810,7 @@ async function showSettings() {
 // listens on. Managing devices only works on the Mac itself (the server refuses it from other devices).
 async function devicesPanel() {
   const box = $("#devSet"); if (!box) return;
+  box.innerHTML = loadingHTML();
   let d;
   try { d = await api("/api/devices"); }
   catch { box.innerHTML = "Devices are managed on the Mac (⚙ Settings there)."; return; }
@@ -1841,6 +1858,7 @@ async function devicesPanel() {
 // mobile data, the current set (📌 keep on phone) and what each phone reported it holds.
 async function phoneLibPanel() {
   const box = $("#phoneLib"); if (!box) return;
+  box.innerHTML = loadingHTML();
   let d, devs = {};
   try { d = await api("/api/sync/auto"); } catch { box.innerHTML = "Not available."; return; }
   try { (await api("/api/devices")).devices.forEach(x => devs[x.id] = x.name); } catch {}
@@ -1876,6 +1894,7 @@ async function phoneLibPanel() {
 async function showSaved(filter = "all") {
   plStopWatch();
   leaveViews(); history.replaceState(null, "", "#saved");
+  $("#view").innerHTML = loadingHTML();
   const [items, kept] = await Promise.all([api("/api/saved"), api("/api/kept")]);
   const list = items.filter(x => filter === "all" || x.reason === filter);
   const cats = `<div class="cats">${[["all", "All"], ["confused", "？ Didn't get it"], ["saved", "★ Saved"]].map(([k, l]) => `<button data-f="${k}" class="${k === filter ? "on" : ""}">${l} (${items.filter(x => k === "all" || x.reason === k).length})</button>`).join("")}<button data-f="kept" class="${filter === "kept" ? "on" : ""}" title="Articles you chose to keep after reading">📌 Kept articles (${kept.length})</button></div>`;
@@ -1966,7 +1985,7 @@ async function showNHK(cat = nhkCat) {
   nhkCat = cat; store.set("nhkCat", cat);
   if (!$("#nhkView")) $("#view").innerHTML = `<div id="nhkView"><h2 class="title">📰 NHK News</h2>
     <p class="hint">Click a headline to open it on NHK, then click <b>📥 読む</b> in your bookmarks bar to bring it here (set it up under <a href="#" id="bmHelp">+ New text</a>).</p>
-    <div class="cats" id="cats"></div><ul class="news" id="news"><li class="empty">Loading…</li></ul></div>`;
+    <div class="cats" id="cats"></div><ul class="news" id="news"><li><div class="ld sm"><i class="spin"></i></div></li></ul></div>`;
   $("#bmHelp").onclick = e => { e.preventDefault(); showNew(); };
   let d;
   try { d = await api("/api/nhk?cat=" + cat); } catch (e) { $("#news").innerHTML = `<li class="empty">${esc(e.message)}</li>`; return; }
@@ -2172,7 +2191,7 @@ async function showRecap(asked) {
     <p class="hint">From the pages you've read only. Written by Claude, so a detail can be off.</p>`;
 }
 async function showCharacters() {
-  const box = helperPanel("👥 Characters so far", `<p class="hint">Finding the people in what you've read…</p><span class="plspin"></span>`);
+  const box = helperPanel("👥 Characters so far", `<div class="ld sm"><i class="spin"></i></div>`);
   const r = await api("/api/characters", whereNow()).catch(e => ({error: e.message}));
   if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't list them: ${esc(r.error || "no answer")}</p>`; return; }
   box.innerHTML = whoHTML(r.data) + `<p class="hint">Only from the chapters you've read (up to this one). Made by Claude, so a reading can be off.</p>`;
@@ -3634,6 +3653,7 @@ function abShelfRow() {
 // ---- the series page (#abseries=<name>): volumes / levels in order
 async function showAbSeries(name) {
   abLeaveOthers();
+  $("#view").innerHTML = loadingHTML();
   const d = await api("/api/audiobooks");
   const vols = abLibItems(d.items).filter(x => x.series === name);
   if (!vols.length) return showLibrary();
@@ -4251,7 +4271,7 @@ async function openGrammar(i, btn) {
   const s = cur.sentences[i];
   const panel = document.createElement("div");
   panel.className = "gpanel";
-  panel.innerHTML = `<div class="empty">Looking for grammar…</div>`;
+  panel.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
   if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
   else $("#s" + i).closest("p").after(panel);
   await fillGrammar(i, panel);
@@ -4355,7 +4375,7 @@ async function expandGrammar(i) {
   back.innerHTML = `<div class="gx"><div class="gxtop"><div class="gxhead"><b>文 Grammar in this sentence</b><span class="hint">${pts.length} pattern${pts.length > 1 ? "s" : ""} from your Anki decks · click one to light it up</span><span class="sp"></span><button class="x" title="Close (Esc)">✕ Close</button></div>
     <div class="gxsent text${textCls()}">${sentHTML}</div>
     <div class="legend">${pts.map(p => `<button data-g="${p.gi}" style="--gc:${p.col}">${p.level ? `<b>${p.level}</b> ` : ""}${esc(p.point)}</button>`).join("")}</div></div>
-    <div class="cards">${pts.map(p => `<div class="gcard" id="gxc${p.gi}" style="--gc:${p.col}"><div class="empty">Loading ${esc(p.point)}…</div></div>`).join("")}</div></div>`;
+    <div class="cards">${pts.map(p => `<div class="gcard" id="gxc${p.gi}" style="--gc:${p.col}"><div class="ld sm"><i class="spin"></i></div></div>`).join("")}</div></div>`;
   document.body.appendChild(back); document.body.classList.add("gxlock");
   const close = () => { back.remove(); document.body.classList.remove("gxlock"); removeEventListener("keydown", onKey, true); };
   const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
@@ -4391,7 +4411,7 @@ async function expandGrammar(i) {
       if (open) { open.remove(); b.classList.remove("on"); return; }
       setTimeout(() => sub.scrollIntoView({block: "nearest", behavior: "smooth"}), 50);
       b.classList.add("on");
-      const sub = document.createElement("div"); sub.className = "gcard"; sub.dataset.point = rp; sub.innerHTML = `<div class="empty">Loading ${esc(rp)}…</div>`;
+      const sub = document.createElement("div"); sub.className = "gcard"; sub.dataset.point = rp; sub.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
       rb.appendChild(sub);
       const d = await api("/api/grammar/point?point=" + encodeURIComponent(rp)).catch(() => null);
       if (!d) { sub.innerHTML = `<div class="empty">Couldn't load ${esc(rp)}</div>`; return; }
@@ -4610,6 +4630,7 @@ function renderWatch() {
 }
 async function showHistory() {
   closePop(); plStopWatch(); history.replaceState(null, "", "#watched");
+  $("#view").innerHTML = loadingHTML();
   const d = await api("/api/watch_history");
   const hm = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
   const day = t => t ? new Date(t * 1000).toLocaleDateString() : "";
@@ -4912,7 +4933,7 @@ function styleExplain(el, point) {
 }
 
 async function showPoint(box, point) {
-  box.hidden = false; box.innerHTML = `<div class="empty">Loading ${esc(point)}…</div>`;
+  box.hidden = false; box.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
   const d = await api("/api/grammar/point?point=" + encodeURIComponent(point)).catch(e => ({error: e.message}));
   if (d.error) { box.innerHTML = `<div class="empty">Couldn't load ${esc(point)}: ${esc(d.error)}</div>`; return; }
   const exHTML = x => {   // the grammar the note marks, highlighted inside the example
@@ -5044,7 +5065,7 @@ async function translate(text) {
 // popup under the sentence; the sentence is outlined while it's open (cleared by closePop)
 async function showTranslation(el, text) {
   const p = placePop(el, `<div class="trhead"><span class="tl">訳</span><span class="sp"></span><button class="tx" title="Close (Esc)">✕</button></div>
-    <div class="en hint">Translating…</div>
+    <div class="en hint"><div class="ld sm"><i class="spin"></i></div></div>
     <div class="tm"><span>Google Translate · may miss nuance</span><a href="${gtLink(text)}" target="yomu-translate">open in Google ↗</a></div>`);
   p.classList.add("trpop");
   el.classList.add("trfocus");
@@ -5135,7 +5156,7 @@ function wordExtras(p, box, t, word) {
 // 📜 a kanji's history: older forms, how it was built (sound / meaning parts), modern words; sources linked
 async function kanjiHistory(box, k) {
   const ja = explLang === "ja";
-  box.hidden = false; box.innerHTML = `<span class="hint">${ja ? "調べています…" : "Looking it up…"}</span> <span class="plspin"></span>`;
+  box.hidden = false; box.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
   const r = await api(`/api/kanji_history?k=${encodeURIComponent(k)}&lang=${explLang}`).catch(e => ({error: e.message}));
   if (r.error || !r.data) { box.innerHTML = `<div class="empty">${esc(r.error || "no answer")}</div>`; return; }
   const d = r.data;
@@ -5202,7 +5223,7 @@ function wordPop(wEl) {
       sentence: i != null ? cur.sentences[i].text : ""}).catch(() => {}); }
   if (t.kana) {
     const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
-      <div class="defs"><div class="empty">Looking up…</div></div>`);
+      <div class="defs"><div class="ld sm"><i class="spin"></i></div></div>`);
     bindSay(p, t);
     return loadDefs(p, t);
   }
@@ -5231,7 +5252,7 @@ function wordPop(wEl) {
     ${recall ? `<div class="row"><button data-reveal title="You've studied it: try to recall it first, then check">Show reading & meaning</button></div>` : ""}
     ${status}
     <div class="row">${buttons}</div>
-    <div class="defs"${recall ? " hidden" : ""}><div class="empty">Looking up…</div></div>
+    <div class="defs"${recall ? " hidden" : ""}><div class="ld sm"><i class="spin"></i></div></div>
     <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix" title="The furigana is wrong: type the right reading (you choose: everywhere or only this book)">Fix reading</button>
       <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
     <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button>
@@ -5299,7 +5320,7 @@ function sparkle(el) {
 let kanjiBig = store.get("kanjiBig", false);
 async function kanjiPop(kEl) {
   const k = kEl.dataset.k;
-  const p = placePop(kEl, `<div class="big">${esc(k)}</div><div class="empty">Reading your kanji card…</div>`);
+  const p = placePop(kEl, `<div class="big">${esc(k)}</div><div class="ld sm"><i class="spin"></i></div>`);
   let d;
   try { d = await api("/api/kanji?k=" + encodeURIComponent(k)); }
   catch (e) { p.innerHTML = `<div class="big">${esc(k)}</div><div class="empty">${esc(e.message)}</div>`; return; }
