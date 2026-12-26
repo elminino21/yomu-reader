@@ -40,7 +40,7 @@ DEFAULTS = {
     "min_answers": 3,            # fewer answers than this = not enough to judge
     "seen_days": 30,             # group A: read in the last N days ...
     "seen_min": 15,              # ... at least this many times ...
-    "seen_books": 3,             # ... across this many books (or every book you read in that time, if fewer; at least 2)
+    "seen_books": 3,             # ... across this many books (fewer read lately: all but one of them; at least 2)
     "solid_interval": 21,        # group A: median interval of its cards at least this (days)
     "rare_share": 0.02,          # group B: in fewer than 2% of your books
     "common_share": 0.15,        # group D: N3 points in at least 15% of your books (N4/N5: any that show up)
@@ -512,7 +512,8 @@ def checkin(fresh=False):
             continue
         if p in kept or weak.get(p) or not live:
             continue
-        if (s30 >= cf["seen_min"] and b30 >= max(2, min(cf["seen_books"], read_books)) and not S.grammar_low(p) and state == "solid"
+        # across seen_books books, or (early on, having read only a few) all but one of the books read lately; never fewer than 2
+        if (s30 >= cf["seen_min"] and b30 >= max(2, min(cf["seen_books"], read_books - 1)) and not S.grammar_low(p) and state == "solid"
                 and st["learning"] == 0 and (st["interval_median"] or 0) >= cf["solid_interval"]):
             A.append(row(p, "A", "pause", f"seen {s30}× in {b30} books in {cf['seen_days']} days · {mixtxt(st)} · "
                                           f"cards every ~{st['interval_median']} days"))

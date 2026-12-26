@@ -3848,11 +3848,10 @@ def grammar_overrides():
     if _OVR["mtime"] != mt:
         try:
             _OVR["points"] = json.loads(OVERRIDES_FILE.read_text(encoding="utf-8")).get("points", {})
-        except (OSError, json.JSONDecodeError) as ex:
+            _OVR["mtime"] = mt
+            _ANCHORS.clear()
+        except (OSError, json.JSONDecodeError) as ex:      # half-written: keep the last good copy, try again next time
             print("grammar_overrides.json:", ex)
-            _OVR["points"] = {}
-        _OVR["mtime"] = mt
-        _ANCHORS.clear()
     return _OVR["points"]
 
 
