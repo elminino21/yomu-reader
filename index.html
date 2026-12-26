@@ -547,6 +547,9 @@ a{color:var(--accent)}
 .khbox{padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:4px}
 .khh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kbigc{font:600 34px "Hiragino Mincho ProN",serif}.kold b{font:600 26px "Hiragino Mincho ProN",serif}
 .kform{font-size:12px;color:var(--muted);text-transform:capitalize}.kcomp{margin:4px 0;padding-left:18px}.kcpd{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
+.bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto}
+.bvols li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;font-size:13px}.bvols li:hover{background:var(--panel)}.bvols li.on{outline:1px solid var(--accent,#d98b4a)}
+.bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
 .bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
@@ -1067,6 +1070,19 @@ function aiHTML(a) {
     <p>${esc(a.about)}</p>${a.known_for ? `<p><b>Known for:</b> ${esc(a.known_for)}</p>` : ""}<p><b>For you (N2):</b> ${esc(a.learner)}</p></div>`;
 }
 // the book's card: big cover, description, Claude's note, Read / Listen / Add
+// 📚 what else of this series you have: the volumes inside this manga, and the other books/manga in the series
+function volsHTML(tid, info) {
+  const me = libItems.find(i => i.id === tid) || {title: info?.title || "", kind: info?.kind};
+  const key = libSeriesKey(me);
+  const sibs = key ? libItems.filter(i => i.kind === me.kind && libSeriesKey(i) === key).sort((a, b) => (libVol(a.title) || 1) - (libVol(b.title) || 1) || a.title.localeCompare(b.title, "ja")) : [];
+  const inner = (info?.volumes || []).length > 1 ? info.volumes : [];
+  if (sibs.length < 2 && !inner.length) return `<div class="bvols hint">📚 This is the only volume of it in your library.</div>`;
+  const bar = p => `<span class="pp"><i style="width:${p}%"></i></span><span class="n">${p >= 100 ? "✓" : p + "%"}</span>`;
+  let h = `<div class="bvols">`;
+  if (inner.length) h += `<div class="bvh">📚 ${inner.length} volumes in this one</div><ol>${inner.map(v => `<li data-open="${tid}" data-ch="${v.i}"><span class="t">${esc(v.title)}</span>${bar(v.pct)}</li>`).join("")}</ol>`;
+  if (sibs.length > 1) h += `<div class="bvh">📚 ${sibs.length} in this series in your library</div><ol>${sibs.map(i => `<li data-open="${i.id}" class="${i.id === tid ? "on" : ""}"><span class="t">${esc(i.title)}</span>${bar(libPct(i))}</li>`).join("")}</ol>`;
+  return h + `</div>`;
+}
 async function bookCard({tid, pick}) {
   tid = tid || pick?.tid;
   const info = tid ? await api("/api/book_info/" + tid).catch(() => null) : null;
@@ -1081,6 +1097,7 @@ async function bookCard({tid, pick}) {
       <div class="tags">${(info?.level || pick?.level) && (info?.level || pick?.level) !== "-" ? `<span>≈${esc(info?.level || pick?.level)}</span>` : ""}
         ${info ? `<span>${info.chapters} chapters · ${(info.chars / 1000).toFixed(0)}k字</span>` : ""}${pct ? `<span>${pct}% read</span>` : ""}
         ${info?.sync || pick?.sync ? `<span class="sync">🎧 Read-along ready</span>` : (info?.audio_files?.length || pick?.audio_found) ? `<span>🎧 Audiobook in your folder</span>` : ""}</div>
+      ${tid ? volsHTML(tid, info) : ""}
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
       ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><span class="hint">Counting the kanji in this book…</span></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
@@ -1120,7 +1137,11 @@ async function bookCard({tid, pick}) {
   const close = () => { back.remove(); removeEventListener("keydown", esc_); };
   const esc_ = e => { if (e.key === "Escape") close(); };
   addEventListener("keydown", esc_);
-  back.onclick = e => { if (e.target === back || e.target.closest(".x")) close(); };
+  back.onclick = e => {
+    const v = e.target.closest(".bvols li[data-open]");
+    if (v) { close(); openText(+v.dataset.open, false, v.dataset.ch != null ? +v.dataset.ch : undefined); return; }
+    if (e.target === back || e.target.closest(".x")) close();
+  };
   back.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     if (a === "describe") {

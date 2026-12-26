@@ -1914,10 +1914,16 @@ def book_info(tid):
             c.execute("INSERT OR REPLACE INTO book_meta(text_id, description) VALUES(?,?)", (tid, desc))
         n_ch, chars = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM chapters WHERE text_id=?", (tid,)).fetchone()
         synced = bool(c.execute("SELECT 1 FROM book_audio WHERE text_id=? LIMIT 1", (tid,)).fetchone())
+        vols = []
+        if t["kind"] == "manga":       # a manga's chapters are its volumes: list them with how far you got in each
+            for r in c.execute("SELECT idx, title, body, n_sent FROM chapters WHERE text_id=? ORDER BY idx", (tid,)).fetchall():
+                n = r["n_sent"] or len(split_sentences(r["body"] or ""))
+                done = c.execute("SELECT COUNT(DISTINCT idx) FROM reads WHERE text_id=? AND chapter=?", (tid, r["idx"])).fetchone()[0]
+                vols.append({"i": r["idx"], "title": r["title"] or f"Vol. {r['idx'] + 1}", "pct": round(min(done, n) * 100 / n) if n else 0})
     found = [] if synced or t["kind"] != "book" else audio_for(t["title"])
     return {"id": tid, "title": t["title"], "author": t["author"], "kind": t["kind"], "level": t["level"], "status": t["status"],
             "description": desc or "", "chapters": n_ch, "chars": chars, "sync": synced, "audio_files": [Path(p).name for p in found],
-            "ai": ai_desc_get(f"t{tid}")}
+            "ai": ai_desc_get(f"t{tid}"), "volumes": vols}
 
 
 AI_DESC_FILE = DATA / "book_ai.json"     # ✨ learner-focused descriptions, keyed "t<id>" or "f<file name>"
