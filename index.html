@@ -992,7 +992,7 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
     <div id="inbox" class="inbox"></div>
     <div id="lib"></div>
   </aside>
-  <main><button id="sideShow" title="Show / hide the panel ( [ key )" aria-label="Menu"><span class="bg"><i></i><i></i><i></i></span></button><div class="wrap" id="view"></div></main>
+  <main><button id="sideShow" title="Show / hide the panel ( [ key )" aria-label="Menu"><span class="bg"><i></i><i></i><i></i></span></button><div class="wrap" id="view"><div class="ld"><i class="spin"></i></div></div></main>
 </div>
 <div class="toast" id="toast"></div>
 <div id="dock" role="complementary" aria-label="Side panel"></div>
@@ -1004,7 +1004,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // ⏳ anything you asked for (a click / tap / key in the last 1.5 s) that takes longer than a moment shows a busy bar
 // at the top, and a "Loading…" pill if it's slow; background polling never does
-let BUSY = 0, BUSY_T = null, lastAct = 0;
+let BUSY = 0, BUSY_T = null, lastAct = Date.now();     // the page's own start counts as "you asked" (spinner while it loads)
 ["pointerdown", "keydown"].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, true));
 const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status|listen)\b/;
 function busyOn() {

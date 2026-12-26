@@ -643,13 +643,14 @@ IX = AnkiIndex()
 # ---------------------------------------------------------------- storage
 
 def db():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     return con
 
 
 def init_db():
     with db() as c:
+        c.execute("PRAGMA journal_mode=WAL")     # the server and its background worker process share the file
         c.executescript("""
         CREATE TABLE IF NOT EXISTS texts(id INTEGER PRIMARY KEY, title TEXT, body TEXT, source TEXT,
             created REAL, updated REAL, position INTEGER DEFAULT 0, status TEXT DEFAULT 'unread');
@@ -724,13 +725,52 @@ def init_db():
     listening.setup(sys.modules[__name__])   # 🎧 the listens table (never part of the reading numbers)
     backfill_read_sizes()
     threading.Thread(target=ensure_levels, daemon=True).start()
-    threading.Thread(target=backfill_grammar_seen, daemon=True).start()
+    if not BG_IN_WORKER:
+        threading.Thread(target=backfill_grammar_seen, daemon=True).start()
     threading.Thread(target=drop_watcher, daemon=True).start()
     media_db_init()
     sync_db_init()
     threading.Thread(target=media_cleanup_loop, daemon=True).start()
-    threading.Thread(target=known_pct_loop, daemon=True).start()
-    threading.Thread(target=grammar_lib_loop, daemon=True).start()
+    if not BG_IN_WORKER:
+        threading.Thread(target=known_pct_loop, daemon=True).start()
+        threading.Thread(target=grammar_lib_loop, daemon=True).start()
+
+
+# ---- the CPU-heavy library scans (grammar counts, known-% per book, grammar seen backfill) run in a separate,
+# low-priority process, so the reader stays quick while they work (Python threads would share one CPU core with it)
+BG_IN_WORKER = "--bg-worker" in sys.argv or not os.environ.get("YOMU_BG_THREADS")
+
+
+def bg_worker_main():
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+    init_db()
+    IX.load()
+    for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop):
+        threading.Thread(target=f, daemon=True).start()
+    print("yomu background worker running (grammar library, known %, grammar seen)", flush=True)
+    while True:
+        time.sleep(600)
+        try:
+            IX.load()          # pick up the server's refreshed Anki index
+        except Exception as ex:   # noqa: BLE001
+            print("worker: index reload:", ex)
+
+
+def start_bg_worker():
+    if "--bg-worker" in sys.argv or os.environ.get("YOMU_BG_THREADS"):
+        return
+    def run():
+        while True:
+            p = subprocess.Popen([sys.executable, "-W", "ignore", os.path.abspath(__file__), "--bg-worker"], env=os.environ.copy())
+            import atexit
+            atexit.register(lambda: p.poll() is None and p.terminate())
+            p.wait()
+            print("background worker stopped (code", p.returncode, "); restarting in 30 s", flush=True)
+            time.sleep(30)
+    threading.Thread(target=run, daemon=True, name="bg-worker").start()
 
 
 def sentence_size(text):
@@ -5307,7 +5347,10 @@ def anki_autosync(every=1800):
 
 
 def main():
+    if "--bg-worker" in sys.argv:
+        return bg_worker_main()
     init_db()
+    start_bg_worker()
     if not IX.load():
         try:
             print("Building Anki index (first run)…", IX.build())
