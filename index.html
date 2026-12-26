@@ -4467,7 +4467,9 @@ async function abDlState() {
   const b = $("#abDl"); if (!b || !window.YomuNative?.prepare) return;
   let row = null; try { row = JSON.parse(YomuNative.offlineList()).find(x => x.tid === "ab" + AB.id); } catch {}
   const st = row?.state?.toUpperCase();
-  if (st === "READY" || row?.readable) { b.textContent = "📱 On this phone ✓"; b.title = "Downloaded: plays without the Mac. Tap to remove it from the phone"; b.onclick = () => { if (confirm("Remove the downloaded copy from this phone?")) { YomuNative.removeOffline?.("ab" + AB.id); setTimeout(abDlState, 500); } }; return; }
+  if (st === "READY" || row?.readable) { b.textContent = "📱 On this phone ✓"; b.title = "Downloaded: plays without the Mac. Tap to remove it from the phone"; b.onclick = () => { if (confirm("Remove the downloaded copy from this phone?\n\nIt stays in your library on the Mac; download it again any time.")) { YomuNative.removeOffline?.("ab" + AB.id);
+    api("/api/sync/keep", {tid: "ab" + AB.id, keep: false}).catch(() => {});      // un-📌, or the next sync would bring it back
+    toast("🗑 Removed from this phone"); setTimeout(abDlState, 500); } }; return; }
   if (st && !["FAILED"].includes(st)) { b.textContent = `📱 ${row.msg || "Downloading…"}`; b.onclick = () => YomuNative.openOffline?.(); setTimeout(() => $("#abView") && abDlState(), 2000); return; }
   let size = ""; try { const e = await api(`/api/offline/estimate?tid=ab${AB.id}`); size = ` (${(e.bytes / 1e9 >= 1 ? (e.bytes / 1e9).toFixed(1) + " GB" : Math.round(e.bytes / 1e6) + " MB")})`; } catch {}
   b.textContent = (st === "FAILED" ? "📱 Download failed · try again" : "📱 Download for offline") + size;
