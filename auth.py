@@ -128,6 +128,8 @@ def check(handler, path):
     if is_loopback(handler):
         return True
     handler.device = device_for_token(_token_from(handler), client_ip(handler))
+    if os.environ.get("YOMU_REMOTE_LOG"):          # debugging only: path + which device, never the token
+        print(f"remote {client_ip(handler)} {handler.command} {path} -> {(handler.device or {}).get('name') or ('exempt' if path in EXEMPT else 'DENIED')}", flush=True)
     if handler.device or path in EXEMPT:
         return True
     if path in ("/", "/index.html") and "text/html" in (handler.headers.get("Accept") or ""):
