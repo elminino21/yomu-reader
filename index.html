@@ -554,6 +554,14 @@ a{color:var(--accent)}
 .bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto}
 .bvols li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;font-size:13px}.bvols li:hover{background:var(--panel)}.bvols li.on{outline:1px solid var(--accent,#d98b4a)}
 .bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
+.cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.cpanel{width:min(920px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.cph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 18px;border-bottom:1px solid var(--line)}.cph b{font-size:18px}.cph .hint{flex:1;min-width:120px}
+.cpt{display:flex;gap:6px}.cpt button{font-size:15px;padding:6px 14px;border-radius:999px}.cpt button.on{background:var(--accent,#d98b4a);color:#1a1a1a;border-color:transparent}
+.cpb{overflow:auto;padding:14px 18px 18px;font-size:16px}.cpb .gmr .pt{font-size:20px}.cpb .gmr .mn{font-size:14px}
+.cpb table.kw{width:100%;border-collapse:collapse}.cpb .kw td{padding:8px 6px;border-bottom:1px solid var(--line)}.cpb .kw .w{font-size:24px}.cpb .kw rt{font-size:12px;color:var(--muted)}
+.cpb .bki b{font-size:30px;cursor:pointer}.cpb .bkl{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}.cpb .bki .m{white-space:normal;overflow:visible;text-overflow:clip;font-size:14px}.cp-back~.pop{z-index:70}.cpfoot{margin-top:14px}
+@media (max-width:640px){.cpanel{max-height:94vh}.cph .hint{display:none}}
 .bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
@@ -2100,28 +2108,78 @@ async function chapterPreview() {
   el.querySelector(".x").onclick = () => { el.remove(); store.set("chPreview", false); toast("Chapter notes off · turn them back on in 🔑"); };
 }
 // 🔑 before you read: this chapter's N1/N2 grammar, then the few words worth learning for the rest of the book
-async function showKeyWords() {
-  const box = helperPanel("🔑 Before you read", `<p class="hint">Looking at this chapter…</p><span class="plspin"></span>`);
-  const [gs, ws] = await Promise.all([api(`/api/chapter_grammar/${cur.id}?ch=${cur.chapter || 0}`).catch(() => []), api(`/api/book_words/${cur.id}?ch=${cur.chapter || 0}`).catch(() => [])]);
-  const on = store.get("chPreview", true) !== false;
-  const gHTML = gs.length ? `<h4>文 Grammar in this chapter <span class="hint">N1/N2, most used first · click one for the explanation</span></h4>
-    <div class="gmlist">${gs.slice(0, 15).map(g => `<div class="gmr" data-p="${esc(g.point)}"><span class="lv">${g.level}</span><b class="pt">${esc(g.point)}</b>${g.extra ? `<span class="xtag">not in deck</span>` : ""}${g.weak && g.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
-      <span class="mn">${esc(g.meaning || "")}</span><span class="n">${g.here}× here${g.seen ? "" : " · new to you"}</span></div>`).join("")}</div><div class="detail kwd" hidden></div>` : "";
-  const wHTML = ws.length ? `<h4>🔑 Key words for the rest of this book</h4><p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
-    <table class="kw">${ws.map(w => `<tr data-w="${esc(w.word)}"><td class="w"><ruby>${esc(w.word)}<rt>${esc(w.reading)}</rt></ruby></td>
-      <td class="m">${esc(w.meaning)}${w.lv ? ` <span class="lvb">${esc(w.lv)}</span>` : ""}</td><td class="t">${w.times}×</td>
-      <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>` : "";
-  box.innerHTML = (gHTML || wHTML ? gHTML + wHTML : `<p class="hint">Nothing stands out here: no new N1/N2 grammar and you know the words that come up often. 🎉</p>`)
-    + `<p class="hint"><label><input type="checkbox" id="chPrevOn" ${on ? "checked" : ""}> Show a short note when a chapter has N1/N2 grammar (it fades by itself)</label></p>`;
-  $("#chPrevOn").onchange = e => store.set("chPreview", e.target.checked);
-  box.onclick = async e => {
+async function showKeyWords(tab) {
+  // 🔑 Before you read: a large centred window with tabs (文 grammar of this chapter · 🔑 key words · 🈁 kanji you'll meet)
+  document.querySelector(".cp-back")?.remove();
+  const back = document.createElement("div"); back.className = "cp-back";
+  tab = tab || store.get("byrTab", "grammar");
+  back.innerHTML = `<div class="cpanel"><div class="cph"><b>🔑 Before you read</b><span class="hint">${esc(cur.title)}${cur.kind === "book" ? " · " + esc(cur.chapters?.[cur.chapter || 0]?.title || "") : ""}</span>
+      <div class="cpt">${[["grammar", "文 Grammar"], ["words", "🔑 Words"], ["kanji", "🈁 Kanji"]].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>
+      <button class="x" title="Close (Esc)">✕</button></div><div class="cpb"><p class="hint">Looking at this chapter…</p><span class="plspin"></span></div></div>`;
+  document.body.appendChild(back);
+  const box = back.querySelector(".cpb");
+  const close = () => { back.remove(); removeEventListener("keydown", k); };
+  const k = e => { if (e.key === "Escape" && !pop) close(); };
+  addEventListener("keydown", k);
+  const ch = cur.chapter || 0, id = cur.id;
+  const data = {};
+  const load = async t => {
+    if (data[t]) return data[t];
+    if (t === "grammar") data[t] = await api(`/api/chapter_grammar/${id}?ch=${ch}`).catch(() => []);
+    if (t === "words") data[t] = await api(`/api/book_words/${id}?ch=${ch}`).catch(() => []);
+    if (t === "kanji") data[t] = await api(`/api/book_kanji/${id}?limit=30&ch=${ch}`).catch(e => ({error: e.message}));
+    return data[t];
+  };
+  const on = () => store.get("chPreview", true) !== false;
+  const draw = async t => {
+    tab = t; store.set("byrTab", t);
+    back.querySelectorAll(".cpt button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+    box.innerHTML = `<span class="plspin"></span>`;
+    const d = await load(t); if (tab !== t) return;
+    if (t === "grammar") box.innerHTML = d.length ? `<p class="hint">N1/N2 grammar in this chapter, most used first. Tap one for the full explanation.</p>
+      <div class="gmlist">${d.slice(0, 25).map(g => `<div class="gmr" data-p="${esc(g.point)}"><span class="lv">${g.level}</span><b class="pt">${esc(g.point)}</b>${g.extra ? `<span class="xtag">not in deck</span>` : ""}${g.weak && g.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+        <span class="mn">${esc(g.meaning || "")}</span><span class="n">${g.here}× here${g.seen ? "" : " · new to you"}</span></div>`).join("")}</div><div class="detail kwd" hidden></div>`
+      : `<p class="hint">No new N1/N2 grammar in this chapter. 🎉</p>`;
+    if (t === "words") box.innerHTML = d.length ? `<p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
+      <table class="kw">${d.map(w => `<tr data-w="${esc(w.word)}"><td class="w"><ruby>${esc(w.word)}<rt>${esc(w.reading)}</rt></ruby></td>
+        <td class="m">${esc(w.meaning)}${w.lv ? ` <span class="lvb">${esc(w.lv)}</span>` : ""}</td><td class="t">${w.times}×</td>
+        <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>`
+      : `<p class="hint">You know the words that come up often from here on. 🎉</p>`;
+    if (t === "kanji") {
+      if (d.error) { box.innerHTML = `<p class="hint">${esc(d.error)}</p>`; return; }
+      const at = n => d.kanji[Math.min(n, d.kanji.length) - 1]?.coverage_after;
+      box.innerHTML = !d.kanji.length ? `<p class="hint">You've studied every kanji from here to the end. 🎉</p>`
+        : `<p class="hint">Kanji you haven't studied that you'll meet most from here to the end. You know <b>${d.known_pct}%</b> of the kanji ahead; the top 10 bring it to <b>${at(10)}%</b>. Tap a kanji for its card, mnemonic and words.</p>
+        <div class="bkl">${d.kanji.map(x => `<div class="bki" data-k="${esc(x.k)}"><b>${esc(x.k)}</b><span class="m">${esc(x.meaning || "")}</span><span class="n">${x.n}×</span>
+          <button class="bkadd" title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">${x.status === "missing" ? "＋ Add" : "＋ Today"}</button></div>`).join("")}</div>
+        <div class="row"><button class="bkall primary">＋ Add the top 10 to today's reviews</button></div>`;
+    }
+    box.insertAdjacentHTML("beforeend", `<p class="hint cpfoot"><label><input type="checkbox" id="chPrevOn" ${on() ? "checked" : ""}> Show a short note when a chapter has N1/N2 grammar (it fades by itself)</label></p>`);
+    $("#chPrevOn").onchange = e => store.set("chPreview", e.target.checked);
+  };
+  const addKanji = async row => {
+    const b = row.querySelector(".bkadd"); if (b.disabled) return;
+    b.disabled = true; b.textContent = "…";
+    try { await api("/api/kanji/add", {k: row.dataset.k}); b.textContent = "✓"; row.classList.add("done"); }
+    catch (e) { b.disabled = false; b.textContent = "＋"; toast(e.message); }
+  };
+  back.onclick = async e => {
+    if (e.target === back || e.target.closest(".cph .x")) return close();
+    const tb = e.target.closest(".cpt button"); if (tb) return draw(tb.dataset.t);
     const g = e.target.closest(".gmr");
     if (g && !e.target.closest(".detail")) { const det = box.querySelector(".kwd"); box.querySelectorAll(".gmr").forEach(x => x.classList.toggle("on", x === g)); g.after(det); showPoint(det, g.dataset.p); return; }
-    const b = e.target.closest(".kwk"); if (!b) return;
-    const w = b.closest("tr").dataset.w;
-    await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save"));
-    b.closest("tr").classList.add("done"); b.textContent = "✓ known"; b.disabled = true;
+    const kb = e.target.closest(".kwk");
+    if (kb) { const w = kb.closest("tr").dataset.w; await api("/api/word", {word: w, state: "known"}).catch(() => toast("Couldn't save")); kb.closest("tr").classList.add("done"); kb.textContent = "✓ known"; kb.disabled = true; return; }
+    const ka = e.target.closest(".bkadd"); if (ka) return addKanji(ka.closest(".bki"));
+    if (e.target.closest(".bkall")) {
+      if (!confirm("Add the top 10 kanji ahead to today's kanji reviews in Anki?\nNew cards are created for any that aren't in your deck yet.")) return;
+      e.target.disabled = true; for (const row of [...box.querySelectorAll(".bki")].slice(0, 10)) await addKanji(row);
+      e.target.textContent = "✓ Added"; toast("🈁 Top 10 kanji added to today's reviews"); return;
+    }
+    const kc = e.target.closest(".bki b");
+    if (kc) { kc.dataset.k = kc.textContent; setTimeout(() => kanjiPop(kc), 0); }   // after the page's "click elsewhere closes the pop-up"
   };
+  draw(tab);
 }
 // ☰ every chapter with how much you've read, as a drawer
 function chapterDrawer() {
@@ -2637,6 +2695,8 @@ async function openText(id, keep, ch) {
     el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
     toast(cur.kind === "book" ? `Resumed: ${cur.chapters[cur.chapter].title}, sentence ${cur.position + 1}` : `Resumed at sentence ${cur.position + 1}`);
   } else { scrollTo(0, 0); [lastPos, lastOff] = topSentence(); }
+  // 📍 a pin wins: opening a book (not picking a chapter yourself) lands straight on your pin
+  if (!keep && ch == null && cur.last_pin && cur.sentences) { try { await goPin(); } catch {} }
   loadLib();
 }
 

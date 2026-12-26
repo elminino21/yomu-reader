@@ -1294,11 +1294,11 @@ def daily_series(n=90):
 _KANJI_MEET = {"key": None, "data": None}
 
 
-def book_kanji(tid, limit=20):
+def book_kanji(tid, limit=20, ch=0):
     """🈁 Kanji worth learning before starting a book: the unstudied kanji that appear most in it,
     and how much of the book's kanji you'd recognise after adding them."""
     with db() as c:
-        bodies = [r[0] for r in c.execute("SELECT body FROM chapters WHERE text_id=?", (tid,))]
+        bodies = [r[0] for r in c.execute("SELECT body FROM chapters WHERE text_id=? AND idx>=?", (tid, ch))]
         if not bodies:
             r = c.execute("SELECT body FROM texts WHERE id=?", (tid,)).fetchone()
             bodies = [r[0]] if r else []
@@ -5035,7 +5035,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, daily_series(min(730, int(q.get("days", 90)))))
         mbk = re.fullmatch(r"/api/book_kanji/(\d+)", p)
         if mbk:
-            return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20))))
+            return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20)), int(q.get("ch") or 0)))
         if p == "/api/kanji_meet":
             return self.send(200, kanji_meet(int(q.get("limit", 150))))
         if method == "GET" and p == "/stats":
