@@ -895,7 +895,7 @@ async function loadLib() {
   $("#lib").innerHTML = h || `<p class="hint" style="margin-top:14px">No texts yet. Paste something to start.</p>`;
   // 📚 Library always opens the whole library (no Manga / genre / length filter left on from last time)
   $("#libBtn")?.addEventListener("click", () => {
-    LIB.kind = "all"; LIB.genre = ""; LIB.len = ""; LIB.q = ""; if (LIB.tab === "picks") LIB.tab = "all";
+    LIB.kind = "all"; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
     store.set("libKind", "all"); store.set("libGenre", ""); store.set("libLen", ""); store.set("libTab", LIB.tab);
     showLibrary(); if (sideOn) setTimeout(() => sideOn && toggleSide(), 0);
   });
@@ -1041,6 +1041,8 @@ function renderLibrary() {
   $("#libBack")?.addEventListener("click", () => showLibrary());
   $("#libUp").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LIB.tab = b.dataset.tab; store.set("libTab", LIB.tab); renderLibrary(); });
+  // the chosen tab/filter is always in view (on a phone the chip rows scroll sideways and a selected "In progress" could hide off-screen)
+  $("#view").querySelectorAll(".ltabs button.on").forEach(b => { const row = b.parentElement; row.scrollLeft = b.offsetLeft - row.offsetLeft - 8; });
   $("#view").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { LIB.kind = b.dataset.kind; store.set("libKind", LIB.kind); renderLibrary(); });
   $("#view").querySelectorAll("[data-genre]").forEach(b => b.onclick = () => { LIB.genre = LIB.genre === b.dataset.genre ? "" : b.dataset.genre; store.set("libGenre", LIB.genre); renderLibrary(); });
   $("#view").querySelectorAll("[data-len]").forEach(b => b.onclick = () => { LIB.len = LIB.len === b.dataset.len ? "" : b.dataset.len; store.set("libLen", LIB.len); renderLibrary(); });
