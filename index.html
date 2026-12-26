@@ -601,6 +601,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .pop.hostbusy::after{right:10px}.cpanel.hostbusy,.gpanel.hostbusy{position:relative}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:1.6s}}
 .tk-loading svg{width:110px}.tk-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px auto;text-align:center;color:var(--muted)}.tk-empty svg{width:120px}
+.cardmore{display:inline-flex;gap:8px;flex-wrap:wrap;margin-left:auto}button.danger{color:#e07a6a;border-color:color-mix(in srgb,#e07a6a 45%,var(--line))}
 .btags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.btags button{font-size:13px;padding:3px 10px;border-radius:999px}
 .btags button.w{border-style:dashed}.btags .cnt{color:var(--muted);font-size:11px;margin-left:2px}.btags a{font-size:13px;color:var(--accent);text-decoration:none;margin-left:4px}
 .cp-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -1233,7 +1234,7 @@ function renderLibrary() {
       <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["known", "📖 Easiest for you (words you know)"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
-    <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
+    <div class="ltabs" id="libKinds">${LIB_KINDS.map(([k, l, f]) => { const n = libAll().filter(f).length; return n || k === "all" || k === "audio" || k === "audiobook" ? `<button data-kind="${k}" class="${LIB.kind === k ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}</div>
     ${LIB.series ? "" : `<div class="ltabs lmore" id="libMore">${GENRES.map(([re, l]) => { const n = libAll().filter(i => new RegExp(re, "i").test(i.genre || "")).length;
         return n ? `<button data-genre="${esc(re)}" class="${LIB.genre === re ? "on" : ""}">${l}<span class="cnt">${n}</span></button>` : ""; }).join("")}
       ${LIB.genre && !GENRES.some(([re]) => re === LIB.genre) ? `<button data-genre="${esc(LIB.genre)}" class="on" title="Tag from a book card · tap to clear">🏷 ${esc(LIB.genre.replace(/\\/g, ""))} ✕</button>` : ""}
@@ -1306,7 +1307,7 @@ async function bookCard({tid, pick}) {
       ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
-      <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}`
+      <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}${cardStatusBtns(tid)}`
         : pick?.available ? `<button class="primary" data-a="add">＋ Add to my library</button>` : `<span class="hint">Still downloading</span>`}</div></div></div>`;
   document.body.appendChild(back);
   back.querySelectorAll("[data-tag]").forEach(b => b.onclick = e => {
@@ -1354,6 +1355,7 @@ async function bookCard({tid, pick}) {
   };
   back.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
+    if (a === "st" || a === "del" || a === "unread") return cardStatusAct(tid, a, b.dataset.st, () => back.remove());
     if (a === "describe") {
       b.disabled = true; b.textContent = "✨ Writing a description…";
       const d = await api("/api/describe", tid ? {tid} : {n: pick.n}).catch(e => ({error: e.message}));
@@ -1454,7 +1456,10 @@ function drawLibGrid() {
     if (shown < out.length) { grid.insertAdjacentHTML("beforeend", `<div class="lmore-s"></div>`); LIB.io.observe(grid.querySelector(".lmore-s")); }
   };
   LIB.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, {rootMargin: "1200px"});
-  grid.innerHTML = out.length ? "" : lostHTML(`Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}${LIB.genre || LIB.len ? " with these filters" : ""}.`);
+  if (!out.length && LIB.kind === "audiobook") { grid.innerHTML = lostHTML(window.YomuNative && window.YomuNative.online && !window.YomuNative.online()
+    ? "No audiobooks on this phone yet. While the Mac is reachable they're all listed here; the ones you're listening to download by themselves."
+    : "No audiobooks yet. Put them in the audiobooks folder on the Mac (any language).") }
+  else grid.innerHTML = out.length ? "" : lostHTML(`Nothing here${q ? " matches “" + esc(LIB.q) + "”" : ""}${LIB.genre || LIB.len ? " with these filters" : ""}.`);
   if (out.length) more();
   drawShelf();
   // one handler for every card (cards drawn later included)
@@ -2419,9 +2424,6 @@ function renderText() {
       <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
-      ${statusBtn(d)}
-      <button id="resetBtn" title="Move it back to Unread (not started)">↺ Unread</button>
-      <button id="delBtn" title="Delete this text">🗑</button>
     </div>
     <div class="text${textCls()}${book ? " book" : ""}${isReadLook() ? " isread" : ""}" id="text">${paras.filter(Boolean).map(p => `<p${/^[「『（(]/.test(p[0].text) ? ' class="q"' : ""}>${p.map(sentenceHTML).join("")}</p>`).join("")}</div>
     <div class="endread" id="endRead">${endReadHTML()}</div>
@@ -2451,9 +2453,9 @@ function renderText() {
   $("#pinGo")?.addEventListener("click", goPin);
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
-  $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
+  if ($("#resetBtn")) $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
   bindStatusBtn();
-  $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
+  if ($("#delBtn")) $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
   watchPosition();
 }
 
@@ -2492,8 +2494,6 @@ function renderManga() {
         <div class="mnav"><button class="primary" id="mRead" title="Count this page's text as read and turn the page (Space)">${pageRead && !d.rereading ? "Next page ←" : "✓ Page read · next ←"}</button>
           <select class="chsel" id="mVol" aria-label="Volume">${d.chapters.map(c => `<option value="${c.i}" ${c.i === d.chapter ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
           ${d.last_pin ? `<button id="mPin" title="Jump to the page with your 📍 pin${d.last_pin.chapter !== d.chapter ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another volume") + ")" : ""}">📍 Go to pin</button>` : ""}
-          ${statusBtn(d)}
-          <button id="mReset" title="Move it back to Unread (not started)">↺ Unread</button>
           <span class="zoom" title="Page size (the text beside it keeps its own size)">Page <button id="mzOut" title="Smaller page">−</button><span id="mzVal"></span><button id="mzIn" title="Bigger page">＋</button></span></div>
       </div>
       <div class="msplit" id="mSplit" title="Drag to make the page or the text wider (remembered)"></div>
@@ -2537,7 +2537,7 @@ function renderManga() {
     });
   }
   $("#mRead").onclick = mangaPageRead;
-  $("#mReset").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
+  if ($("#mReset")) $("#mReset").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
   bindStatusBtn();
   $("#mVol").onchange = e => goChapter(+e.target.value);
   $("#mzIn").onclick = () => { mZoom = Math.min(3, +(mZoom + .1).toFixed(2)); store.set("mZoom", mZoom); applyMangaZoom(); };
@@ -2713,6 +2713,33 @@ async function mangaPageRead() {
 
 // ---- finished look: "✓ Read" banner with ↻ Reread; links can be 📌 kept so they don't leave the list
 const isReadLook = () => cur.finished_n > 0 && cur.pin == null && !cur.rereading;
+// the book card's ⏸ Drop / ▶ Resume / ↻ Reread and 🗑 Remove (they used to sit in the reader's header)
+function cardStatusBtns(tid) {
+  const it = libItems.find(i => i.id === tid); if (!it) return "";
+  const what = it.kind === "manga" ? "series" : it.kind === "book" ? "book" : "text";
+  const st = it.status === "dropped" ? `<button data-a="st" data-st="resume">▶ Resume</button>`
+    : it.status === "in_progress" ? `<button data-a="st" data-st="dropped" title="Put this ${what} aside; your place is kept">⏸ Drop</button>`
+    : it.status === "read" && it.kind !== "text" ? `<button data-a="st" data-st="reread">↻ Reread</button>` : "";
+  const un = it.status && it.status !== "unread" ? `<button data-a="unread" title="Back to Unread (not started)">↺ Unread</button>` : "";
+  return `<span class="cardmore">${st}${un}<button data-a="del" class="danger" title="Remove it from your library (stats stay)">🗑 Remove</button></span>`;
+}
+async function cardStatusAct(tid, a, st, close) {
+  const it = libItems.find(i => i.id === tid) || {}, what = it.kind === "manga" ? "series" : it.kind === "book" ? "book" : "text";
+  if (a === "unread") {
+    if (!confirm(`Are you sure you want to move “${it.title || "this " + what}” back to Unread?\n\nYour place and any 📍 pin are cleared. Your reading stats stay.`)) return;
+    await api(`/api/texts/${tid}/reset`, {forget: false}); toast("↺ Back to Unread");
+  } else if (a === "del") {
+    if (!confirm(`Are you sure you want to remove “${it.title || "this " + what}” from your library?\n\nYour stats (sentences, words, reading log) stay. The original file isn't touched.`)) return;
+    await api(`/api/texts/${tid}/delete`, {}); toast("🗑 Removed from your library");
+  } else {
+    if (st === "dropped" && !confirm(`Are you sure you want to drop “${it.title || "this " + what}”?\n\nIt moves to Put aside and keeps your place, so you can resume any time.`)) return;
+    if (st === "reread" && !confirm(`Start “${it.title || "this " + what}” again from the beginning? Your stats stay.`)) return;
+    await api(`/api/texts/${tid}/status`, {status: st, chapter: 0});
+    toast(st === "dropped" ? "⏸ Dropped · it's under Put aside, with your place kept" : st === "resume" ? "▶ Back to In progress" : "↻ Rereading from the start");
+  }
+  close(); window.libItemsAt = 0; libItems = []; showLibrary();
+}
+
 // ⏸ Drop (in progress → Dropped, place kept) · ▶ Resume · ↻ Reread a finished book from the start (stats stay)
 function statusBtn(d) {
   const what = d.kind === "manga" ? "series" : d.kind === "book" ? "book" : "text";
@@ -2754,7 +2781,7 @@ function resetText(btn) {
 }
 
 function readBanner() {
-  if (cur.status === "dropped") return `<div class="readbanner re">⏸ You put this aside${cur.chapters ? "" : ""} · your place is kept · press ▶ Resume to pick it up again</div>`;
+  if (cur.status === "dropped") return `<div class="readbanner re">⏸ You put this aside${cur.chapters ? "" : ""} · your place is kept <button id="stBtn" data-st="resume" class="primary" style="margin-left:8px">▶ Resume</button></div>`;
   if (!cur.finished_n) return "";
   const when = new Date(cur.finished_at * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
   const what = cur.kind === "book" ? "chapter" : cur.is_link ? "article" : "text";
