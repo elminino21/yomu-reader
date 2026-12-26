@@ -27,6 +27,13 @@ The Mac is the main keeper: the phone app mirrors it ("laptop wins") and only as
  anki: {snapshot, kanji_note_type, kanji_field}}  // so the app can read the same deck from AnkiDroid
 ```
 
+`GET /api/sync/state?abs=ab12,ab13` also answers `audiobooks: [{tid:"ab12", id, title, kind:"audiobook",
+position:{part, t, ts, device}, rate, finished, kept, remove_local, bundle}]` for every audiobook bundled on the Mac plus
+the ones asked for (`{tid, missing:true, remove_local:true}` when it was deleted). The phone takes the Mac's place unless
+it still has an unsent `ab_position` for that audiobook (then it pushes it; the newest wins on the Mac), refreshes its
+copy when `bundle.version` differs, and drops its copy when `remove_local` is true (deleted, or finished and not
+📌 kept for more than `audiobook_finished_keep_days`, default 2).
+
 ## Cursors and the conflict rule
 
 * Cursor = server time of a state the phone fully applied (it acks it after the pull). Server-side only times

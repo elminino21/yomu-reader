@@ -36,6 +36,7 @@ import auth   # device pairing + tokens + extra listeners (mobile)
 import jobs   # persistent queue for slow work (mobile)
 import offline  # offline book bundles for the phone app + /api/offline/sync (mobile)
 import sync     # always-on phone sync: /api/sync/*, reading-activity log, stale-bundle refresh (mobile)
+import audiobooks  # 🎧 audiobook library (any language, not tokenized): /api/audiobooks/*
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 
 HERE = Path(__file__).resolve().parent
@@ -64,6 +65,10 @@ DEFAULT_CONFIG = {
     "media_dirs": [],
     "media_remote": [],
     "audio_dirs": [],
+    "audiobook_dirs": ["~/Documents/LanguageLibrary/audiobooks"],   # 🎧 Audiobooks library (any language)
+    "whisper_python": "",        # a Python with mlx-whisper for 📝 transcripts; empty = tools/whisper-venv/bin/python
+    "whisper_model": "mlx-community/whisper-large-v3-turbo",
+    "audiobook_finished_keep_days": 2,   # a finished audiobook's offline copy is removed after this (unless 📌 kept)
     "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
@@ -182,6 +187,9 @@ SETTINGS = [
     ("scan_new_books", "Files", "Look for new books", "text", "on = import what lands in the drop folder and list new e-books in Downloads · off = only what you add yourself (Import file…)", False),
     ("media_dirs", "Watch", "Video folders", "list", "Comma-separated folders with anime, dramas and movies (e.g. ~/Movies/Japanese). Played where they are, nothing is copied", False),
     ("audio_dirs", "Books", "Audiobook folders", "list", "Where your audiobooks are (MP3/M4B). A book with a matching audiobook shows 🎧 audio in the Library, ready to be lined up for read-along", False),
+    ("audiobook_dirs", "Audiobooks", "Audiobook library folders", "list", "Comma-separated. Each folder: a series folder with its volumes (1 - …, Level 1…), or a book folder with its files. Shown under 🎧 Audiobooks in the Library", False),
+    ("whisper_python", "Audiobooks", "Python with mlx-whisper (📝 Transcribe)", "text", "Empty = tools/whisper-venv/bin/python inside the reader folder", False),
+    ("audiobook_finished_keep_days", "Audiobooks", "Remove a finished audiobook from the phone after (days)", "int", "Unless 📌 Keep on phone is on", False),
     ("media_remote", "Watch", "Folders on other computers", "list", "host:/folder over SSH (e.g. mypi:/srv/anime). An episode is copied to a temporary cache when you play it, the next one while you watch", False),
     ("media_idle_minutes", "Watch", "Clean up unpacked episodes after (minutes idle)", "int", "Episodes inside ZIP/RAR/7z are unpacked to a temporary copy to play; it's removed after this long without watching", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
@@ -4321,7 +4329,8 @@ class H(BaseHTTPRequestHandler):
         # ---- mobile: device auth for every non-loopback request (static, audio, media too), then auth/jobs endpoints
         if not auth.check(self, p):
             return
-        if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q):
+        if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q) \
+                or audiobooks.route(self, method, p, q):
             return
         # ---- end mobile
         if method == "GET" and p in ("/", "/index.html"):
@@ -4390,7 +4399,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 return self.send(200, [r[0] for r in c.execute("SELECT key FROM favorites ORDER BY ts DESC")])
         if p == "/api/favorites" and method == "POST":
             b = self.body(); k = str(b.get("key") or "")[:300]
-            if not re.fullmatch(r"[tsa]:.+", k):
+            if not re.fullmatch(r"[tsab]:.+", k):
                 return self.send(400, {"error": "bad key"})
             with db() as c:
                 if b.get("on"):
@@ -5030,6 +5039,7 @@ def main():
     jobs.setup(DB_PATH)
     jobs.start()
     sync.setup(sys.modules[__name__])
+    audiobooks.setup(sys.modules[__name__], scan=not os.environ.get("YOMU_NO_AUDIOBOOK_SCAN"))
     ankisync.setup(anki)
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
     extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses

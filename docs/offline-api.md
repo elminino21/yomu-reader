@@ -262,7 +262,42 @@ the event's `ts` as the time (so reading stats land on the day you read). Idempo
 Answer: `{applied, skipped, errors:[{i, error}], positions: {"<tid>": {ch, idx, ts}}}` — the server's place for
 every book in the batch after applying; the app can drop the events it sent once it gets a 200.
 
-## 9. Always-on sync
+## 9. 🎧 Audiobooks (audiobooks.py)
+
+Not Japanese reading material: no tokens, no dictionary/grammar tables. Requests the UI makes:
+
+| When | Request |
+|---|---|
+| Library | `GET /api/audiobooks` → `{items:[{id, title, series, vol, author, lang, course, parts, duration, listened, progress, position:{part,t,ts}, rate, kept, finished, status, transcript:{parts,of}, bundle}], scanning, langs}` |
+| player page `#ab=<id>` | `GET /api/audiobooks/<id>` → the item plus `part_list:[{part, title, section, dur, start, chapters:[{t,title}], transcript, transcript_partial}]`, `marks`, `siblings`, `next`, `prev`, `cover`, `job` |
+| audio | `GET /api/audiobooks/<id>/audio/<part>` (Range, `audio/mpeg` / `audio/mp4`) |
+| cover | `GET /api/audiobooks/<id>/cover` (404 = none; the UI draws a gradient) |
+| read-along | `GET /api/audiobooks/<id>/transcript/<part>` → `{part, lang, complete, segments:[{s, e, t}]}` |
+| place | `POST /api/audiobooks/<id>/position {part, t[, rate]}` — newest wins (`ts` = now, or the offline event's) |
+| settings | `POST /api/audiobooks/<id>/settings {lang?, rate?, kept?, finished?}` |
+| bookmarks | `POST /api/audiobooks/<id>/marks {part, t, note}` / `{delete: <mark id>}` |
+| 📝 | `POST /api/audiobooks/transcribe {id, parts?}` → `{job}` (kind `transcribe_audiobook`, heavy queue, 10-minute chunks, resumable) |
+| 🗑 | `POST /api/audiobooks/delete {ids?|series?, dry:true}` → the plan; `dry:false` deletes |
+
+Offline bundle: `tid = "ab<id>"` everywhere (`/api/offline/estimate?tid=ab12`, `POST /api/offline/prepare {tid:"ab12"}`,
+`/api/offline/list`, `/api/offline/remove`, files under `/api/offline/book_ab12/…`). Layout:
+
+```
+manifest.json                kind "audiobook", tid "ab12", routes for everything below, tables []
+api/audiobook_<id>.json      GET /api/audiobooks/<id>
+api/ab_list_item.json        this audiobook's row of GET /api/audiobooks (offline Library)
+api/transcript_<part>.json   GET /api/audiobooks/<id>/transcript/<part>
+audio/<part>.<ext>           GET /api/audiobooks/<id>/audio/<part>   (original files, hard-linked)
+cover.<ext>                  GET /api/audiobooks/<id>/cover
+index.html
+```
+
+Offline place: `POST /api/audiobooks/<id>/position` is queued as `{type:"ab_position", tid:"ab12", part, t, ts}` and
+replayed with `/api/offline/sync` (newest `ts` wins; the answer's `positions["ab12"] = {part, t, ts}`). In the app the
+audio is played natively (`YomuNative.abPlay(json)`, `abCmd(cmd)`, `abState()`, state back through `window.abNative(state)`),
+and the native player saves the place itself (online POST, else the queued event).
+
+## 10. Always-on sync
 
 See `docs/sync-api.md`: `GET /api/sync/state`, `POST /api/sync/ack`, the manifest's `version` / `sigs`, and the
 `offline_refresh` job that keeps prepared bundles current automatically.

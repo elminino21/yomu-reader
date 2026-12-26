@@ -659,6 +659,53 @@ h3.sub{font:600 14px -apple-system,"Hiragino Sans",sans-serif;margin:22px 0 8px}
   .gx .cards{grid-template-columns:1fr}.gx .gcard{padding:10px 12px;overflow-wrap:anywhere}.gx .gcard h4{font-size:18px}
 }
 /* ⛶ full-screen read-along (Spotify-lyrics style): the reader's own #text, lifted into a full-screen layer */
+/* 🎧 audiobooks */
+.lcard.ab .cv,.scard.ab .cv{aspect-ratio:1}
+.abview{max-width:980px;margin:0 auto;padding:6px 4px 120px}
+.abnav{display:flex;gap:8px;margin-bottom:10px}
+.abtop,.abser{display:flex;gap:20px;align-items:flex-start;margin-bottom:14px}
+.abcv{flex:0 0 200px;aspect-ratio:1;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.abcv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.abcv .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;padding:12px;text-align:center}
+.abinfo{flex:1;min-width:0}.abinfo h2,.abser h2{margin:0 0 4px;font-size:22px;line-height:1.3}
+.abmeta{display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap}.abmeta select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.abacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.abkeep{font-size:13px;display:flex;gap:4px;align-items:center;cursor:pointer}.abkeep input{width:auto}
+button.danger{color:#d9534f;border-color:rgba(217,83,79,.5)}button.danger.primary{background:#d9534f;color:#fff;border-color:#d9534f}
+.abjob{margin-top:10px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.abjob:empty{display:none}
+.abjob .bar,.abvol .bar{flex:0 0 140px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}.abjob .bar i,.abvol .bar i{display:block;height:100%;background:var(--accent)}
+.abplayer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:6px 0 14px;position:sticky;top:6px;z-index:5}
+.abch{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abplayer input[type=range]{width:100%;accent-color:var(--accent);padding:0;border:0;background:none;margin:8px 0 0}
+.abtimes{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.abctl{display:flex;justify-content:center;gap:12px;align-items:center;margin:6px 0}
+.abctl button{min-width:52px;min-height:48px;border-radius:999px;font-size:17px}.abctl .abplay{width:68px;height:68px;font-size:26px}
+.abctl2{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.abctl2 select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.abctl2 button.on{border-color:var(--accent);color:var(--accent)}
+.abtr{display:none;max-height:42vh;overflow-y:auto;padding:14px 18px;margin-bottom:14px;border:1px solid var(--line);border-radius:12px;font-size:19px;line-height:1.9;overscroll-behavior:contain}
+.abtr.on{display:block}
+.abtr .seg{cursor:pointer;opacity:.62;transition:opacity .3s,background .3s;border-radius:5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.abtr .seg.past{opacity:.4}.abtr .seg.playing{opacity:1;background:var(--hl-strong);box-shadow:0 0 0 .12em var(--hl-strong)}
+@media (hover:hover){.abtr .seg:not(.playing):hover{opacity:.85}}
+.abcols{display:grid;grid-template-columns:2fr 1fr;gap:18px}@media (max-width:760px){.abcols{grid-template-columns:1fr}.abtop,.abser{flex-direction:column}.abcv{flex-basis:auto;width:170px}}
+.absec{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
+.abpart{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer}.abpart:hover{background:var(--panel)}
+.abpart.on{background:var(--hl);font-weight:600}.abpart .n{width:28px;color:var(--muted);font-size:12px;text-align:right}.abpart .t{flex:1;min-width:0}
+.abpart .d{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.abpart .trp{opacity:0;padding:0 6px;font-size:12px}.abpart:hover .trp{opacity:.8}
+@media (hover:none){.abpart .trp{opacity:.5}}
+.abmark{display:flex;gap:8px;align-items:center;padding:6px;border-radius:8px;cursor:pointer;flex-wrap:wrap}.abmark:hover{background:var(--panel)}
+.abmark .t{font-size:13px}.abmark .note{flex-basis:100%;color:var(--muted);font-size:13px}.abmark button{margin-left:auto;padding:0 6px}
+.abvols{display:flex;flex-direction:column;gap:8px}.abvol{display:flex;gap:12px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.abvol:hover{border-color:var(--muted)}.abvol .n{width:26px;text-align:center;font-weight:700;color:var(--muted)}
+.abvol .cvs{flex:0 0 64px;height:64px;border-radius:6px;overflow:hidden;position:relative}.abvol .cvs img{width:100%;height:100%;object-fit:cover}
+.abvol .t{flex:1;min-width:0}.abvol .bar{margin-top:6px;max-width:260px}
+.abdel ul{font-size:13px;max-height:30vh;overflow:auto}.abdel code{word-break:break-all}
+#abmini{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;display:none;gap:8px;align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 8px 6px 6px;box-shadow:var(--shadow);max-width:min(560px,calc(100vw - 24px));cursor:pointer}
+#abmini.on{display:flex}#abmini img{width:40px;height:40px;border-radius:50%;object-fit:cover}#abmini img[src=""]{display:none}
+#abmini .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}#abmini button{border-radius:999px;min-width:40px;min-height:40px}
+body.abfs{overflow:hidden}body.abfs #abmini{display:none}
+#abFsText{display:block;position:fixed;inset:0;z-index:65;margin:0;max-height:none;border:0;border-radius:0;background:var(--bg);font-size:max(24px,calc(var(--fs,20px) * 1.35));line-height:2.2;
+  padding:calc(42vh + env(safe-area-inset-top)) max(20px,calc(50vw - 400px)) calc(52vh + env(safe-area-inset-bottom));scrollbar-width:none}
+#abFsText::-webkit-scrollbar{display:none}
 body.fs{overflow:hidden}
 body.fs #player{display:none}
 body.fs .pop{z-index:75}body.fs .toast{z-index:95}
@@ -927,9 +974,10 @@ const ROMAN = r => { const v = {I: 1, V: 5, X: 10, L: 50}; let n = 0; for (let k
 const libVol = t => { t = t.normalize("NFKC"); const m = t.match(/(\d+)(?!.*\d)/); if (m) return +m[1]; const r = t.match(/[^\x00-\x7F]([IVXL]+)(?=$|[^A-Za-z])/); return r ? ROMAN(r[1]) : 0; };
 function libColor(t) { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 360; return `linear-gradient(160deg,hsl(${h},50%,40%),hsl(${(h + 45) % 360},55%,22%))`; }
 // 😊 favourites: a book ("t:id"), a whole series stack ("s:name") or a show ("a:name")
-const favKey = (i, stack) => stack ? "s:" + stack.key : i.kind === "anime" ? "a:" + i.series : "t:" + i.id;
+const favKey = (i, stack) => stack ? "s:" + stack.key : i.kind === "anime" ? "a:" + i.series : i.kind === "audiobook" ? "b:" + i.abid : i.kind === "abseries" ? "b:s:" + i.series : "t:" + i.id;
 const isFav = (i, stack) => stack ? LIB.favs.has("s:" + stack.key) || stack.vols.some(v => LIB.favs.has("t:" + v.id))
-  : i.kind === "anime" ? LIB.favs.has("a:" + i.series) : LIB.favs.has("t:" + i.id) || LIB.favs.has("s:" + libSeriesKey(i));
+  : i.kind === "anime" ? LIB.favs.has("a:" + i.series) : i.kind === "audiobook" ? LIB.favs.has("b:" + i.abid) || LIB.favs.has("b:s:" + i.series)
+  : i.kind === "abseries" ? LIB.favs.has("b:s:" + i.series) || i.vols.some(v => LIB.favs.has("b:" + v.abid)) : LIB.favs.has("t:" + i.id) || LIB.favs.has("s:" + libSeriesKey(i));
 const favBtn = (i, stack) => { const on = isFav(i, stack); return `<button class="fav${on ? " on" : ""}" data-fav="${esc(favKey(i, stack))}" title="${on ? "Favorite · click to remove" : "Add to favorites"}">😊</button>`; };
 async function toggleFav(key, on) {
   on ? LIB.favs.add(key) : LIB.favs.delete(key);
@@ -942,7 +990,8 @@ const LIB_TABS = [["all", "All", () => true], ["fav", "😊 Favorites", i => isF
   ["unread", "To read", i => i.status === "unread"], ["read", "Finished", i => i.status === "read"], ["dropped", "Put aside", i => i.status === "dropped"]];
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
   ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
-  ["text", "📝 Articles & texts", i => i.kind !== "book" && i.kind !== "manga" && i.kind !== "anime"], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
+  ["audiobook", "🎧 Audiobooks", i => i.kind === "audiobook"],
+  ["text", "📝 Articles & texts", i => !["book", "manga", "anime", "audiobook"].includes(i.kind)], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
   ["sync", "🎧 Read-along ready", i => i.audio]];
 async function showLibrary(series) {
   closePop(); closeGrammar(); stopShadow(); plStopWatch();
@@ -963,12 +1012,14 @@ async function showLibrary(series) {
             status: done === eps.length ? "read" : started ? "in_progress" : "unread",
             updated: Math.max(...eps.map(e => e.last || e.added || 0)), read_unique: done, sentences: eps.length};
   });
+  // 🎧 audiobooks (any language; not tokenized), one card per series
+  LIB.ab = abLibItems((await api("/api/audiobooks").catch(() => ({items: []}))).items);
   LIB.series = series || null;
   history.replaceState(null, "", series ? "#library=" + encodeURIComponent(series) : "#library");
   renderLibrary();
   loadLib();
 }
-const libAll = () => [...libItems, ...(LIB.media || [])];
+const libAll = () => [...libItems, ...(LIB.media || []), ...(LIB.ab || [])];
 function renderLibrary() {
   const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
@@ -1114,6 +1165,7 @@ function drawLibGrid() {
     }
   }
   else sel.sort(sorter);
+  if (!LIB.series) sel = abStackItems(sel);
   const STATUS = {in_progress: "Reading", unread: "To read", read: "✓ Finished", dropped: "Put aside"};
   const meta = i => i.kind === "manga" ? `vol ${i.chapter + 1}/${i.chapters} · ${libPct(i)}%`
     : i.kind === "book" ? `${libPct(i) ? libPct(i) + "% · " : ""}${i.chapters} ch · ${(i.chars / 1000).toFixed(0)}k字`
@@ -1127,6 +1179,7 @@ function drawLibGrid() {
       <div class="tt">${esc(i.title)}</div><div class="mt">${LIB.tab === "all" ? (i.status === "read" ? "✓ Watched" : i.status === "in_progress" ? "Watching" : "To watch") + " · " : ""}${i.done}/${i.eps} watched</div></div>`;
   const card = (i, stack) => {
     if (i.kind === "anime") return animeCard(i);
+    if (i.kind === "audiobook" || i.kind === "abseries") return abCardHTML(i);
     const title = stack ? stack.key : i.title, pct = stack ? 0 : libPct(i);
     const audio = stack ? stack.vols.some(v => v.audio) : i.audio;
     const found = !audio && (stack ? stack.vols.some(v => v.audio_found) : i.audio_found);
@@ -1183,6 +1236,8 @@ function drawLibGrid() {
       return;
     }
     const c = e.target.closest(".lcard"); if (!c) return;
+    if (c.dataset.ab) return showAudiobook(+c.dataset.ab);
+    if (c.dataset.abseries) return showAbSeries(c.dataset.abseries);
     if (c.dataset.id) bookCard({tid: +c.dataset.id});
     else if (c.dataset.series) showLibrary(c.dataset.series);
     else if (c.dataset.show) showWatch(c.dataset.show);
@@ -1201,6 +1256,9 @@ addEventListener("scroll", () => {
 // 🏠 a short shelf above the grid: carry on, favourites, and good next picks (unread, most words you know)
 function drawShelf() {
   const box = $("#libShelf"); if (!box) return;
+  if (!LIB.series && LIB.tab === "all" && !LIB.q.trim() && LIB.kind === "audiobook") {
+    box.innerHTML = abShelfRow(); box.onclick = e => { const c = e.target.closest("[data-ab]"); if (c) showAudiobook(+c.dataset.ab); }; return;
+  }
   if (LIB.series || LIB.tab !== "all" || LIB.q.trim() || LIB.genre || LIB.len || LIB.kind !== "all") { box.innerHTML = ""; return; }
   const books = libItems.filter(i => i.kind === "book" || i.kind === "manga");
   const cont = books.filter(i => i.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
@@ -1221,10 +1279,11 @@ function drawShelf() {
         ${libPct(i) ? `<div class="pb"><i style="width:${libPct(i)}%"></i></div>` : ""}</div>
       <div class="tt">${esc(i.title)}</div></div>`;
   const row = (t, xs, hint) => xs.length ? `<div class="shelf"><div class="sh">${t}<span class="hint">${hint}</span></div><div class="srow">${xs.map(mini).join("")}</div></div>` : "";
-  box.innerHTML = row("📖 Continue reading", cont, "") + row("😊 Favorites", favs, "") +
+  box.innerHTML = abShelfRow() + row("📖 Continue reading", cont, "") + row("😊 Favorites", favs, "") +
     row("✨ Good next picks", next, "unread, the most words you already know first · one per series");
   box.onclick = e => {
     const c = e.target.closest(".scard"); if (!c) return;
+    if (c.dataset.ab) return showAudiobook(+c.dataset.ab);
     if (c.dataset.show) showWatch(c.dataset.show); else if (c.dataset.id) bookCard({tid: +c.dataset.id});
   };
 }
@@ -2946,6 +3005,7 @@ function bookMark(i) {
 }
 function bookPlay(i, quiet = false) {
   stopShadow(); closePop();
+  if (AB.d && abPlaying()) abPause();         // one voice at a time
   if (player.audio && player.audio !== BK.audio) plStopAudio();
   if (!player.bookInit) { player.autoSaved = player.auto; player.auto = true; player.bookInit = true; }   // an audiobook keeps going (your Auto setting comes back after)
   BK.ch = cur.chapter || 0;
@@ -3212,6 +3272,630 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); fsBtnP("prev")?.click(); }
   else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); fsBtnP("next")?.click(); }
 }, true);
+
+
+// ------------------------------------------------------------ 🎧 Audiobooks: any language, just listening (no word / kanji /
+// grammar tracking). Library cards (series stacked in order), a player page (chapters, ±15/30 s, speed, sleep timer with a
+// fade, bookmarks, resume), 📝 Whisper read-along, 🗑 delete everything, 📱 download for the phone. In the phone app the
+// audio is played by the app itself (YomuNative.abPlay: keeps playing with the screen off / in the background).
+const AB = {id: null, d: null, audio: null, part: 0, chs: [], native: !!window.YomuNative?.abPlay, ns: null,
+            sleep: null, sleepEnd: null, pausedAt: 0, saveT: 0, lastSave: 0, tr: null, trPart: null, trAway: 0, jobT: 0, fs: false, tick: 0};
+const AB_RATES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2];
+const abFmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const abLeft = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m`; };
+const abTitle = x => x.series && !x.title.includes(x.series) ? `${x.series} · ${x.title}` : x.title;
+const abCover = id => `/api/audiobooks/${id}/cover`;
+// library rows for the gallery (same shape as books, so tabs / search / sort work)
+function abLibItems(items) {
+  return (items || []).map(x => ({...x, kind: "audiobook", abid: x.id, id: "ab" + x.id, vtitle: x.title, title: abTitle(x),
+    read_unique: Math.round((x.progress || 0) * 1000), sentences: 1000}));
+}
+function abStackItems(sel) {        // volumes of one series → one stacked card, in place of the first one
+  const by = {}; (LIB.ab || []).forEach(x => { if (x.series) (by[x.series] ||= []).push(x); });
+  const out = [], done = new Set();
+  for (const i of sel) {
+    if (i.kind !== "audiobook" || !i.series || (by[i.series] || []).length < 2) { out.push(i); continue; }
+    if (done.has(i.series)) continue;
+    done.add(i.series);
+    const vols = by[i.series], dur = vols.reduce((a, v) => a + v.duration, 0), lis = vols.reduce((a, v) => a + v.listened, 0);
+    out.push({kind: "abseries", id: "abs:" + i.series, title: i.series, series: i.series, vols, author: vols[0].author,
+      status: vols.every(v => v.finished) ? "read" : vols.some(v => v.status !== "unread") ? "in_progress" : "unread",
+      updated: Math.max(...vols.map(v => v.updated || 0)), read_unique: Math.round(lis / (dur || 1) * 1000), sentences: 1000, duration: dur, listened: lis});
+  }
+  return out;
+}
+function abCardHTML(i) {
+  const st = i.kind === "abseries", id = st ? i.vols[0].abid : i.abid;
+  const cur_ = st ? (i.vols.find(v => v.status === "in_progress") || i.vols.find(v => !v.finished) || i.vols[0]) : i;
+  const pct = Math.round((st ? i.listened / (i.duration || 1) : i.progress) * 100);
+  const left = (st ? i.duration - i.listened : i.duration - i.listened);
+  const tr = !st && i.transcript?.parts ? `<span title="Transcript ready for ${i.transcript.parts} of ${i.transcript.of} parts">📝</span>` : "";
+  return `<div class="lcard ab${st ? " stack" : ""}" ${st ? `data-abseries="${esc(i.series)}"` : `data-ab="${i.abid}"`} title="${esc(i.title)}">
+    <div class="cv" style="background:${libColor(i.title)}"><div class="ph">${esc(i.title.slice(0, 40))}</div>
+      <img loading="lazy" src="${abCover(st ? cur_.abid : id)}" alt="" onerror="this.remove()">
+      <div class="bdg l"><span>🎧 ${st ? i.vols.length + (i.vols[0].course ? " levels" : " books") : abLeft(i.duration)}</span>${(st ? i.vols[0].lang : i.lang) !== "en" ? `<span>${esc(st ? i.vols[0].lang : i.lang)}</span>` : ""}</div>
+      <div class="bdg r">${tr}${!st && i.bundle ? `<span title="Prepared for the phone">📱</span>` : ""}</div>
+      ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}${favBtn(i, null)}</div>
+    <div class="tt">${esc(i.title)}</div>
+    <div class="mt">${st ? `${i.vols.filter(v => v.finished).length}/${i.vols.length} finished${cur_.status === "in_progress" ? " · " + esc(cur_.vtitle) : ""}`
+      : i.finished ? "✓ Finished" : pct ? `${pct}% · ${abLeft(left)} left` : esc(i.author || abLeft(i.duration))}</div></div>`;
+}
+function abShelfRow() {
+  const xs = (LIB.ab || []).filter(x => x.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 10);
+  if (!xs.length) return "";
+  return `<div class="shelf"><div class="sh">🎧 Continue listening<span class="hint">most recent first</span></div><div class="srow">${xs.map(x => `
+    <div class="scard ab" data-ab="${x.abid}" title="${esc(x.title)}"><div class="cv" style="background:${libColor(x.title)}"><div class="ph">${esc(x.title.slice(0, 24))}</div>
+      <img loading="lazy" src="${abCover(x.abid)}" alt="" onerror="this.remove()"><div class="pb"><i style="width:${Math.round(x.progress * 100)}%"></i></div></div>
+      <div class="tt">${esc(x.title)}</div><div class="hint" style="font-size:11px">${abLeft(x.duration - x.listened)} left</div></div>`).join("")}</div></div>`;
+}
+
+// ---- the series page (#abseries=<name>): volumes / levels in order
+async function showAbSeries(name) {
+  abLeaveOthers();
+  const d = await api("/api/audiobooks");
+  const vols = abLibItems(d.items).filter(x => x.series === name);
+  if (!vols.length) return showLibrary();
+  history.replaceState(null, "", "#abseries=" + encodeURIComponent(name));
+  const dur = vols.reduce((a, v) => a + v.duration, 0), lis = vols.reduce((a, v) => a + v.listened, 0);
+  const next = vols.find(v => v.status === "in_progress") || vols.find(v => !v.finished) || vols[0];
+  $("#view").innerHTML = `<div class="abview"><button class="libback" id="abBack">← Library</button>
+    <div class="abser"><div class="abcv" style="background:${libColor(name)}"><img src="${abCover(next.abid)}" alt="" onerror="this.remove()"></div>
+      <div style="flex:1;min-width:0"><h2>${esc(name)}</h2><div class="hint">${esc(vols[0].author || "")} · ${vols.length} ${vols[0].course ? "levels" : "books"} · ${abLeft(dur)}
+        · ${Math.round(lis / (dur || 1) * 100)}% listened · ${abLeft(dur - lis)} left</div>
+        <div class="abacts"><button class="primary" data-a="go">▶ ${next.status === "in_progress" ? "Continue" : "Start"}: ${esc(next.vtitle)}</button>
+          ${window.YomuNative?.prepare ? `<button data-a="dl" title="Download every ${vols[0].course ? "level" : "book"} of the series for offline listening">📱 Download all</button>` : ""}
+          <button data-a="del" class="danger">🗑 Delete series…</button></div></div></div>
+    <div class="abvols">${vols.map(v => `<div class="abvol" data-ab="${v.abid}"><div class="n">${v.vol ?? ""}</div>
+      <div class="cvs" style="background:${libColor(v.title)}"><img loading="lazy" src="${abCover(v.abid)}" alt="" onerror="this.remove()"></div>
+      <div class="t"><b>${esc(v.vtitle)}</b><div class="hint">${v.parts} ${v.course ? "parts" : "chapters"} · ${abLeft(v.duration)}${v.finished ? " · ✓ finished" : v.progress ? ` · ${Math.round(v.progress * 100)}% · ${abLeft(v.duration - v.listened)} left` : ""}${v.transcript.parts ? ` · 📝 ${v.transcript.parts}/${v.transcript.of}` : ""}</div>
+        <div class="bar"><i style="width:${Math.round(v.progress * 100)}%"></i></div></div></div>`).join("")}</div></div>`;
+  $("#abBack").onclick = () => showLibrary();
+  $("#view").querySelectorAll(".abvol").forEach(e => e.onclick = () => showAudiobook(+e.dataset.ab));
+  $("#view").querySelector('[data-a="go"]').onclick = () => showAudiobook(next.abid, true);
+  $("#view").querySelector('[data-a="del"]').onclick = () => abDeleteAsk({series: name});
+  $("#view").querySelector('[data-a="dl"]')?.addEventListener("click", () => { vols.forEach(v => YomuNative.prepare("ab" + v.abid)); toast("📱 Downloading the series in the background"); });
+}
+function abLeaveOthers() {
+  closePop(); closeGrammar(); stopShadow(); plStopWatch();
+  if (cur && cur.kind !== "media") flushPos();
+  plClose(); cur = null; inNHK = false;
+  if (AB.fs) abFsExit();
+  scrollTo(0, 0);
+}
+
+// ---- the player page (#ab=<id>)
+async function showAudiobook(id, autoplay) {
+  abLeaveOthers();
+  let d;
+  try { d = await api("/api/audiobooks/" + id); } catch (e) { toast("Couldn't open the audiobook: " + e.message); return showLibrary(); }
+  history.replaceState(null, "", "#ab=" + id);
+  const same = AB.id === id && (AB.audio || AB.native);
+  if (!same) { abStop(); AB.id = id; }
+  AB.d = d; abChapters();
+  if (!same) {
+    const p = abPick(d);
+    AB.part = p.part; AB.startT = p.t;
+  }
+  abRender();
+  abMini();
+  if (AB.native) abNativeSync();
+  if (autoplay) abPlay();
+  abJobWatch();
+}
+function abPick(d) {        // where to start: the saved place (the next volume starts at 0)
+  const pos = d.position;
+  if (pos && !(d.finished && pos.part === d.part_list.length - 1 && pos.t >= (d.part_list[pos.part]?.dur || 0) - 30)) return {part: pos.part, t: pos.t};
+  return {part: 0, t: 0};
+}
+// one list of "chapters": every part, split at its embedded chapters (m4b) when it has them
+function abChapters() {
+  AB.chs = [];
+  for (const p of AB.d.part_list) {
+    if (p.chapters?.length > 1) p.chapters.forEach((c, k) => AB.chs.push({part: p.part, t: c.t, end: p.chapters[k + 1]?.t ?? p.dur, title: c.title, section: p.section}));
+    else AB.chs.push({part: p.part, t: 0, end: p.dur, title: p.title, section: p.section});
+  }
+}
+const abChAt = (part, t) => { let k = -1; AB.chs.forEach((c, i) => { if (c.part === part && c.t <= t + 0.5) k = i; }); return k < 0 ? AB.chs.findIndex(c => c.part === part) : k; };
+const abNow = () => AB.native ? (AB.ns?.t ?? AB.startT ?? 0) : AB.audio ? AB.audio.currentTime : (AB.startT || 0);
+const abPlaying = () => AB.native ? !!AB.ns?.playing : !!(AB.audio && !AB.audio.paused && !AB.audio.ended);
+const abRate = () => AB.d?.rate || store.get("abRate", 1);
+function abLeftAll() {
+  const p = AB.d.part_list[AB.part]; if (!p) return 0;
+  return AB.d.duration - (p.start + abNow());
+}
+function abRender() {
+  const d = AB.d, ch = AB.chs[abChAt(AB.part, abNow())] || {};
+  const inApp = !!window.YomuNative?.prepare;
+  const sections = [...new Set(d.part_list.map(p => p.section || ""))];
+  $("#view").innerHTML = `<div class="abview" id="abView">
+    <div class="abnav"><button class="libback" id="abBack">← Library</button>${d.series ? ` <button class="libback" id="abSer">📚 ${esc(d.series)}</button>` : ""}</div>
+    <div class="abtop"><div class="abcv" style="background:${libColor(d.title)}"><div class="ph">${esc(d.title)}</div>${d.cover ? `<img src="${abCover(d.id)}" alt="">` : ""}</div>
+      <div class="abinfo"><h2>${esc(d.title)}</h2>
+        <div class="hint">${esc(d.author || "")}${d.series ? ` · ${esc(d.series)}${d.vol != null ? " " + (d.course ? "level " : "#") + d.vol : ""}` : ""}</div>
+        <div class="abmeta"><span id="abProg"></span>
+          <select id="abLang" title="Language of the audio (for 📝 Transcribe)">${Object.entries(AB_LANGS).map(([k, l]) => `<option value="${k}"${d.lang === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="abacts">
+          <button id="abTrBtn" title="Whisper writes down what is said, so you can read along (runs on the Mac, one job at a time)">📝 Transcribe…</button>
+          <button id="abMarkBtn" title="Bookmark this moment, with a note">🔖 Bookmark</button>
+          <button id="abFin" title="${d.finished ? "Mark as not finished" : "Mark as finished"}">${d.finished ? "↺ Not finished" : "✓ Finished"}</button>
+          ${inApp ? `<button id="abDl">📱 …</button>` : ""}
+          <label class="abkeep" title="Keep the phone's copy after you finish (otherwise it is removed ${2} days later)"><input type="checkbox" id="abKeep"${d.kept ? " checked" : ""}> 📌 Keep on phone</label>
+          <button id="abDel" class="danger">🗑 Delete…</button></div>
+        <div id="abJob" class="abjob"></div></div></div>
+    <div class="abplayer">
+      <div class="abch"><span id="abChT">${esc(ch.title || "")}</span><span class="hint" id="abChN"></span></div>
+      <input type="range" id="abSeek" min="0" max="1000" value="0" aria-label="Position in this chapter">
+      <div class="abtimes"><span id="abT0">0:00</span><span id="abT1">0:00</span></div>
+      <div class="abctl">
+        <button data-c="prevch" title="Previous chapter">⏮</button>
+        <button data-c="back" title="Back 15 seconds">↺15</button>
+        <button data-c="toggle" class="abplay primary" title="Play / pause (space)">▶</button>
+        <button data-c="fwd" title="Forward 30 seconds">30↻</button>
+        <button data-c="nextch" title="Next chapter">⏭</button></div>
+      <div class="abctl2">
+        <select id="abRate" title="Speed (remembered for this audiobook)">${AB_RATES.map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
+        <button data-c="sleep" id="abSleep" title="Sleep timer: 15 / 30 / 45 / 60 minutes or the end of this chapter (fades out)">🌙</button>
+        <button data-c="trview" id="abTrView" title="Read along with the transcript">📝 Read along</button>
+        <button data-c="fs" id="abFsBtn" title="Full-screen read-along">⛶</button></div>
+    </div>
+    <div id="abTr" class="abtr"></div>
+    <div class="abcols"><div class="abparts" id="abParts">${sections.map(sec => `${sections.length > 1 || sec ? `<div class="absec">${esc(sec || (d.course ? "Lessons" : "Chapters"))}</div>` : ""}
+      ${AB.chs.map((c, k) => (c.section || "") === sec ? `<div class="abpart" data-k="${k}"><span class="n">${k + 1}</span><span class="t">${esc(c.title)}</span>
+        <span class="tr">${d.part_list[c.part].transcript ? "📝" : d.part_list[c.part].transcript_partial ? "📝…" : ""}</span><span class="d">${abFmt(c.end - c.t)}</span>
+        <button class="trp" data-tp="${c.part}" title="Transcribe this ${c.t ? "file" : "part"} only">📝</button></div>` : "").join("")}`).join("")}</div>
+      <div class="abmarks" id="abMarks"></div></div></div>`;
+  $("#abBack").onclick = () => showLibrary();
+  $("#abSer")?.addEventListener("click", () => showAbSeries(d.series));
+  $("#abLang").onchange = async e => { AB.d = {...AB.d, ...(await api(`/api/audiobooks/${d.id}/settings`, {lang: e.target.value}))}; toast("Language saved"); };
+  $("#abTrBtn").onclick = () => abTranscribe(null);
+  $("#abMarkBtn").onclick = abBookmark;
+  $("#abFin").onclick = async () => { AB.d = await api(`/api/audiobooks/${d.id}/settings`, {finished: !d.finished}); abChapters(); abRender(); };
+  $("#abKeep").onchange = async e => { await api(`/api/audiobooks/${d.id}/settings`, {kept: e.target.checked}); toast(e.target.checked ? "📌 Stays on the phone" : "Leaves the phone after you finish"); };
+  $("#abDel").onclick = () => abDeleteAsk({ids: [d.id]});
+  $("#abRate").value = String(abRate());
+  $("#abRate").onchange = e => abSetRate(+e.target.value);
+  $("#abSeek").oninput = e => { const c = AB.chs[abChAt(AB.part, abNow())]; if (c) abSeekTo(c.part, c.t + (c.end - c.t) * e.target.value / 1000, false); };
+  $("#abView").querySelectorAll("[data-c]").forEach(b => b.onclick = () => abCmd(b.dataset.c));
+  $("#abParts").onclick = e => {
+    const tp = e.target.closest(".trp"); if (tp) { e.stopPropagation(); return abTranscribe([+tp.dataset.tp]); }
+    const row = e.target.closest(".abpart"); if (!row) return;
+    const c = AB.chs[+row.dataset.k]; abSeekTo(c.part, c.t, true);
+  };
+  abDrawMarks(); abDlState(); abUpdate(); abLoadTr();
+}
+const AB_LANGS = {"en": "English", "fr": "French", "pt-BR": "Portuguese (BR)", "pt": "Portuguese", "es": "Spanish", "de": "German", "it": "Italian",
+                  "ja": "Japanese", "zh": "Chinese", "ko": "Korean", "ru": "Russian", "nl": "Dutch"};
+function abCmd(c) {
+  if (c === "toggle") return abPlaying() ? abPause() : abPlay();
+  if (c === "back") return abSkip(-15);
+  if (c === "fwd") return abSkip(30);
+  if (c === "prevch" || c === "nextch") {
+    const k = abChAt(AB.part, abNow()), ch = AB.chs[k];
+    let to = c === "nextch" ? k + 1 : (abNow() - ch.t > 4 ? k : k - 1);
+    if (to >= AB.chs.length) return abNextVolume();
+    to = Math.max(0, to);
+    return abSeekTo(AB.chs[to].part, AB.chs[to].t, abPlaying());
+  }
+  if (c === "sleep") return abSleepCycle();
+  if (c === "trview") { AB.trOn = !AB.trOn; store.set("abTrOn", AB.trOn); return abLoadTr(); }
+  if (c === "fs") return abFsEnter();
+}
+
+// ---- the engine: HTML5 audio in a browser, the app's own player (Media3, background-safe) in the phone app
+function abAudio() {
+  if (!AB.audio) {
+    const a = AB.audio = new Audio(); a.preload = "auto"; a.preservesPitch = true;
+    a.ontimeupdate = abUpdate;
+    a.onplay = () => { abUpdate(); abMediaSession(); abSaveSoon(); };
+    a.onpause = () => { AB.pausedAt = Date.now(); abSave(); abUpdate(); };
+    a.onended = () => abNextPart();
+    a.onerror = () => { if (a.src) toast("Couldn't play this part"); };
+  }
+  return AB.audio;
+}
+function abLoad(part, t, play) {
+  AB.part = part;
+  if (AB.native) return abNativePlay(part, t, play);
+  const a = abAudio(), src = `/api/audiobooks/${AB.id}/audio/${part}`;
+  if (!a.src.endsWith(src)) { a.src = src; }
+  a.playbackRate = abRate();
+  const go = () => { try { a.currentTime = Math.max(0, t || 0); } catch {} if (play) a.play().catch(() => toast("Press ▶ to start")); };
+  if (a.readyState >= 1 && a.src.endsWith(src)) go(); else a.addEventListener("loadedmetadata", go, {once: true});
+  abLoadTr(); abUpdate();
+}
+function abPlay() {
+  if (window.BK?.audio && !BK.audio.paused) BK.audio.pause();
+  if (window.PV) plStopWatch();
+  // back after a long pause (> 5 min): start 10 s earlier to pick up the thread
+  const back = AB.pausedAt && Date.now() - AB.pausedAt > 5 * 60000 ? 10 : 0;
+  AB.pausedAt = 0;
+  if (AB.native) {
+    if (AB.ns && AB.ns.id === AB.id) { if (back) YomuNative.abCmd("skip:-10"); return YomuNative.abCmd("play"); }
+    return abNativePlay(AB.part, Math.max(0, (AB.startT || 0) - back), true);
+  }
+  const a = abAudio();
+  if (!a.src) return abLoad(AB.part, Math.max(0, (AB.startT || 0) - back), true);
+  if (back) a.currentTime = Math.max(0, a.currentTime - back);
+  a.volume = 1; a.playbackRate = abRate();
+  a.play().catch(() => toast("Couldn't play"));
+}
+function abPause() {
+  if (AB.native) return YomuNative.abCmd("pause");
+  AB.audio?.pause();
+}
+function abStop() {
+  if (AB.audio) { abSave(); AB.audio.pause(); AB.audio.removeAttribute("src"); AB.audio.load(); }
+  if (AB.native && AB.ns?.playing) YomuNative.abCmd("pause");
+  AB.sleep = null; AB.tr = null; AB.trPart = null;
+}
+function abSkip(s) {
+  if (AB.native) return YomuNative.abCmd("skip:" + s);
+  const a = AB.audio; if (!a || !a.src) { AB.startT = Math.max(0, (AB.startT || 0) + s); return abUpdate(); }
+  const t = a.currentTime + s, dur = a.duration || 0;
+  if (t < 0 && AB.part > 0) return abLoad(AB.part - 1, (AB.d.part_list[AB.part - 1].dur || 0) + t, !a.paused);
+  if (dur && t > dur) return abNextPart();
+  a.currentTime = Math.max(0, t); abSave();
+}
+function abSeekTo(part, t, play) {
+  if (AB.native) {
+    if (AB.ns && AB.ns.id === AB.id) { YomuNative.abCmd(`seekto:${part}:${t}`); if (play) YomuNative.abCmd("play"); return; }
+    if (!play) { AB.part = part; AB.startT = t; return abUpdate(); }
+    return abNativePlay(part, t, true);
+  }
+  if (!AB.audio?.src && !play) { AB.part = part; AB.startT = t; abLoadTr(); return abUpdate(); }
+  const playing = play ?? abPlaying();
+  if (part !== AB.part || !AB.audio?.src) abLoad(part, t, playing);
+  else { AB.audio.currentTime = t; if (playing && AB.audio.paused) AB.audio.play().catch(() => {}); }
+  abSave();
+}
+function abSetRate(r) {
+  store.set("abRate", r);
+  if (AB.d) { AB.d.rate = r; api(`/api/audiobooks/${AB.id}/settings`, {rate: r}).catch(() => {}); }
+  if (AB.native) YomuNative.abCmd("rate:" + r); else if (AB.audio) AB.audio.playbackRate = r;
+  abUpdate();
+}
+function abNextPart() {
+  if (AB.native) return;
+  if (abSleepCheck(true)) return;
+  if (AB.part < AB.d.part_list.length - 1) return abLoad(AB.part + 1, 0, true);
+  abSave(true);
+  abNextVolume();
+}
+async function abNextVolume() {
+  const nx = AB.d?.next;
+  if (!nx) { toast("🎧 The end"); abUpdate(); return; }
+  toast("🎧 On to the next " + (AB.d.course ? "level" : "book"));
+  AB.audio?.pause();
+  const onPage = !!$("#abView");
+  AB.id = nx; AB.d = await api("/api/audiobooks/" + nx); abChapters();
+  AB.part = 0; AB.startT = 0;
+  if (AB.audio) { AB.audio.removeAttribute("src"); }
+  if (onPage) { history.replaceState(null, "", "#ab=" + nx); abRender(); }
+  abLoad(0, 0, true); abMini();
+}
+// place: every 10 s while playing, on pause, when leaving the page (the app saves it itself)
+function abSave(force) {
+  if (AB.native || !AB.id || !AB.audio?.src) return;
+  const body = {part: AB.part, t: Math.round(AB.audio.currentTime * 10) / 10};
+  AB.lastSave = Date.now();
+  if (force === "beacon") return navigator.sendBeacon(`/api/audiobooks/${AB.id}/position`, new Blob([JSON.stringify(body)], {type: "application/json"}));
+  api(`/api/audiobooks/${AB.id}/position`, body).catch(() => {});
+}
+function abSaveSoon() { clearInterval(AB.saveT); AB.saveT = setInterval(() => { if (abPlaying()) abSave(); }, 10000); }
+addEventListener("pagehide", () => { if (AB.audio?.src) abSave("beacon"); });
+// 🌙 sleep: off → 15 → 30 → 45 → 60 min → end of chapter → off; the last 10 s fade out
+function abSleepCycle() {
+  const order = [null, 15, 30, 45, 60, "ch"];
+  const k = (order.indexOf(AB.sleepStep ?? null) + 1) % order.length, v = order[k];
+  AB.sleepStep = v;
+  if (AB.native) { YomuNative.abCmd("sleep:" + (v === null ? 0 : v)); }
+  else {
+    AB.sleep = v === null ? null : v === "ch" ? "ch" : Date.now() + v * 60000;
+    if (v === "ch") { const c = AB.chs[abChAt(AB.part, abNow())]; AB.sleepEnd = c ? [c.part, c.end] : null; }
+    if (AB.audio) AB.audio.volume = 1;
+  }
+  toast(v === null ? "🌙 Sleep timer off" : v === "ch" ? "🌙 Stops at the end of this chapter" : `🌙 Stops in ${v} minutes`);
+  abUpdate();
+}
+function abSleepLeft() {          // seconds until the timer stops playback (null = off)
+  if (AB.native) return AB.ns?.sleep ?? null;
+  if (!AB.sleep) return null;
+  if (AB.sleep === "ch") { const [p, end] = AB.sleepEnd || []; return p === AB.part ? (end - abNow()) / abRate() : 1e9; }
+  return (AB.sleep - Date.now()) / 1000;
+}
+function abSleepCheck(partEnded) {
+  if (AB.native || !AB.sleep || !AB.audio) return false;
+  let left = abSleepLeft();
+  if (AB.sleep === "ch" && partEnded && AB.sleepEnd?.[0] === AB.part) left = 0;
+  if (left <= 0) { AB.audio.pause(); AB.audio.volume = 1; AB.sleep = null; AB.sleepStep = null; toast("🌙 Sleep timer: stopped"); abUpdate(); return true; }
+  AB.audio.volume = left < 10 ? Math.max(0.05, left / 10) : 1;
+  return false;
+}
+// lock screen / headphones / media keys (browser; the app has its own notification)
+function abMediaSession() {
+  if (!("mediaSession" in navigator) || AB.native || !AB.d) return;
+  try {
+    const c = AB.chs[abChAt(AB.part, abNow())] || {};
+    navigator.mediaSession.metadata = new MediaMetadata({title: c.title || AB.d.title, artist: AB.d.author || "", album: abTitle(AB.d),
+      artwork: AB.d.cover ? [{src: abCover(AB.id), sizes: "600x600", type: "image/jpeg"}] : []});
+    const h = (k, f) => navigator.mediaSession.setActionHandler(k, f);
+    h("play", () => abPlay()); h("pause", () => abPause());
+    h("seekbackward", e => abSkip(-(e?.seekOffset || 15))); h("seekforward", e => abSkip(e?.seekOffset || 30));
+    h("previoustrack", () => abCmd("prevch")); h("nexttrack", () => abCmd("nextch"));
+    try { h("seekto", e => { if (AB.audio) AB.audio.currentTime = e.seekTime; }); } catch {}
+    if (window.BK) BK.ms = false;            // the read-along sets its own handlers again next time
+  } catch {}
+}
+// what the screen shows: times, chapter, progress, the read-along line, the mini bar
+function abUpdate() {
+  if (!AB.d) return;
+  abSleepCheck(false);
+  const t = abNow(), k = abChAt(AB.part, t), c = AB.chs[k] || {t: 0, end: 1, title: ""};
+  if (AB.audio && !AB.native && abPlaying() && Date.now() - AB.lastSave > 15000) abSave();
+  const v = $("#abView");
+  if (v) {
+    $("#abChT").textContent = c.title; $("#abChN").textContent = ` ${k + 1} / ${AB.chs.length}`;
+    if (document.activeElement !== $("#abSeek")) $("#abSeek").value = Math.round((t - c.t) / Math.max(1, c.end - c.t) * 1000);
+    $("#abT0").textContent = abFmt(t - c.t); $("#abT1").textContent = "−" + abFmt((c.end - t) / abRate());
+    v.querySelector('[data-c="toggle"]').textContent = abPlaying() ? "⏸" : "▶";
+    const left = abLeftAll(), pct = Math.round((1 - left / (AB.d.duration || 1)) * 100);
+    $("#abProg").textContent = AB.d.finished ? `✓ Finished · ${abLeft(AB.d.duration)}` : `${pct}% · ${abLeft(left / abRate())} left${abRate() !== 1 ? " at " + abRate() + "×" : ""}`;
+    const sl = abSleepLeft(), sb = $("#abSleep");
+    sb.classList.toggle("on", sl != null); sb.textContent = sl == null ? "🌙" : (AB.native ? AB.ns?.sleepMode === "ch" : AB.sleep === "ch") ? "🌙 end of ch." : `🌙 ${Math.max(1, Math.ceil(sl / 60))}m`;
+    if ($("#abRate").value !== String(abRate())) $("#abRate").value = String(abRate());
+    v.querySelectorAll(".abpart").forEach(e => e.classList.toggle("on", +e.dataset.k === k));
+    $("#abTrView").classList.toggle("on", !!AB.trOn);
+  }
+  abTrMark(t);
+  abMiniUpdate();
+  if (AB.fs) abFsUpdate();
+}
+setInterval(() => { if (AB.d && (abPlaying() || AB.sleep)) abUpdate(); }, 500);
+document.addEventListener("keydown", e => {
+  if (!$("#abView") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.metaKey || e.ctrlKey) return;
+  if (e.key === " ") { e.preventDefault(); abCmd("toggle"); }
+  else if (e.key === "ArrowLeft") abSkip(-15);
+  else if (e.key === "ArrowRight") abSkip(30);
+  else if (e.key === "Escape" && AB.fs) abFsExit();
+});
+
+// ---- the phone app's player: commands go to YomuNative, its state comes back through window.abNative(...)
+function abNativeParts() {
+  return AB.d.part_list.map(p => ({part: p.part, title: p.title, dur: p.dur, url: `/api/audiobooks/${AB.id}/audio/${p.part}`,
+    chapters: p.chapters?.length > 1 ? p.chapters : [{t: 0, title: p.title}]}));
+}
+function abNativePlay(part, t, play) {
+  YomuNative.abPlay(JSON.stringify({id: AB.id, part, t: t || 0, rate: abRate(), play: !!play, title: AB.d.title, album: abTitle(AB.d),
+    author: AB.d.author || "", cover: AB.d.cover ? abCover(AB.id) : "", parts: abNativeParts(), next: AB.d.next || null}));
+  AB.ns = {id: AB.id, part, t: t || 0, playing: !!play, rate: abRate()};
+  abLoadTr(); abUpdate();
+}
+function abNativeSync() { try { const s = JSON.parse(YomuNative.abState() || "null"); if (s) window.abNative(s); } catch {} }
+window.abNative = s => {
+  if (!s || s.id == null) return;
+  const was = AB.ns;
+  AB.ns = s;
+  if (s.id !== AB.id) {
+    if (AB.d && AB.d.next === s.id && s.playing) abFollowNative(s.id);    // the app went on to the next volume by itself
+    return abMiniUpdate();
+  }
+  if (s.part !== AB.part) { AB.part = s.part; abLoadTr(); }
+  AB.startT = s.t;
+  if (s.ended && (!was || !was.ended) && !s.next) toast("🎧 The end");
+  if (s.error && s.error !== was?.error) toast("Couldn't play: " + (s.error.includes("NETWORK") || s.error.includes("IO_") ? "the Mac can't be reached and this part isn't downloaded" : s.error));
+  abUpdate();
+};
+async function abFollowNative(id) {
+  try {
+    const d = await api("/api/audiobooks/" + id);
+    AB.id = id; AB.d = d; abChapters(); AB.part = AB.ns?.part || 0;
+    if ($("#abView")) { history.replaceState(null, "", "#ab=" + id); abRender(); }
+    abMini();
+  } catch {}
+}
+// the app was already playing a book when the page (re)loaded: show it in the mini bar
+if (AB.native) setTimeout(async () => {
+  try {
+    const s = JSON.parse(YomuNative.abState() || "null");
+    if (s?.id && !AB.d) { AB.id = s.id; AB.d = await api("/api/audiobooks/" + s.id); abChapters(); window.abNative(s); abMini(); }
+  } catch {}
+}, 1500);
+
+// ---- 📝 read-along: the transcript, the line being said lit up and kept in the middle; tap a line to go there
+async function abLoadTr() {
+  const box = $("#abTr"); if (!box || !AB.d) return;
+  const p = AB.d.part_list[AB.part], on = AB.trOn ?? (AB.trOn = store.get("abTrOn", true));
+  $("#abFsBtn") && ($("#abFsBtn").disabled = !(p?.transcript || p?.transcript_partial));
+  if (!on) { box.innerHTML = ""; box.classList.remove("on"); return; }
+  if (!p?.transcript && !p?.transcript_partial) {
+    box.classList.add("on"); AB.tr = null; AB.trPart = null;
+    box.innerHTML = `<p class="hint">No transcript for this part yet. 📝 Transcribe writes down what is said (Whisper, on the Mac), then it shows here as you listen.</p>`;
+    return;
+  }
+  if (AB.trPart === `${AB.id}:${AB.part}` && AB.tr) return;
+  AB.trPart = `${AB.id}:${AB.part}`;
+  try { AB.tr = (await api(`/api/audiobooks/${AB.id}/transcript/${AB.part}`)).segments; } catch { AB.tr = null; }
+  if (AB.trPart !== `${AB.id}:${AB.part}`) return;
+  box.classList.add("on");
+  box.innerHTML = AB.tr ? AB.tr.map((s, i) => `<span class="seg" data-i="${i}">${esc(s.t)} </span>`).join("") : `<p class="hint">Couldn't load the transcript.</p>`;
+  AB.trI = null; abTrMark(abNow(), true);
+}
+function abTrMark(t, instant) {
+  const box = AB.fs ? $("#abFsText") : $("#abTr");
+  if (!AB.tr || !box) return;
+  let lo = 0, hi = AB.tr.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (AB.tr[m].s <= t + 0.15) { k = m; lo = m + 1; } else hi = m - 1; }
+  if (k === AB.trI && !instant) return;
+  AB.trI = k;
+  box.querySelectorAll(".seg").forEach(e => { const i = +e.dataset.i; e.classList.toggle("playing", i === k); e.classList.toggle("past", i < k); });
+  if (Date.now() - AB.trAway < 5000) return;
+  const el = box.querySelector(`.seg[data-i="${k}"]`); if (!el) return;
+  const r = el.getBoundingClientRect(), br = box.getBoundingClientRect();
+  const top = box.scrollTop + r.top - br.top - box.clientHeight * 0.42;
+  box.scrollTo({top: Math.max(0, top), behavior: instant ? "auto" : "smooth"});
+}
+document.addEventListener("click", e => {
+  const s = e.target.closest?.("#abTr .seg, #abFsText .seg"); if (!s || !AB.tr) return;
+  const seg = AB.tr[+s.dataset.i]; AB.trAway = 0;
+  abSeekTo(AB.part, Math.max(0, seg.s - 0.1), true);
+});
+["wheel", "touchmove"].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest?.("#abTr, #abFsText")) AB.trAway = Date.now(); }, {passive: true}));
+function abFsEnter() {
+  if (AB.fs || !AB.tr) return toast("No transcript for this part yet");
+  AB.fs = true;
+  document.body.classList.add("abfs");
+  const ui = document.createElement("div"); ui.id = "abFs";
+  ui.innerHTML = `<div id="abFsText" class="abtr"></div><div id="fsui" class="abfsui"><div class="fstop">
+      <button data-f="exit" title="Leave full screen (Esc)">✕</button><div class="fsinfo"><span class="fsch"></span><span class="fsn"></span></div>
+      <button data-f="sleep" title="Sleep timer">🌙</button><div class="fsprog"><i></i></div></div>
+    <div class="fsbot"><button data-f="back">↺15</button><button data-f="prevch">⏮</button><button data-f="toggle" class="fsplay">▶</button>
+      <button data-f="nextch">⏭</button><button data-f="fwd">30↻</button></div></div>`;
+  document.body.appendChild(ui);
+  $("#abFsText").innerHTML = $("#abTr").innerHTML;
+  ui.querySelectorAll("[data-f]").forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.f; if (k === "exit") return abFsExit(); abCmd(k); abFsUpdate(); });
+  AB.trI = null; abTrMark(abNow(), true); abFsUpdate();
+  try { window.YomuNative?.keepAwake?.(true); } catch {}
+}
+function abFsExit() {
+  AB.fs = false; $("#abFs")?.remove(); document.body.classList.remove("abfs");
+  try { window.YomuNative?.keepAwake?.(false); } catch {}
+  AB.trI = null; abTrMark(abNow(), true);
+}
+function abFsUpdate() {
+  const ui = $("#abFs"); if (!ui) return;
+  const t = abNow(), c = AB.chs[abChAt(AB.part, t)] || {t: 0, end: 1, title: ""};
+  ui.querySelector(".fsch").textContent = c.title; ui.querySelector(".fsn").textContent = `${abTitle(AB.d)} · ${abFmt(t - c.t)} / ${abFmt(c.end - c.t)}`;
+  ui.querySelector('[data-f="toggle"]').textContent = abPlaying() ? "⏸" : "▶";
+  ui.querySelector(".fsprog i").style.width = Math.min(100, (t - c.t) / Math.max(1, c.end - c.t) * 100) + "%";
+  const sl = abSleepLeft(); ui.querySelector('[data-f="sleep"]').textContent = sl == null ? "🌙" : `🌙 ${Math.max(1, Math.ceil(Math.min(sl, 5999) / 60))}m`;
+}
+
+// ---- 📝 Transcribe: a job on the Mac (one heavy job at a time), progress + time left shown, resumable
+async function abTranscribe(parts) {
+  const d = AB.d, todo = (parts || d.part_list.map(p => p.part)).filter(p => !d.part_list[p].transcript);
+  if (!todo.length) return toast("Already transcribed");
+  const secs = todo.reduce((a, p) => a + (d.part_list[p].dur || 0), 0);
+  const what = parts ? `“${d.part_list[parts[0]].title}”` : `the whole ${d.course ? "level" : "book"} (${todo.length} parts)`;
+  if (!confirm(`📝 Transcribe ${what}?\n\n${abLeft(secs)} of audio in ${AB_LANGS[d.lang] || d.lang}. Whisper runs on the Mac (roughly ${abLeft(secs / 40)}), one job at a time; you can stop it and it carries on later where it stopped.`)) return;
+  try { const r = await api("/api/audiobooks/transcribe", {id: d.id, parts: parts || null}); AB.d.job = r.job; abJobWatch(); toast("📝 Queued"); }
+  catch (e) { toast("Couldn't start: " + e.message); }
+}
+function abJobWatch() {
+  clearTimeout(AB.jobT);
+  const box = $("#abJob"), j = AB.d?.job; if (!box) return;
+  if (!j || !["queued", "processing", "failed"].includes(j.state)) { box.innerHTML = ""; return; }
+  const pct = Math.round((j.progress || 0) * 100);
+  box.innerHTML = j.state === "failed" ? `⚠️ Transcribe failed: ${esc(j.error || "")} <button data-j="retry">Try again</button>`
+    : `<div class="bar"><i style="width:${pct}%"></i></div><span>${j.state === "queued" ? `📝 Waiting${j.position > 1 ? ` (${j.position - 1} job(s) first)` : ""}…` : `${esc(j.msg || "📝 Transcribing")} · ${pct}%${j.eta_s ? ` · about ${abLeft(j.eta_s)} left` : ""}`}</span>
+       <button data-j="cancel" title="Stop (it carries on from here next time)">Stop</button>`;
+  box.querySelector('[data-j="cancel"]')?.addEventListener("click", async () => { await api(`/api/jobs/${j.id}/cancel`, {}); toast("Stopped; finished parts are kept"); });
+  box.querySelector('[data-j="retry"]')?.addEventListener("click", async () => { AB.d.job = await api(`/api/jobs/${j.id}/retry`, {}); abJobWatch(); });
+  if (j.state === "failed") return;
+  AB.jobT = setTimeout(async () => {
+    if (!$("#abJob") || !AB.d) return;
+    try {
+      const nj = await api(`/api/jobs/${j.id}`);
+      const id = AB.d.id;
+      if (nj.state !== j.state || Math.floor((nj.progress || 0) * 20) !== Math.floor((j.progress || 0) * 20)) {    // a part finished: refresh the ticks
+        const nd = await api("/api/audiobooks/" + id);
+        if (AB.d?.id !== id) return;
+        const wasTr = AB.d.part_list[AB.part]?.transcript;
+        AB.d = nd; abChapters();
+        if (!wasTr && nd.part_list[AB.part]?.transcript) { AB.trPart = null; }
+        if ($("#abView")) abRender();
+      }
+      AB.d.job = nj; abJobWatch();
+    } catch { AB.jobT = setTimeout(abJobWatch, 5000); }
+  }, 2000);
+}
+
+// ---- 🔖 bookmarks with a note
+async function abBookmark() {
+  const t = abNow(), note = prompt(`🔖 Bookmark at ${abFmt(t)} (${AB.chs[abChAt(AB.part, t)]?.title || ""}). Note (optional):`, "");
+  if (note === null) return;
+  try { AB.d.marks = (await api(`/api/audiobooks/${AB.id}/marks`, {part: AB.part, t: Math.round(t * 10) / 10, note})).marks; abDrawMarks(); toast("🔖 Saved"); }
+  catch (e) { toast("Couldn't save: " + e.message); }
+}
+function abDrawMarks() {
+  const box = $("#abMarks"); if (!box) return;
+  const ms = AB.d.marks || [];
+  box.innerHTML = `<div class="absec">🔖 Bookmarks</div>` + (ms.length ? ms.map(m => `<div class="abmark" data-m="${m.id}"><span class="t">${esc(AB.d.part_list[m.part]?.title || "")} · ${abFmt(m.t)}</span>
+    ${m.note ? `<span class="note">${esc(m.note)}</span>` : ""}<button data-del="${m.id}" title="Delete this bookmark">✕</button></div>`).join("") : `<p class="hint">None yet. 🔖 Bookmark keeps a moment (with a note).</p>`);
+  box.onclick = async e => {
+    const del = e.target.closest("[data-del]");
+    if (del) { e.stopPropagation(); AB.d.marks = (await api(`/api/audiobooks/${AB.id}/marks`, {delete: +del.dataset.del})).marks; return abDrawMarks(); }
+    const row = e.target.closest(".abmark"); if (!row) return;
+    const m = ms.find(x => x.id === +row.dataset.m); if (m) abSeekTo(m.part, m.t, true);
+  };
+}
+
+// ---- 📱 download for the phone (the app's BundleWorker, like books)
+async function abDlState() {
+  const b = $("#abDl"); if (!b || !window.YomuNative?.prepare) return;
+  let row = null; try { row = JSON.parse(YomuNative.offlineList()).find(x => x.tid === "ab" + AB.id); } catch {}
+  const st = row?.state?.toUpperCase();
+  if (st === "READY" || row?.readable) { b.textContent = "📱 On this phone ✓"; b.title = "Downloaded: plays without the Mac. Tap to remove it from the phone"; b.onclick = () => { if (confirm("Remove the downloaded copy from this phone?")) { YomuNative.removeOffline?.("ab" + AB.id); setTimeout(abDlState, 500); } }; return; }
+  if (st && !["FAILED"].includes(st)) { b.textContent = `📱 ${row.msg || "Downloading…"}`; b.onclick = () => YomuNative.openOffline?.(); setTimeout(() => $("#abView") && abDlState(), 2000); return; }
+  let size = ""; try { const e = await api(`/api/offline/estimate?tid=ab${AB.id}`); size = ` (${(e.bytes / 1e9 >= 1 ? (e.bytes / 1e9).toFixed(1) + " GB" : Math.round(e.bytes / 1e6) + " MB")})`; } catch {}
+  b.textContent = (st === "FAILED" ? "📱 Download failed · try again" : "📱 Download for offline") + size;
+  b.onclick = () => { YomuNative.prepare("ab" + AB.id); toast("📱 Preparing on the Mac, then downloading"); setTimeout(abDlState, 800); };
+}
+
+// ---- 🗑 delete: shows exactly what goes, then everything goes (audio to the Trash)
+async function abDeleteAsk(what) {
+  let plan; try { plan = await api("/api/audiobooks/delete", {...what, dry: true}); } catch (e) { return toast("Couldn't check: " + e.message); }
+  const gb = n => n > 1e9 ? (n / 1e9).toFixed(2) + " GB" : Math.round(n / 1e6) + " MB";
+  const back = document.createElement("div"); back.className = "bcard-back";
+  back.innerHTML = `<div class="bcard abdel"><button class="x">✕</button><div style="flex:1;min-width:0">
+    <h3>🗑 Delete ${what.series ? "the whole series “" + esc(what.series) + "”" : "“" + esc(plan.titles[0] || "") + "”"}?</h3>
+    <p>${plan.titles.map(esc).join("<br>")}</p>
+    <p><b>Moved to the Trash</b> (${gb(plan.total)}):</p><ul>${plan.files.map(f => `<li><code>${esc(f.path)}</code> ${f.folder ? `— folder, ${f.files} file(s)` : ""} · ${gb(f.size)}</li>`).join("")}</ul>
+    <p><b>Removed from the reader:</b> ${plan.transcripts} transcript(s), ${plan.covers} cover(s), ${plan.offline_bundles} offline copy/copies (the phone drops its copy on its next sync),
+      ${plan.positions ? "your place" : "no saved place"}, ${plan.bookmarks} bookmark(s). Nothing else is kept.</p>
+    <div class="acts"><button class="danger primary" data-a="go">🗑 Delete</button><button data-a="no">Cancel</button></div></div></div>`;
+  document.body.appendChild(back);
+  const close = () => back.remove();
+  back.onclick = e => { if (e.target === back || e.target.closest(".x") || e.target.closest('[data-a="no"]')) close(); };
+  back.querySelector('[data-a="go"]').onclick = async e => {
+    e.target.disabled = true; e.target.textContent = "Deleting…";
+    try {
+      const r = await api("/api/audiobooks/delete", {...what, dry: false});
+      if (plan.ids.includes(AB.id)) { abStop(); AB.id = null; AB.d = null; AB.ns = null; abMini(); }
+      close(); toast(`🗑 Deleted ${r.deleted} audiobook(s); files are in the Trash`); showLibrary();
+    } catch (err) { e.target.disabled = false; e.target.textContent = "🗑 Delete"; toast("Couldn't delete: " + err.message); }
+  };
+}
+
+// ---- the mini bar: keeps playing while you look at something else
+function abMini() {
+  let m = $("#abmini");
+  if (!AB.d) { m?.remove(); return; }
+  if (!m) {
+    m = document.createElement("div"); m.id = "abmini";
+    m.innerHTML = `<img alt=""><span class="t"></span><button data-m="back">↺15</button><button data-m="toggle" class="primary">▶</button><button data-m="x" title="Stop">✕</button>`;
+    document.body.appendChild(m);
+    m.onclick = e => {
+      const b = e.target.closest("[data-m]");
+      if (!b) return showAudiobook(AB.id);
+      if (b.dataset.m === "toggle") abCmd("toggle"); else if (b.dataset.m === "back") abSkip(-15);
+      else { abPause(); abStop(); AB.d = null; m.remove(); }
+      abMiniUpdate();
+    };
+  }
+  m.querySelector("img").src = AB.d.cover ? abCover(AB.id) : "";
+  abMiniUpdate();
+}
+function abMiniUpdate() {
+  const m = $("#abmini"); if (!m) return;
+  const show = AB.d && !$("#abView") && (abPlaying() || AB.audio?.src || AB.ns);
+  m.classList.toggle("on", !!show);
+  if (!show) return;
+  const c = AB.chs[abChAt(AB.part, abNow())] || {};
+  m.querySelector(".t").textContent = `${c.title || ""} · ${abTitle(AB.d)}`;
+  m.querySelector('[data-m="toggle"]').textContent = abPlaying() ? "⏸" : "▶";
+}
+new MutationObserver(() => abMiniUpdate()).observe(document.getElementById("view") || document.body, {childList: true});
 
 
 // ------------------------------------------------------------ grammar
@@ -4502,6 +5186,8 @@ addEventListener("hashchange", () => {
   else if (h === "#settings" && !$("#settingsView")) showSettings();
   else if (h === "#library" && !$(".libview")) showLibrary();
   else if (h.startsWith("#library=") && LIB.series !== decodeURIComponent(h.slice(9))) showLibrary(decodeURIComponent(h.slice(9)));
+  else if (h.startsWith("#ab=") && (!$("#abView") || AB.d?.id !== +h.slice(4))) showAudiobook(+h.slice(4));
+  else if (h.startsWith("#abseries=") && !$(".abser")) showAbSeries(decodeURIComponent(h.slice(10)));
   else if (m && (!cur || cur.id !== +m[1])) openText(+m[1]);
 });
 
@@ -4519,6 +5205,8 @@ addEventListener("hashchange", () => {
   if (location.hash === "#settings") return showSettings();
   if (location.hash === "#library") return showLibrary();
   if (location.hash.startsWith("#library=")) return showLibrary(decodeURIComponent(location.hash.slice(9)));
+  if (location.hash.startsWith("#ab=")) return showAudiobook(+location.hash.slice(4));
+  if (location.hash.startsWith("#abseries=")) return showAbSeries(decodeURIComponent(location.hash.slice(10)));
   const m = location.hash.match(/^#t(\d+)/);
   if (m) { try { await openText(+m[1]); return; } catch {} }
   const items = await api("/api/texts");

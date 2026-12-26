@@ -511,7 +511,7 @@ def sync(b):
                     if c.execute("SELECT 1 FROM offline_events WHERE key=?", (key,)).fetchone():
                         skipped += 1
                         if e.get("tid") is not None:
-                            tids.add(int(e["tid"]))
+                            tids.add(e["tid"])
                         continue
                 result = _apply(typ, e, ts, device)
                 with S.db() as c:
@@ -522,7 +522,7 @@ def sync(b):
                 else:
                     skipped += 1
                 if e.get("tid") is not None:
-                    tids.add(int(e["tid"]))
+                    tids.add(e["tid"])
             except Exception as ex:  # noqa: BLE001
                 errors.append({"i": i, "error": str(ex)[:200]})
     return {"applied": applied, "skipped": skipped, "errors": errors, "positions": positions(tids)}
@@ -534,6 +534,12 @@ def _apply(typ, e, ts, device=None):
         if st != 200:
             raise RuntimeError(out[:200].decode(errors="replace"))
         return "applied"
+    if typ == "ab_position":           # 🎧 an audiobook place: {tid: "ab12", part, t, ts}; newest wins
+        import audiobooks
+        ab = ab_id(e.get("tid"))
+        if ab is None:
+            raise ValueError("bad audiobook id")
+        return audiobooks.set_position(ab, int(e.get("part") or 0), float(e.get("t") or 0), ts, device or "phone")
     tid, ch = int(e["tid"]), int(e.get("ch") or 0)
     if typ == "position":
         idx, off = int(e["idx"]), e.get("off") or 0
@@ -567,7 +573,14 @@ def _apply(typ, e, ts, device=None):
 def positions(tids):
     out = {}
     with S.db() as c:
-        for tid in sorted(tids):
+        for tid in sorted(tids, key=str):
+            ab = ab_id(tid)
+            if ab is not None:
+                r = c.execute("SELECT part, t, ts FROM audiobook_pos WHERE ab_id=?", (ab,)).fetchone()
+                if r:
+                    out[f"ab{ab}"] = {"part": r["part"], "t": r["t"], "ts": r["ts"]}
+                continue
+            tid = int(tid)
             t = c.execute("SELECT chapter, position, updated FROM texts WHERE id=?", (tid,)).fetchone()
             if not t:
                 continue
@@ -587,10 +600,33 @@ def setup(server_module):
         pass
 
 
+def ab_id(tid):
+    """'ab12' (an audiobook bundle, audiobooks.py) -> 12, else None."""
+    t = str(tid or "")
+    return int(t[2:]) if t.startswith("ab") and t[2:].isdigit() else None
+
+
 def handle(h, method, p, q):
     global S
     if S is None:
         setup(__import__("sys").modules[type(h).__module__])
+    import audiobooks
+    if p == "/api/offline/estimate" and method == "GET" and ab_id(q.get("tid")) is not None:
+        d = audiobooks.estimate(ab_id(q.get("tid")))
+        return h.send(200 if d else 404, d or {"error": "not found"})
+    if p in ("/api/offline/prepare", "/api/offline/remove") and method == "POST":
+        b = h.body()
+        ab = ab_id(b.get("tid"))
+        if ab is not None:
+            if p.endswith("/remove"):
+                shutil.rmtree(audiobooks.bundle_dir(ab), ignore_errors=True)
+                return h.send(200, {"ok": True})
+            dev = getattr(h, "device", None)
+            try:
+                return h.send(200, {"job": audiobooks.prepare(ab, dev["id"] if dev else b.get("device_id"), bool(b.get("rebuild")))})
+            except LookupError:
+                return h.send(404, {"error": "not found"})
+        h.body = lambda: b         # already read: hand the same body to the book code below
     if p == "/api/offline/estimate" and method == "GET":
         d = estimate(int(q.get("tid") or 0), q.get("audio", "1") not in ("0", "false"))
         return h.send(200 if d else 404, d or {"error": "not found"})
@@ -609,7 +645,9 @@ def handle(h, method, p, q):
         return h.send(200, {"job": j})
     if p == "/api/offline/list" and method == "GET":
         dev = getattr(h, "device", None)
-        return h.send(200, listing(q.get("device") or (dev["id"] if dev else None)))
+        d = listing(q.get("device") or (dev["id"] if dev else None))
+        d["bundles"] += audiobooks.listing()
+        return h.send(200, d)
     if p == "/api/offline/sync" and method == "POST":
         b = h.body()
         dev = getattr(h, "device", None)
@@ -623,9 +661,9 @@ def handle(h, method, p, q):
         return h.send(200, {"ok": True})
     if method == "GET" and p.startswith("/api/offline/book_"):
         name, _, rel = p[len("/api/offline/"):].partition("/")
-        if not name[5:].isdigit() or not rel:
+        if not (name[5:].isdigit() or ab_id(name[5:]) is not None) or not rel:
             return h.send(404, {"error": "not found"})
-        base = bdir(name[5:]).resolve()
+        base = (audiobooks.bundle_dir(ab_id(name[5:])) if ab_id(name[5:]) is not None else bdir(name[5:])).resolve()
         rel = urllib.parse.unquote(rel)
         f = (base / rel).resolve()
         if base not in f.parents or not f.is_file() or not (base / "manifest.json").exists():

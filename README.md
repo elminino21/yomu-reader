@@ -42,6 +42,19 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
   a calendar of the days you read, daily goal, sentences, words and characters read, JLPT word coverage, level of each text.
 - Finished articles leave the list after 10 days (📌 Keep stops that); your stats stay even when texts or files are deleted.
 
+**🎧 Audiobooks (any language)**
+- Everything in your audiobook folder (`~/Documents/LanguageLibrary/audiobooks` by default; ⚙ Settings → Audiobooks) shows under
+  🎧 Audiobooks in the Library: a series folder becomes one stacked card with its volumes in order (`1 - …`, `Level 1…5`),
+  each volume's files in order (lessons U01…U30, a `Readings` sub-folder after the lessons, CD/Disc folders), M4B chapters too.
+- These are just for listening: no word, kanji, grammar or reading stats.
+- Player: chapters, ±15 / 30 s, speed 0.8–2× (remembered per book), sleep timer (minutes or end of chapter, fades out),
+  bookmarks with a note, back 10 s after a long pause, lock-screen / headphone controls, on to the next part and volume.
+  Your place is saved and synced with the phone app, which plays in the background with the screen off.
+- 📝 Transcribe: local Whisper ([mlx-whisper](https://github.com/ml-explore/mlx-examples), Apple Silicon) writes down what is said,
+  then you can read along with the line being spoken lit up; tap a line to go there. Install it once:
+  `python3 -m venv tools/whisper-venv && tools/whisper-venv/bin/pip install mlx-whisper` (or set `whisper_python`).
+- 🗑 Delete shows exactly what goes (the folder goes to the Trash; transcripts, cover, offline copy, place and bookmarks are removed).
+
 **Safety**
 - A copy of your reading data every day (the last 30 are kept); ⚙ Settings shows them and has Back up now.
 
@@ -65,6 +78,8 @@ in each sentence, reads sentences aloud, and keeps track of everything you read.
 | 7-Zip (`7zz`) | RAR / 7z in the drop folder | ZIP still works |
 | A Yomitan-style SQLite index with Jitendex | meanings in the word pop-up | Yomitan itself still works |
 | [Claude Code](https://claude.com/claude-code) (`claude` command, signed in) | 🤖 Ask AI tutor on a sentence | Ask AI is greyed out; set `ai_backend` to `off` to hide it |
+| ffmpeg / ffprobe | 🎧 Audiobooks (durations, chapters, covers, transcripts) | the audiobook library stays empty |
+| [mlx-whisper](https://pypi.org/project/mlx-whisper/) (own venv) | 📝 audiobook transcripts | no read-along for audiobooks |
 | Chrome (Web Speech API) | 🎤 speaking Japanese into Ask AI | type instead; Chrome sends the audio to Google to recognize it |
 
 Anki is read-only, except for buttons you click yourself: “＋ Add to Anki” on a sentence (a card for your sentence deck,
