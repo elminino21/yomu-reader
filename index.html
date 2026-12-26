@@ -855,7 +855,7 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 <body>
 <div class="app">
   <aside>
-    <h1 style="display:flex;align-items:center;gap:6px">読む<button id="themeBtn" title="Light / dark" style="margin-left:auto;font-size:12px;padding:1px 7px">☀︎</button><button id="sideHide" title="Hide the panel ( [ key )" style="font-size:12px;padding:1px 7px">«</button></h1>
+    <h1 style="display:flex;align-items:center;gap:6px">読む<button id="sideHide" title="Hide the panel ( [ key )" style="margin-left:auto;font-size:12px;padding:1px 7px">«</button></h1>
     <div id="sideStats" hidden>
       <div class="goal" id="goal"></div>
       <div class="anki" id="anki">Anki…</div>
@@ -1767,7 +1767,7 @@ function setDisp(k, v) {
   else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "jlLevel") jlLevel = v;
   else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
   else if (k === "fs") { fs = v; applyZoom(); }
-  else if (k === "theme") { document.documentElement.dataset.theme = v; setThemeBtn(); }
+  else if (k === "theme") { document.documentElement.dataset.theme = v; }
   else if (k === "plAutoNext") player.auto = v;
 }
 function applyLineGap() { document.documentElement.style.setProperty("--lh", lineGap); }
@@ -5708,12 +5708,7 @@ addEventListener("dragenter", e => { if ([...e.dataTransfer.types].includes("Fil
 addEventListener("dragleave", () => { if (--dragDepth <= 0) hideDrop(); });
 addEventListener("dragover", e => e.preventDefault());
 addEventListener("drop", e => { e.preventDefault(); hideDrop(); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
-const setThemeBtn = () => $("#themeBtn").textContent = document.documentElement.dataset.theme === "dark" ? "☀︎" : "☾";
-setThemeBtn();
-$("#themeBtn").onclick = () => {
-  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = t; store.set("theme", t); setThemeBtn();
-};
+// light / dark lives in ⚙ Settings → Theme (no header button)
 
 // follow the address bar (back/forward, #t5, #nhk)
 addEventListener("hashchange", () => {
