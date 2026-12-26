@@ -703,11 +703,12 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gpage .gmean2{margin:-14px 0 22px;padding:0 24px;font-size:20px;color:color-mix(in srgb,var(--gc) 55%,var(--fg))}
 .gpage h3{font-size:15px;text-transform:none;letter-spacing:.01em;color:var(--fg);margin:30px 0 12px;border:none;padding:0 0 0 12px;border-left:4px solid var(--gc)}
 .gpage .explain{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
-.gpage .gex{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gc);border-radius:10px;padding:12px 16px;margin:10px 0}
+.gpage .gex{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gc);border-radius:10px;padding:14px 18px 14px 16px;margin:10px 0;gap:16px}
 .gpage .gex:hover{border-color:color-mix(in srgb,var(--gc) 60%,var(--line))}
-.gpage .gex .say{background:var(--gc);color:#111;border:none;box-shadow:0 2px 8px color-mix(in srgb,var(--gc) 40%,transparent)}
+.gpage .gex .say{display:grid;place-items:center;background:var(--accent);color:#1a1a1a;border:none;box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 35%,transparent)}
 .gpage .gex .say:hover{filter:brightness(1.1)}
-.gpage mark.gp{background:color-mix(in srgb,var(--gc) 35%,transparent);color:var(--fg);border-bottom:2px solid var(--gc);border-radius:3px}
+.gpage mark.gp,.gpage .explain .ja.gp{background:none;color:var(--accent);font-weight:700;border-bottom:2px solid color-mix(in srgb,var(--accent) 60%,transparent);border-radius:0;padding:0 1px}
+.gpage .grel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-8px 0 20px;padding:0 24px}.gpage .grl{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .gpage .gchips a{border-color:color-mix(in srgb,var(--gc) 40%,var(--line));background:color-mix(in srgb,var(--gc) 8%,transparent)}
 .gpage .gside{border-top:4px solid var(--gc)}
 .gside h4{color:color-mix(in srgb,var(--gc) 70%,var(--fg))}
@@ -718,7 +719,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gpage .gex{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .gpage .gex .jp{font:400 22px/2.1 "Hiragino Mincho ProN","Yu Mincho",serif}.gpage .gex .jp rt{font-size:11px;color:var(--muted)}
 .gpage .gex .en{font-size:15.5px;color:var(--muted);line-height:1.5}.gpage .gex .src{font-size:13px;color:var(--muted)}
-.gpage .gex .say{flex:none;width:36px;height:36px;border-radius:50%;padding:0;font-size:15px;margin-top:8px}
+.gpage .gex .say{flex:none;width:40px;height:40px;border-radius:50%;padding:0;font-size:15px;margin:6px 0 0 4px}
 .gpage .gex .body{flex:1;min-width:0}.gpage mark.gp{padding:2px 1px}
 .gpage .gchips{display:flex;flex-wrap:wrap;gap:8px}.gpage .gchips a{border:1px solid var(--line);border-radius:18px;padding:4px 12px;text-decoration:none;color:var(--fg);font:16px "Hiragino Mincho ProN",serif}
 .gpage .gchips a:hover{border-color:var(--accent)}.gpage .gchips a small{font:11px -apple-system,sans-serif;color:var(--muted);margin-right:4px}
@@ -5272,18 +5273,18 @@ async function showGrammarPage(point) {
       ${d.low ? `<span class="xtag lowtag" title="The matcher can't find this point reliably in real text, so it isn't highlighted while you read and isn't counted as seen">low-confidence match</span>` : ""}
       ${d.weak && d.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}${d.paused ? `<span class="xtag">⏸ paused in Anki</span>` : ""}</div>
     ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
+    ${d.related && d.related.length ? `<div class="grel"><span class="grl">Related</span><div class="gchips">${d.related.map(r => `<a href="#grammar/${encodeURIComponent(r.point)}" title="${esc(r.meaning || "")}">${r.level ? `<small>${r.level}</small>` : ""}${esc(r.point)}</a>`).join("")}</div></div>` : ""}
     <div class="gcols"><div class="gmain">
       <h3>How it works</h3>
       ${d.explain ? `<div class="explain"></div>${d.explain_source || d.source ? `<p class="hint">Explanation: ${esc(d.explain_source || d.source)}</p>` : ""}` : `<p class="empty">No explanation in your notes.</p>`}
       <h3>${inDeck ? `Your deck's sentences (${ex.length})` : "Examples"}</h3>
-      ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">🔊</button>
+      ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div>
         ${x.nid ? `<div class="src"><a href="#" data-nid="${x.nid}">open in Anki</a></div>` : x.src ? `<div class="src">${esc(x.src)}</div>` : ""}</div></div>`).join("") || `<p class="empty">No examples.</p>`}
       <h3>From your books${bk.length ? ` (${bk.length})` : ""}</h3>
-      ${bk.map((x, i) => `<div class="gex"><button class="say" data-bk="${i}" title="Read it aloud (VOICEVOX)">🔊</button>
+      ${bk.map((x, i) => `<div class="gex"><button class="say" data-bk="${i}" title="Read it aloud (VOICEVOX)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         <div class="body"><div class="jp">${exJP(x)}</div><div class="src">${esc(x.title)} · <a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open the book there</a></div></div></div>`).join("")
         || `<p class="empty">${d.ref ? "Reference points aren't searched for in your books." : d.books ? "No checked sentence saved yet (the library scan is still going)." : "Not found in your books yet."}</p>`}
-      ${d.related && d.related.length ? `<h3>Related grammar</h3><div class="gchips">${d.related.map(r => `<a href="#grammar/${encodeURIComponent(r.point)}" title="${esc(r.meaning || "")}">${r.level ? `<small>${r.level}</small>` : ""}${esc(r.point)}</a>`).join("")}</div>` : ""}
     </div>
     <div class="gside">
       <h4>In your reading</h4>
