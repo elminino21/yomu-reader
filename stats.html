@@ -539,10 +539,10 @@ function detailKanji(el) {
       <div class="row" style="justify-content:space-between"><span class="kk">${esc(x.k)}</span><span class="kn">${n(x.n)}×${x.read ? ` · read ${n(x.read)}×` : ""}</span></div>
       <div class="kw">${esc(x.keyword) || "&nbsp;"}</div><div class="kr" title="${esc(x.on)} · ${esc(x.kun)}">${esc(x.on)}${x.kun ? " · " + esc(x.kun) : ""}</div>
       <div class="row" style="gap:4px"><button data-add title="${x.status === "missing" ? "Create a card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ ${x.status === "missing" ? "Add to deck" : "Review today"}</button>
-      <button data-know title="I already know this kanji: off this list, and its new Anki card becomes a review in 6–12 months">✓ Know it</button></div></div>`).join("")}</div>`;
+      <button data-know title="I already know this kanji: off this list, and its new Anki card becomes a review in about a month">✓ Know it</button></div></div>`).join("")}</div>`;
   el.querySelectorAll("[data-know]").forEach(b => b.onclick = async () => {
     const c = b.closest(".kc"), kk = c.dataset.k;
-    try { const r = await api("/api/kanji/known", {k: kk}); c.remove(); toast(`✓ ${kk} known${r.cards ? " · its Anki card now checks in months from now" : ""}`); } catch (e) { toast(e.message); }
+    try { const r = await api("/api/kanji/known", {k: kk}); c.remove(); toast(`✓ ${kk} known${r.cards ? " · its Anki card now checks in about a month from now" : ""}`); } catch (e) { toast(e.message); }
   });
   el.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
     const c = b.closest(".kc"), kk = c.dataset.k;

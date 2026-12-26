@@ -4452,7 +4452,7 @@ def kanji_add(k):
 
 def kanji_known(k):
     """✓ I know it: you know this kanji though your deck hasn't taught it yet. Marked known in the reader, and in Anki its
-    NEW card(s) become review cards due in 6–12 months (a check-in, not a lesson) and get the tag reader-known.
+    NEW card(s) become review cards due in 25–40 days with a ~month interval (a check-in, not a lesson; Good then spaces it out) and get the tag reader-known.
     Cards you've already studied are left as they are."""
     with db() as c:
         c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (k, "known", time.time()))
@@ -4460,7 +4460,7 @@ def kanji_known(k):
     new = anki("findCards", query=f'"note:{model}" "{field}:{k}" is:new')
     if new:
         anki("unsuspend", cards=new)
-        anki("setDueDate", cards=new, days="180-365!")
+        anki("setDueDate", cards=new, days="25-40!")
         notes = sorted({n for n in anki("cardsToNotes", cards=new)})
         if notes:
             anki("addTags", notes=notes, tags="reader-known")
