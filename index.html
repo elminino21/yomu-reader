@@ -38,8 +38,36 @@ aside{border-right:1px solid var(--line);background:var(--panel);padding:14px;po
 aside h1{font:600 18px "Hiragino Mincho ProN",serif;margin:0 0 2px}
 .anki{font-size:12px;color:var(--muted);margin-bottom:12px}
 .app.noside{grid-template-columns:1fr}.app.noside aside{display:none}
-#sideShow{display:none;position:fixed;top:12px;left:12px;z-index:40;font-size:15px;padding:3px 9px;background:var(--panel);opacity:.55}
-#sideShow:hover{opacity:1}.app.noside #sideShow{display:block}
+#sideShow{display:block;position:fixed;top:12px;left:12px;z-index:40;width:34px;height:30px;padding:0;background:var(--panel);opacity:.6;transition:opacity .2s}
+#sideShow:hover,.app:not(.noside) #sideShow{opacity:1}
+/* ☰ ⇄ ← : the three bars fold into a left arrow while the panel is open */
+#sideShow .bg{position:relative;display:block;width:16px;height:12px;margin:auto}
+#sideShow .bg i{position:absolute;left:0;width:16px;height:2px;border-radius:2px;background:currentColor;transition:transform .3s cubic-bezier(.4,0,.2,1),width .3s,top .3s,opacity .2s}
+#sideShow .bg i:nth-child(1){top:0}#sideShow .bg i:nth-child(2){top:5px}#sideShow .bg i:nth-child(3){top:10px}
+.app:not(.noside) #sideShow .bg i:nth-child(1){top:5px;width:10px;transform:translateX(-1px) rotate(-40deg);transform-origin:left center}
+.app:not(.noside) #sideShow .bg i:nth-child(3){top:5px;width:10px;transform:translateX(-1px) rotate(40deg);transform-origin:left center}
+.app:not(.noside) #sideShow .bg i:nth-child(2){transform:translateX(0)}
+/* the side panel */
+.app{grid-template-columns:272px 1fr}
+aside{padding:12px 12px 20px}
+.sidehead{display:flex;align-items:baseline;gap:8px;height:30px;margin:0 0 12px;padding-left:44px;font-size:20px;line-height:30px}
+.sidehead .sub{font:500 11px/1 -apple-system,system-ui,sans-serif;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.newbtn{width:100%;padding:9px;font-size:14px;font-weight:600;border-radius:10px;margin-bottom:10px}
+.sidenav{display:flex;flex-direction:column;gap:1px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.sidenav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:7px 10px;font-size:14px;color:var(--fg);position:relative}
+.sidenav button:hover{background:var(--bg)}
+.sidenav .ic{width:20px;text-align:center;font-size:14px;opacity:.9}
+.sidenav .ext{margin-left:auto;color:var(--muted);font-size:12px}
+.sidenav .ckbadge{margin-left:auto}
+aside .side-lib{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:8px 0 2px;padding:9px 12px;border-radius:10px;font-size:14px;font-weight:600;background:var(--bg);border:1px solid var(--line)}
+aside .side-lib:hover{border-color:var(--accent)}
+aside .drop{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:11.5px;color:var(--muted)}
+aside .drop:empty,.native aside .drop{display:none}
+aside .lib li{padding:8px 10px;border-radius:8px;margin-bottom:3px}
+aside .lib li .m{font-size:11.5px}
+aside .grp{margin:16px 2px 6px}
+@media (max-width:760px){.app{grid-template-columns:1fr}.sidenav{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px}}
+#sideHide{display:none!important}
 .linkish{background:none;border:0;padding:2px 0;color:var(--muted);font-size:12px;cursor:pointer;text-align:left;width:100%;margin:2px 0 6px}
 .linkish:hover{color:var(--fg)}
 #sideStats[hidden]{display:none}
@@ -856,22 +884,28 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 <body>
 <div class="app">
   <aside>
-    <h1 style="display:flex;align-items:center;gap:6px">読む<button id="sideHide" title="Hide the panel ( [ key )" style="margin-left:auto;font-size:12px;padding:1px 7px">«</button></h1>
+    <h1 class="sidehead">読む<span class="sub">yomu</span><button id="sideHide" title="Hide the panel ( [ key )">«</button></h1>
     <div id="sideStats" hidden>
       <div class="goal" id="goal"></div>
       <div class="anki" id="anki">Anki…</div>
     </div>
-    <button class="primary" id="newBtn" style="width:100%">+ New text</button>
-    <div class="side-row"><button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click">🎬 Watch</button><button id="gramBtn" title="📈 The N1/N2 grammar you actually meet in your books: how often, how you feel about it">📈 Grammar</button></div>
-    <div class="side-row"><button id="nhkBtn" title="Current NHK News articles">📰 NHK News</button><button id="importBtn" title="EPUB or TXT book">Import file…</button></div>
-    <div class="side-row"><button id="statsBtn" title="Stats dashboard (opens in its own tab)">📊 Stats ↗</button><button id="savedBtn" title="Sentences you saved">★ Saved</button><button id="settingsBtn" title="Display, Anki, audio and file settings">⚙</button></div>
+    <button class="primary newbtn" id="newBtn">＋ New text</button>
+    <nav class="sidenav">
+      <button id="gramBtn" title="📈 The N1/N2 grammar you actually meet in your books: how often, how you feel about it"><span class="ic">📈</span>Grammar</button>
+      <button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click"><span class="ic">🎬</span>Watch</button>
+      <button id="nhkBtn" title="Current NHK News articles"><span class="ic">📰</span>NHK News</button>
+      <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
+      <button id="statsBtn" title="Stats dashboard (opens in its own tab)"><span class="ic">📊</span>Stats<span class="ext">↗</span></button>
+      <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
+      <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
+    </nav>
     <div id="syncCard" class="synccard" hidden></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
     <div id="drop" class="drop"></div>
     <div id="inbox" class="inbox"></div>
     <div id="lib"></div>
   </aside>
-  <main><button id="sideShow" title="Show the panel ( [ key )">☰</button><div class="wrap" id="view"></div></main>
+  <main><button id="sideShow" title="Show / hide the panel ( [ key )" aria-label="Menu"><span class="bg"><i></i><i></i><i></i></span></button><div class="wrap" id="view"></div></main>
 </div>
 <div class="toast" id="toast"></div>
 <div id="dock" role="complementary" aria-label="Side panel"></div>
@@ -5720,6 +5754,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "+" || e.key === "=") zoom(+1);
   if (e.key === "-" || e.key === "_") zoom(-1);
 });
+if (window.YomuNative) document.documentElement.classList.add("native");   // the phone app: no Mac drop-folder card
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showNHK();
 $("#gramBtn").onclick = () => showGrammarMeet();
