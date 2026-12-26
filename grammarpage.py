@@ -260,7 +260,9 @@ def deck_examples(point):
         jp, spans = S.highlighted(v["jp_html"])
         if jp:
             sounds = list(dict.fromkeys(s for val in f.values() for s in SOUND.findall(val or "")))
-            out.append({"jp": jp, "spans": spans, "en": S.plain(v["en"]), "nid": n["noteId"], "sounds": sounds})
+            en, en_spans = S.highlighted(v["en"] or "")      # the card's bold part of the English (e.g. "like this")
+            out.append({"jp": jp, "spans": spans, "en": en or S.plain(v["en"]), "en_spans": en_spans if en else [],
+                        "nid": n["noteId"], "sounds": sounds})
     return out
 
 

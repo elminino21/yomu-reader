@@ -292,7 +292,8 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 .lib{list-style:none;margin:12px 0 0;padding:0}
 .lib li{padding:8px;border-radius:6px;cursor:pointer;margin-bottom:2px}
 .grp.readall{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
-.pop .say{font-size:14px;padding:0 6px;margin:0 6px 0 8px;vertical-align:middle;line-height:1.6}.pop .say.busy{opacity:.5}
+.pop .say{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;margin:0 6px 0 8px;vertical-align:middle;border-radius:50%;border:none;background:var(--accent);color:#1a1a1a}
+.pop .say svg{width:15px;height:15px}.pl.spk{display:inline-grid;place-items:center;vertical-align:-3px;margin-right:6px}.pl.spk svg{width:16px;height:16px}.pop .say.busy{opacity:.5}
 .lvb.none{color:var(--muted);border-color:var(--line);font-weight:400}
 .lib li.series{cursor:pointer}.lib li.series .t{font-weight:600}.lib li[data-in]{padding-left:22px}
 .fixscope{flex-basis:100%;font-size:11px;color:var(--muted);display:flex;gap:4px;align-items:center}.fixscope input{width:auto;margin:0}
@@ -727,6 +728,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .gpage .gex:hover{border-color:color-mix(in srgb,var(--gc) 60%,var(--line))}
 .gpage .gex .say{display:grid;place-items:center;background:var(--accent);color:#1a1a1a;border:none;box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 35%,transparent)}
 .gpage .gex .say:hover{filter:brightness(1.1)}
+.gpage mark.gpe{background:none;color:color-mix(in srgb,var(--accent) 80%,var(--fg));font-weight:700;border-bottom:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);padding:0}
 .gpage mark.gp,.gpage .explain .ja.gp{background:none;color:var(--accent);font-weight:700;border-bottom:2px solid color-mix(in srgb,var(--accent) 60%,transparent);border-radius:0;padding:0 1px}
 .gpage .grel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-8px 0 20px;padding:0 24px}.gpage .grl{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .gpage .gchips a{border-color:color-mix(in srgb,var(--gc) 40%,var(--line));background:color-mix(in srgb,var(--gc) 8%,transparent)}
@@ -4707,7 +4709,7 @@ async function expandGrammar(i) {
       <div class="gxmeta">seen in your reading ${d.low ? "(not counted)" : (d.seen || 0) + "×"}${d.notes ? ` · ${d.reviewed || 0}/${d.notes} Anki cards reviewed` : ""}${alts.length ? ` · same words could also be ${alts.map(a => esc(a.point)).join(", ")}` : ""}</div>
       ${d.explain ? `<h3>How it works</h3><div class="explain"></div>` : ""}
       ${ex.length ? `<h3>Your deck's sentences (${ex.length})</h3>` + ex.map((x, k) => `<div class="gex${k >= 6 ? " more" : ""}"${k >= 6 ? " hidden" : ""}><button class="say" data-k="${k}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">${SPK_SVG}</button>
-          <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div></div></div>`).join("")
+          <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${enHL(x)}</div></div></div>`).join("")
         + (many ? `<button class="gxmore">Show all ${ex.length}</button>` : "") : ""}
     </div>`;
     const exEl = box.querySelector(".explain");
@@ -5275,6 +5277,9 @@ const markSpans = x => {
   return out + esc(x.jp.slice(pos));
 };
 // the sentence with furigana from the reader's own token rendering, the point highlighted
+// the English with the card's own bold part (the grammar's meaning) marked, like on the Anki card
+const enHL = x => { const t = x.en || ""; if (!x.en_spans || !x.en_spans.length) return esc(t);
+  let out = "", pos = 0; for (const [b, e] of x.en_spans) { out += esc(t.slice(pos, b)) + `<mark class="gpe">${esc(t.slice(b, e))}</mark>`; pos = e; } return out + esc(t.slice(pos)); };
 const SPK_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const exJP = x => !x.toks ? markSpans(x)
   : x.toks.map(t => { const h = wordHTML(t); return (x.spans || []).some(([b, e]) => t.b < e && t.e > b) ? `<mark class="gp">${h}</mark>` : h; }).join("");
@@ -5317,11 +5322,11 @@ async function showGrammarPage(point) {
       <h3>How it works</h3>
       ${d.explain ? `<div class="explain"></div>${d.explain_source || d.source ? `<p class="hint">Explanation: ${esc(d.explain_source || d.source)}</p>` : ""}` : `<p class="empty">No explanation in your notes.</p>`}
       <h3>${inDeck ? `Your deck's sentences (${ex.length})` : "Examples"}</h3>
-      ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${esc(x.en || "")}</div>
+      ${ex.map((x, i) => `<div class="gex"><button class="say" data-ex="${i}" title="${x.sounds && x.sounds.length ? "Play the card's audio (from Anki)" : "Read it aloud (VOICEVOX)"}">${SPK_SVG}</button>
+        <div class="body"><div class="jp">${exJP(x)}</div><div class="en">${enHL(x)}</div>
         ${x.nid ? `<div class="src"><a href="#" data-nid="${x.nid}">open in Anki</a></div>` : x.src ? `<div class="src">${esc(x.src)}</div>` : ""}</div></div>`).join("") || `<p class="empty">No examples.</p>`}
       <h3>From your books${bk.length ? ` (${bk.length})` : ""}</h3>
-      ${bk.map((x, i) => `<div class="gex"><button class="say" data-bk="${i}" title="Read it aloud (VOICEVOX)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      ${bk.map((x, i) => `<div class="gex"><button class="say" data-bk="${i}" title="Read it aloud (VOICEVOX)">${SPK_SVG}</button>
         <div class="body"><div class="jp">${exJP(x)}</div><div class="src">${esc(x.title)} · <a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open the book there</a></div></div></div>`).join("")
         || `<p class="empty">${d.ref ? "Reference points aren't searched for in your books." : d.books ? "No checked sentence saved yet (the library scan is still going)." : "Not found in your books yet."}</p>`}
     </div>
@@ -5458,7 +5463,7 @@ function closePop() {
 
 function sentenceMenu(i, el) {
   const p = placePop(el, `<div class="smenu">
-      <button data-act="play" title="Read aloud with VOICEVOX"><b class="pl">▶</b>Play</button>
+      <button data-act="play" title="Read aloud with VOICEVOX"><b class="pl spk">${SPK_SVG}</b>Play</button>
       <button data-act="gram" title="Grammar points from your Anki decks"><b>文</b>Grammar</button>
       <button data-act="tr" title="English under the sentence (Google Translate; sends this sentence to Google)"><b>訳</b>Translate</button>
       <button data-act="pin" title="Count everything up to this sentence as read and leave a pin here"><b>📍</b>Read up to here</button>
@@ -5668,7 +5673,7 @@ async function sayWord(btn, word, reading) {
   } catch (e) { toast("No audio: " + e.message); }
   btn.classList.remove("busy");
 }
-const sayBtn = `<button class="say" data-say title="Pronounce (dictionary form)">🔊</button>`;
+const sayBtn = `<button class="say" data-say title="Pronounce (dictionary form)">${SPK_SVG}</button>`;
 const wordLv = t => t.lv ? lvBadge(t.lv, true) : `<span class="lvb none" title="This word isn't on the JLPT word lists">no JLPT level</span>`;
 function bindSay(p, t) {
   // dictionary form (聞く, not 聞い): the reading is worked out by the helper unless the word is kana

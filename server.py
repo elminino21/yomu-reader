@@ -467,16 +467,26 @@ def note_view(f):
             "meaning": plain(m.group(2)) if m else "", "explain": safe_html(body.group(1)) if body else ""}
 
 
+def _plain_keep(s):
+    s = re.sub(r"\[sound:[^\]]*\]", "", s or "")
+    s = re.sub(r"<br\s*/?>", " ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    return html.unescape(s).replace("\xa0", " ")
+
+
 def highlighted(jp_html):
     """The grammar the note marks inside its sentence: <span class="grammar-point">…</span> or <b>…</b>."""
     s = re.sub(r"\[sound:[^\]]*\]", "", jp_html or "")
     s = re.sub(r"<rt>.*?</rt>", "", s, flags=re.S)
     spans = []
     for m in re.finditer(r'<span class="grammar-point">(.*?)</span>|<b>(.*?)</b>', s, re.S):
-        before = plain(s[:m.start()])
-        inner = plain(m.group(1) or m.group(2) or "")
+        # count without trimming, so a space before the bold part ("Tatami like this") isn't lost
+        before = _plain_keep(s[:m.start()]).lstrip()
+        raw = _plain_keep(m.group(1) or m.group(2) or "")
+        inner = raw.strip()
         if inner:
-            spans.append((len(before), len(before) + len(inner)))
+            b0 = len(before) + (len(raw) - len(raw.lstrip()))
+            spans.append((b0, b0 + len(inner)))
     return plain(s), spans
 
 
