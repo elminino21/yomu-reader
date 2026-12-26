@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>読む Reader</title>
+<script>/* yomu lives at https://yomu.test (Caddy on this Mac): an old 127.0.0.1:8790 link moves there, display settings included */
+(function(){try{
+  var q=new URLSearchParams(location.search), ls=q.get("ls");
+  if(ls){var o=JSON.parse(decodeURIComponent(escape(atob(ls))));for(var k in o)if(localStorage.getItem(k)===null)localStorage.setItem(k,o[k]);
+    q.delete("ls");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash);}
+  if(location.hostname==="127.0.0.1"&&location.port==="8790"&&!window.YomuNative){
+    var c=new AbortController();setTimeout(function(){c.abort()},1500);
+    fetch("https://yomu.test/api/ping",{mode:"no-cors",signal:c.signal}).then(function(){
+      var d={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);d[k]=localStorage.getItem(k);}
+      var b=btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+      location.replace("https://yomu.test"+location.pathname+"?ls="+encodeURIComponent(b)+location.hash);
+    }).catch(function(){});
+  }}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("theme")==="\"light\"")document.documentElement.dataset.theme="light"}catch{}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23a8502a%22/%3E%3Ctext x=%2216%22 y=%2224%22 font-size=%2221%22 text-anchor=%22middle%22 fill=%22white%22%3E%E8%AA%AD%3C/text%3E%3C/svg%3E">
 <style>

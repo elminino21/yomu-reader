@@ -3,6 +3,19 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>読む Stats</title>
+<script>/* yomu lives at https://yomu.test (Caddy on this Mac): an old 127.0.0.1:8790 link moves there, display settings included */
+(function(){try{
+  var q=new URLSearchParams(location.search), ls=q.get("ls");
+  if(ls){var o=JSON.parse(decodeURIComponent(escape(atob(ls))));for(var k in o)if(localStorage.getItem(k)===null)localStorage.setItem(k,o[k]);
+    q.delete("ls");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash);}
+  if(location.hostname==="127.0.0.1"&&location.port==="8790"&&!window.YomuNative){
+    var c=new AbortController();setTimeout(function(){c.abort()},1500);
+    fetch("https://yomu.test/api/ping",{mode:"no-cors",signal:c.signal}).then(function(){
+      var d={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);d[k]=localStorage.getItem(k);}
+      var b=btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+      location.replace("https://yomu.test"+location.pathname+"?ls="+encodeURIComponent(b)+location.hash);
+    }).catch(function(){});
+  }}catch(e){}})();</script>
 <script>try{const t=JSON.parse(localStorage.getItem("theme"));if(t)document.documentElement.dataset.theme=t;}catch{}</script>
 <style>
 :root{

@@ -145,10 +145,10 @@ def _admin_ok(handler):
     if not is_loopback(handler):
         return False
     host = (handler.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-    if host not in ("127.0.0.1", "localhost", "::1"):
+    if host not in ("127.0.0.1", "localhost", "::1", "yomu.test"):      # yomu.test = this Mac's Caddy proxy
         return False
     origin = handler.headers.get("Origin")
-    if origin and not re.fullmatch(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", origin):
+    if origin and not re.fullmatch(r"https?://(127\.0\.0\.1|localhost|\[::1\]|yomu\.test)(:\d+)?", origin):
         return False
     return True
 
