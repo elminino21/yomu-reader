@@ -4,7 +4,7 @@
   "punto": "eu, você, ele/ela, a gente, nós, vocês, eles/elas",
   "significado": "Pronombres personales de sujeto del portugués de Brasil.",
   "explicacion": "Formas: <b>eu</b> (yo), <b>você</b> (tú/usted), <b>ele/ela</b> (él/ella), <b>a gente</b> (nosotros, coloquial), <b>nós</b> (nosotros), <b>vocês</b> (ustedes/vosotros), <b>eles/elas</b> (ellos/ellas). <b>Você</b> y <b>a gente</b> se conjugan en 3.ª persona del singular: <i>você fala</i>, <i>a gente fala</i>. En Brasil el sujeto se omite menos que en español, sobre todo con <i>você</i> y <i>ele</i>.",
-  "contraste": "En la mayor parte de Brasil casi no se usa <i>tu</i> (ni vosotros): <i>você</i> sirve para tú y usted. <b>A gente</b> no es 'la gente' sino 'nosotros' (con verbo en singular: <i>a gente vai</i>).",
+  "contraste": "En São Paulo y en gran parte de Brasil se usa <i>você</i> para tú y usted (en Río y otras regiones también se oye <i>tu</i>, con verbo en 3.ª persona: <i>tu vai</i>); vosotros no existe. <b>A gente</b> no es 'la gente' sino 'nosotros' (con verbo en singular: <i>a gente vai</i>).",
   "ejemplos": [
    {
     "pt": "A gente vai à praia amanhã.",
@@ -448,7 +448,7 @@
   "punto": "tem = hay (tem um/uma…)",
   "significado": "'Tem' impersonal con el sentido de 'hay' (existencia), muy típico del habla brasileña.",
   "explicacion": "En Brasil se dice <b>tem</b> donde el español dice 'hay': <i>Tem uma farmácia aqui perto?</i> La forma <b>há</b> (de <i>haver</i>) es más formal y escrita. Pasado: <b>tinha</b> (había). Suele ir al inicio de la frase o después de un lugar: <i>Na geladeira tem cerveja</i>.",
-  "contraste": "Un hispanohablante tiende a decir <i>há</i> (como 'hay'); es correcto pero suena formal. En la calle se dice <b>tem</b>. Sin sujeto, <i>tem</i> no es 'tiene' sino 'hay'.",
+  "contraste": "Un hispanohablante tiende a decir <i>há</i> (como 'hay'); es correcto pero suena formal. En la calle se dice <b>tem</b>. Sin sujeto, <i>tem</i> + sustantivo suele ser 'hay', no 'tiene'.",
   "ejemplos": [
    {
     "pt": "Tem uma farmácia aqui perto?",
@@ -1960,7 +1960,7 @@
   "punto": "tá, tô, pra, pro, né, cê",
   "significado": "Formas reducidas típicas del portugués hablado de Brasil.",
   "explicacion": "<b>tô</b> = estou, <b>tá</b> = está (y '¿vale?/ok': <i>tá bom</i>, <i>tá?</i>), <b>tava</b> = estava, <b>pra</b> = para, <b>pro/pra/pros/pras</b> = para + o/a/os/as, <b>né</b> = não é ('¿no?, ¿verdad?'), <b>cê</b> = você. Son normales en el habla y en textos informales (chats, diálogos de libros), pero no en escritura formal.",
-  "contraste": "<b>Né?</b> funciona como '¿no?/¿verdad?' al final de frase. <b>Pra</b> no es grosero ni incorrecto: en Brasil casi nadie dice <i>para</i> al hablar.",
+  "contraste": "<b>Né?</b> funciona como '¿no?/¿verdad?' al final de frase. <b>Pra</b> no es grosero ni incorrecto: en el habla brasileña lo normal es <i>pra</i>; <i>para</i> suena más cuidado.",
   "ejemplos": [
    {
     "pt": "Tô chegando, tá?",
@@ -3473,7 +3473,7 @@
   "nivel": "A2",
   "significado": "En Brasil el pronombre átono va antes del verbo, incluso al empezar la frase.",
   "explicacion": "Regla práctica del portugués de Brasil: <b>me, te, se, nos, lhe</b> van <b>antes del verbo</b>: 'Eu <b>te</b> amo', 'Ela <b>se</b> chama Ana', y también al inicio de frase: '<b>Me</b> dá isso', '<b>Me</b> liga amanhã'. Con dos verbos, va entre ellos sin guion: 'Vou <b>te</b> ligar'. La gramática normativa (y Portugal) prefiere 'Dê-me', 'Chama-se', 'Amo-te', que en Brasil suenan muy formales o escritos.",
-  "contraste": "En español 'Me da' al inicio también es normal, pero con infinitivo/gerundio el español pega el pronombre detrás ('voy a llamarte'); en Brasil se dice 'vou te ligar'. Frases como 'Amo-te' o 'Dá-me' suenan a Portugal.",
+  "contraste": "En español, con imperativo, infinitivo y gerundio el pronombre va pegado detrás ('dame', 'llámame', 'voy a llamarte'); en Brasil va delante: 'Me dá', 'Me liga', 'vou te ligar'. Frases como 'Amo-te' o 'Dá-me' suenan a Portugal.",
   "ejemplos": [
    {
     "pt": "Me liga quando chegar.",
@@ -4128,7 +4128,7 @@
   "nivel": "A2",
   "significado": "Empezar a, dejar de, volver a y seguir haciendo algo.",
   "explicacion": "<b>começar a</b> + inf. (empezar a) · <b>parar de</b> + inf. (dejar de) · <b>voltar a</b> + inf. (volver a) · <b>continuar a</b> + inf. (seguir). En Brasil, 'continuar' va más con gerundio: 'Ela continua trabalhando'.",
-  "contraste": "'Dejar de fumar' es <b>parar de fumar</b> (también 'deixar de'). 'Seguir + gerundio' se dice <b>continuar + gerundio</b>; 'seguir' en portugués es solo 'seguir un camino'.",
+  "contraste": "'Dejar de fumar' es <b>parar de fumar</b> (también 'deixar de'). 'Seguir + gerundio' se dice <b>continuar + gerundio</b>; 'seguir + gerundio' existe en portugués, pero es menos común.",
   "ejemplos": [
    {
     "pt": "Começou a chover de repente.",
@@ -4223,7 +4223,7 @@
   "nivel": "A2",
   "significado": "Ya / todavía / todavía no / ya no.",
   "explicacion": "<b>já</b> = ya ('Já comi'). <b>ainda</b> = todavía ('Ainda moro aqui'). <b>ainda não</b> = todavía no ('Ainda não sei'). <b>não… mais</b> = ya no: 'Ela <b>não</b> mora <b>mais</b> aqui' (ella ya no vive aquí). Respuesta corta a '¿ya…?': 'Já!' / 'Ainda não.'",
-  "contraste": "Trampa: 'ya no' NO es 'já não' en el habla (suena literario); se dice 'não… mais' con 'mais' detrás del verbo. 'Já que' = ya que (causal) y 'ainda que' = aunque.",
+  "contraste": "Trampa: 'ya no' en el habla no suele ser 'já não' (suena más formal); se dice 'não… mais' con 'mais' detrás del verbo. 'Já que' = ya que (causal) y 'ainda que' = aunque.",
   "ejemplos": [
    {
     "pt": "Você já comeu?",
@@ -4441,7 +4441,7 @@
   "nivel": "A2",
   "significado": "Desde / desde que / hasta / hasta que.",
   "explicacion": "<b>desde</b> = desde ('desde 2019', 'desde criança'). <b>desde que</b> = desde que (tiempo) y también 'siempre que / con tal de que' (+ subjuntivo): 'Pode ir, <b>desde que</b> volte cedo'. <b>até</b> = hasta ('até amanhã', 'até a praia') y también 'incluso' ('Até ele sabe'). <b>até que</b> = hasta que. Despedida típica: 'Até mais!', 'Até logo!'.",
-  "contraste": "'Desde que' + subjuntivo = 'siempre que', no tiempo: 'desde que você pague' = siempre que pagues. 'Até' sin 'a' delante de lugares es normal: 'Vou até a esquina'.",
+  "contraste": "'Desde que' + subjuntivo = 'siempre que', no tiempo: 'desde que você pague' = siempre que pagues. Delante de lugares, en Brasil se dice 'até a' sin crase: 'Vou até a esquina' (hasta la esquina).",
   "ejemplos": [
    {
     "pt": "Eu moro aqui desde 2019.",
@@ -5881,7 +5881,7 @@
   "nivel": "A2",
   "significado": "Usos coloquiales de 'dar': 'dá pra' = se puede; 'dar certo' = salir bien; 'dar uma + sustantivo' = hacer algo un poco.",
   "explicacion": "<b>dá pra + inf.</b> = se puede / es posible ('<b>Dá pra</b> ir a pé?') · <b>dar certo / dar errado</b> = salir bien / mal ('Vai <b>dar certo</b>!') · <b>dar uma olhada</b> = echar un vistazo; también <b>dar uma volta</b> (dar un paseo), <b>dar uma passada</b> (pasar un momento), <b>dar uma ligada</b> (llamar) · <b>dar um jeito</b> = buscar la forma / arreglárselas · <b>não dá</b> = no se puede / no puedo.",
-  "contraste": "'Dá pra' no significa 'da para' (alcanza) sino 'se puede': 'Não dá pra entrar' = no se puede entrar. El 'dar uma + sustantivo en -ada' no tiene equivalente directo en español; suaviza la acción.",
+  "contraste": "'Dá pra' + infinitivo significa sobre todo 'se puede': 'Não dá pra entrar' = no se puede entrar (con sustantivo también es 'alcanza': 'dá pra todo mundo'). El 'dar uma + sustantivo en -ada' no tiene equivalente directo en español; suaviza la acción.",
   "ejemplos": [
    {
     "pt": "Dá pra ir a pé até a praia?",
@@ -6573,7 +6573,7 @@
   "punto": "Subjuntivo con deseos y emociones (espero que, tomara que, que bom que)",
   "significado": "Tras verbos o expresiones de deseo y emoción, el verbo subordinado va en subjuntivo.",
   "explicacion": "<b>Espero que / tomara que / torço pra que</b> + subjuntivo expresan deseo: <i>Tomara que não chova</i>. <b>Tomara que</b> es la forma brasileña normal de 'ojalá' (<i>oxalá</i> existe pero suena literario). Con emociones (<b>que bom que, que pena que, fico feliz que, lamento que</b>) también se usa subjuntivo, sobre todo en lo escrito: <i>Que pena que você não possa vir</i>. Si la oración es sobre el pasado se usa el imperfecto de subjuntivo: <i>Esperava que você viesse</i>.",
-  "contraste": "'Tomara que' = 'ojalá (que)'. Ojo: con 'que bom que' el habla brasileña usa a menudo indicativo para hechos ya ocurridos (<i>Que bom que você veio!</i>), algo que en español sonaría mal ('qué bien que viniste' es normal en algunos países, 'que hayas venido' en otros).",
+  "contraste": "'Tomara que' = 'ojalá (que)'. Ojo: con 'que bom que' el habla brasileña usa a menudo indicativo para hechos ya ocurridos (<i>Que bom que você veio!</i>), como en buena parte de Latinoamérica ('qué bien que viniste'), frente al subjuntivo de otras variantes ('qué bien que hayas venido').",
   "ejemplos": [
    {
     "pt": "Tomara que não chova no fim de semana.",
@@ -10664,7 +10664,7 @@
   "id": "b1-subj-conjuncoes",
   "punto": "Subjuntivo tras conjunciones (para que, antes que, sem que, caso)",
   "significado": "Ciertas conjunciones de finalidad, condición o anterioridad siempre llevan subjuntivo.",
-  "explicacion": "Siempre con subjuntivo: <b>para que / pra que</b> (finalidad), <b>antes que</b>, <b>sem que</b>, <b>até que</b>, <b>a não ser que</b> (a menos que), <b>contanto que / desde que</b> (siempre que, con tal de que) y <b>caso</b> (en caso de que): <i>Caso você precise, me liga</i>. Si el sujeto es el mismo, se prefiere el infinitivo: <i>Saí cedo <b>para chegar</b> a tempo</i>.",
+  "explicacion": "Siempre con subjuntivo: <b>para que / pra que</b> (finalidad), <b>antes que</b>, <b>sem que</b>, <b>até que</b> (si es futuro), <b>a não ser que</b> (a menos que), <b>contanto que / desde que</b> (siempre que, con tal de que) y <b>caso</b> (en caso de que): <i>Caso você precise, me liga</i>. Si el sujeto es el mismo, se prefiere el infinitivo: <i>Saí cedo <b>para chegar</b> a tempo</i>.",
   "contraste": "'Caso' funciona solo, sin 'de que': <i>caso você precise</i> = 'en caso de que necesites'. 'Desde que' + subjuntivo significa 'siempre que / con tal de que', no 'desde que' temporal (que va con indicativo).",
   "ejemplos": [
    {
