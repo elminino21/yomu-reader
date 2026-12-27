@@ -4589,7 +4589,8 @@ function highlightSentence(i, matches, strongIdx) {
   // plain-kana tokens are text nodes; rebuild them as spans so they can be highlighted
   let pos = 0, html = "";
   s.toks.forEach(t => {
-    if (t.w) { html += el.querySelector(`.w[data-b="${t.b}"]`).outerHTML; }
+    if (t.w) { const we = el.querySelector(`.w[data-b="${t.b}"]`); html += we ? we.outerHTML : wordHTML(t); }
+    else if (t.b == null) { html += esc(t.s); return; }      // 🇧🇷 the spaces between Portuguese words
     else {
       pos = t.b;
       for (const ch of t.s) {
