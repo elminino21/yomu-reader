@@ -5676,8 +5676,15 @@ async function showWatch(series, rescan) {
   history.replaceState(null, "", series ? "#watch=" + encodeURIComponent(series) : "#watch");
   W.series = series || null;
   if (rescan) { toast("Looking for new videos…"); const r = await api("/api/media/scan", {}); toast(`${r.added} new · ${r.total} videos`); }
-  const d = await api("/api/media");
-  W.items = d.items; W.dirs = d.dirs;
+  let d = null; try { d = await api("/api/media"); } catch {}
+  if (!Array.isArray(d?.items)) {          // offline (the app's stub has no list) or the Mac didn't answer: say so, no endless spinner
+    if (window.YomuNative) {               // the Mac always sends a list: none means it wasn't really reached
+      $("#view").innerHTML = offlineHTML("Videos play from the Mac, and it can't be reached right now. Books, manga and audiobooks on the phone still work.");
+      return offlineWire(() => showWatch(series));
+    }
+    d = {items: [], dirs: d?.dirs || []};
+  }
+  W.items = d.items; W.dirs = d.dirs || [];
   renderWatch();
 }
 function renderWatch() {
@@ -5741,7 +5748,8 @@ function renderWatch() {
 async function showHistory() {
   closePop(); plStopWatch(); history.replaceState(null, "", "#watched");
   $("#view").innerHTML = loadingHTML();
-  const d = await api("/api/watch_history");
+  let d = null; try { d = await api("/api/watch_history"); } catch {}
+  if (!Array.isArray(d?.series)) { $("#view").innerHTML = offlineHTML("Your watch history lives on the Mac, and it can't be reached right now."); return offlineWire(showHistory); }
   const hm = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
   const day = t => t ? new Date(t * 1000).toLocaleDateString() : "";
   $("#view").innerHTML = `<div class="watchview">
@@ -5793,7 +5801,11 @@ function plStopWatch() {
 async function playMedia(id, autoplay) {
   closePop(); closeGrammar(); plStopWatch();
   history.replaceState(null, "", "#play=" + id);
-  const info = await api("/api/media/" + id);
+  let info = null; try { info = await api("/api/media/" + id); } catch {}
+  if (!info?.series) {              // the app offline / the Mac not answering: no half-built player
+    $("#view").innerHTML = offlineHTML("This video plays from the Mac, and it can't be reached right now.");
+    return offlineWire(() => playMedia(id, autoplay));
+  }
   PV = {id, info, cues: [], offset: info.offset || 0, watchAcc: 0, lastT: null, cueI: -1, lastSave: 0, prefetched: false};
   cur = {id: 0, kind: "media", chapter: 0, sentences: []};
   const e = info;
