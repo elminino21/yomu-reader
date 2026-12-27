@@ -137,6 +137,18 @@ def _has_audio(d):
     return False
 
 
+SIDECAR = ".yomu-audiobook.json"   # optional, in a volume's folder: {title, author, lang, series, vol, parts: {file: title}}
+
+
+def sidecar(folder):
+    """The metadata a downloader (librivox.py) left next to the audio, or {}. Wins over folder names and tags."""
+    try:
+        d = json.loads((Path(folder) / SIDECAR).read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def find_volumes(root):
     """-> [{key, folder, series, vol, title, files: [(path, section, disc)]}] for one audiobook folder root."""
     out = []
@@ -276,6 +288,14 @@ def scan():
                 author = "Pimsleur"
             title = v["title"]
             lang = _guess_lang(v["series"] or "", v["title"]) if course else "en"
+            sc = sidecar(v["folder"]) if not v.get("single_file") else {}
+            if sc:                                     # a downloader said exactly what this is
+                title = str(sc.get("title") or title)
+                author = str(sc.get("author") or author)
+                lang = sc["lang"] if sc.get("lang") in LANGS else lang
+                v["series"], v["vol"] = sc.get("series") or None, sc.get("vol")
+                names = sc.get("parts") or {}
+                titles = [names.get(f.name) or titles[i] for i, (f, _s, _d) in enumerate(files)]
             with _con() as c:
                 r = c.execute("SELECT id, lang_set FROM audiobooks WHERE key=?", (v["key"],)).fetchone()
                 if r:
