@@ -3397,7 +3397,14 @@ async function openText(id, keep, ch) {
   closePop(); closeGrammar(); inNHK = false; stopShadow();
   if (!keep) flushPos();
   try { cur = await api(`/api/texts/${id}` + (ch != null ? `?ch=${ch}` : "")); }
-  catch { cur = null; toast(window.YomuNative && window.YomuNative.online && !window.YomuNative.online() ? "Not saved for offline: prepare it with 📲 Offline while the Mac is reachable" : "That text isn't in your library anymore (your stats for it are kept)"); return showNew(); }
+  catch {
+    cur = null;
+    if (window.YomuNative && !macReachable()) {     // 📴 not on the phone and no Mac: the tanuki says so, with a way on
+      $("#view").innerHTML = offlineHTML("This one isn't downloaded to the phone, and the Mac can't be reached right now. It will open as soon as the Mac is back (or download it with 📲 Offline while connected).");
+      return offlineWire(() => openText(id));
+    }
+    toast("That text isn't in your library anymore (your stats for it are kept)"); return showNew();
+  }
   history.replaceState(null, "", "#t" + id);
   const y = scrollY;
   renderText();
@@ -4320,7 +4327,13 @@ function abLeaveOthers() {
 async function showAudiobook(id, autoplay) {
   abLeaveOthers();
   let d;
-  try { d = await api("/api/audiobooks/" + id); } catch (e) { toast("Couldn't open the audiobook: " + e.message); return showLibrary(); }
+  try { d = await api("/api/audiobooks/" + id); } catch (e) {
+    if (window.YomuNative && !macReachable()) {
+      $("#view").innerHTML = offlineHTML("This audiobook isn't downloaded to the phone, and the Mac can't be reached right now. Pick one marked 📲 in 聴 Listen, or download it while connected.");
+      return offlineWire(() => showAudiobook(id, autoplay));
+    }
+    toast("Couldn't open the audiobook: " + e.message); return showLibrary();
+  }
   history.replaceState(null, "", "#ab=" + id);
   const same = AB.id === id && (AB.audio || AB.native);
   if (!same) { abStop(); AB.id = id; }
