@@ -1046,6 +1046,92 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 .lbxrow .lbxyr{color:var(--faint)}
 .lbxlist .empty{color:var(--muted);font-size:13px;text-align:center;padding:24px 0}
 #listenView .lstate{font-size:12px;color:var(--muted);margin:0 2px 8px}
+/* 📱 the phone app's full-screen player (Spotify style): cover, title, big controls; 📖 read-along view when there's text */
+#np{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;color:#fff;background:#121212;overflow:hidden;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);font-family:-apple-system,system-ui,"Hiragino Sans",sans-serif;animation:npup .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes npup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#np{animation:none}}
+#np .npbg{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,var(--npc,#3a3a3a) 0%,color-mix(in srgb,var(--npc,#3a3a3a) 45%,#121212) 55%,#121212 100%);transition:background .6s}
+#np button{background:none;border:none;color:inherit;padding:0;margin:0;min-height:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#np svg{width:100%;height:100%;fill:currentColor;display:block}
+#np .nptop{display:flex;align-items:center;gap:8px;padding:10px 12px 4px;flex:0 0 auto}
+#np .nptop .ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:0 0 auto}
+#np .nptop .ib svg{width:26px;height:26px}
+#np .npfrom{flex:1;min-width:0;text-align:center;line-height:1.25}
+#np .npfrom small{display:block;font-size:11px;opacity:.75;letter-spacing:.02em}
+#np .npfrom b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np .npview{font-size:13px;font-weight:700;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.14);white-space:nowrap}
+#np .npview[hidden]{display:none}
+#np .npbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 24px 18px;overflow-y:auto;overscroll-behavior:contain}
+#np .npart{flex:1 1 auto;min-height:150px;display:flex;align-items:center;justify-content:center;padding:10px 0 18px}
+#np .npart .cv{position:relative;height:100%;max-height:min(84vw,430px);aspect-ratio:1;border-radius:10px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.5);
+  background:var(--npc,#333);display:grid;place-items:center}
+#np .npart .cv.tall{aspect-ratio:2/3}
+#np .npart img{width:100%;height:100%;object-fit:cover;display:block}
+#np .npart .ph{padding:18px;text-align:center;font-weight:700;font-size:20px;line-height:1.3}
+#np .npmeta{flex:0 0 auto;min-width:0}
+#np .npt{font-size:22px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np .npa{font-size:14px;opacity:.75;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np .npseekw{flex:0 0 auto;margin-top:16px}
+#np input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;margin:0;padding:0;border:none;
+  --p:0%}
+#np input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.28) var(--p))}
+#np input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;margin-top:-5px;border:none}
+#np input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.28)}
+#np input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:#fff}
+#np input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:none}
+#np .nptimes{display:flex;justify-content:space-between;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums;margin-top:2px}
+#np .npctl{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+#np .npctl .sm{width:48px;height:48px;display:grid;place-items:center;font-size:15px;font-weight:700;border-radius:50%}
+#np .npctl .md{width:56px;height:56px;display:grid;place-items:center;border-radius:50%}
+#np .npctl .md svg{width:34px;height:34px}
+#np .npctl .big{width:76px;height:76px;border-radius:50%;background:#fff;color:#121212;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#np .npctl .big svg{width:34px;height:34px}
+#np .npctl button:active{transform:scale(.94)}
+#np .npctl .on{color:#1ed760}
+#np .npctl2{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:13px}
+#np .npctl2 button{display:flex;align-items:center;gap:6px;padding:10px 6px;opacity:.85;min-height:44px}
+#np .npctl2 button svg{width:20px;height:20px}
+#np .npctl2 button:disabled{opacity:.3}
+#np .npctl2 .chn{opacity:.65;font-variant-numeric:tabular-nums;text-align:center;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+#np .nplyr{flex:0 0 auto;margin-top:18px;border-radius:12px;background:color-mix(in srgb,var(--npc,#333) 70%,#000);padding:14px 16px 16px;text-align:left;width:100%;color:#fff}
+#np .nplyr .h{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:800;margin-bottom:8px}
+#np .nplyr .h span{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.3)}
+#np .nplyr .ln{font-size:19px;font-weight:700;line-height:1.5;max-height:4.5em;overflow:hidden;opacity:.95}
+#np .nplyr .ln i{font-style:normal;opacity:.45}
+/* 📖 reading view (audiobook transcripts): big lines, the one being said lit and centred; tap empty space = hide / show the controls */
+#np .nptext{display:none;flex:1;min-height:0;overflow-y:auto;padding:30vh 24px 40vh;font-size:26px;line-height:1.5;font-weight:800;overscroll-behavior:contain}
+#np.read .nptext{display:block}
+#np.read .npbody{display:none}
+#np .nptext .seg{color:rgba(255,255,255,.45);transition:color .25s;cursor:pointer}
+#np .nptext .seg.past{color:rgba(255,255,255,.8)}
+#np .nptext .seg.playing{color:#fff}
+#np .npmini{display:none;flex:0 0 auto;padding:6px 24px 14px;transition:opacity .25s,transform .25s}
+#np.read .npmini{display:block}
+#np .npmini .npctl{margin-top:4px}
+#np.read.bare .npmini,#np.read.bare .nptop{opacity:0;pointer-events:none}
+#np.read.bare .npmini{transform:translateY(20px)}
+.npsheet{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+.npsheet>div{width:100%;background:#282828;color:#fff;border-radius:16px 16px 0 0;padding:10px 0 calc(14px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
+.npsheet h4{margin:6px 20px 8px;font-size:14px;opacity:.7;font-weight:600}
+.npsheet button{display:block;width:100%;text-align:left;background:none;border:none;color:#fff;font-size:17px;padding:14px 20px;min-height:52px}
+.npsheet button.on{color:#1ed760;font-weight:700}
+body.npon #abmini,body.npon #pinChip{display:none!important}
+body.npon{overflow:hidden}
+/* the book read-along (⛶ lyrics view) in the phone app: ♪ back to the player; tap empty space = hide / show the controls */
+#fsui [data-f="player"]{display:none}html.native #fsui [data-f="player"]{display:inline-flex;align-items:center;width:auto;padding:0 14px;font-size:14px;font-weight:700;white-space:nowrap}
+body.fsbare #fsui .fstop,body.fsbare #fsui .fsbot{opacity:0;pointer-events:none;transition:opacity .25s}
+/* the side panel's "Now playing" card (reopens the full-screen player) */
+#sideAudio .npcard{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--fg);text-align:left;margin-bottom:8px}
+#sideAudio .npcard img,#sideAudio .npcard .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:var(--faint)}
+#sideAudio .npcard .tx{flex:1;min-width:0}#sideAudio .npcard small{display:block;font-size:11px;color:var(--accent);font-weight:700}
+#sideAudio .npcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#sideAudio .npcard .sub{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sideAudio .npcard .pp{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#1a1a1a;display:grid;place-items:center;font-size:16px;flex:0 0 auto}
+/* 📍 phone app: no pin marks over the text; 📍 Pin here / Go to pin live in the reader's button row */
+html.native .pinmk,html.native #pinFab,html.native #pinChip{display:none!important}
+#pinHere{display:none}html.native #pinHere{display:inline-block}
+html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native #rbar #pinHere{order:-1}
 </style>
 </head>
 <body>
@@ -1808,13 +1894,22 @@ async function loadSideAudio() {
     ...abs.filter(x => (x.listened || 0) > 0 || x.position).map(x => ({ab: x.id, title: x.title, pct: Math.round((x.progress || 0) * 100), tag: x.lang && x.lang !== "ja" ? x.lang : "", ts: x.updated || 0})),
     ...ra.filter(i => i.status === "in_progress" || i.last || i.read_unique > 0).map(i => ({tid: i.id, title: i.title, pct: libPct(i), tag: "read-along", ts: i.last || i.updated || 0}))
   ].sort((a, b) => b.ts - a.ts);
-  const top = recent[0], at = x => x.ab ? `data-ab="${x.ab}"` : `data-tid="${x.tid}"`;
+  const top = recent.find(x => !(npOk() && AB.d && x.ab === AB.id && npKind() === "ab")), at = x => x.ab ? `data-ab="${x.ab}"` : `data-tid="${x.tid}"`;
   box.hidden = false;
-  box.innerHTML = (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
+  box.innerHTML = npSideCard() + (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
       <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
       <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
     + "";       // everything else you can listen to: the 聴 Listen button (listening mode)
   const go = () => { if (sideOn) toggleSide(); };
+  box.querySelector(".npcard")?.addEventListener("click", e => {
+    const kind = e.currentTarget.dataset.np;
+    if (e.target.closest("[data-npt]")) {           // ▶ / ⏸ right there, the panel stays open
+      e.stopPropagation();
+      if (kind === "ab") abCmd("toggle"); else { NP.kind = "bk"; npCmd("toggle"); }
+      return setTimeout(loadSideAudio, 250);
+    }
+    go(); npOpen(kind);
+  });
   box.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => { go(); showAudiobook(+b.dataset.ab, true); });
   box.querySelectorAll("[data-tid]").forEach(b => b.onclick = async () => { go(); await openText(+b.dataset.tid); setTimeout(() => $("#listenBtn")?.click(), 300); });
   box.querySelectorAll(".saall").forEach(b => b.onclick = () => { go(); LIB.kind = b.dataset.k; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
@@ -1974,12 +2069,12 @@ async function showListen() {
 }
 // play an audiobook without leaving the list (same state the player page uses; the mini player / notification carry on)
 async function lmPlayAb(id) {
-  if (AB.id === id && AB.d) { abPlaying() ? abPause() : abPlay(); return; }
+  if (AB.id === id && AB.d) { if (abPlaying()) abPause(); else { abPlay(); npOpen("ab"); } return; }
   let d; try { d = await api("/api/audiobooks/" + id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
   abStop(); AB.id = id; AB.d = d; abChapters();
   const p = abPick(d); AB.part = p.part; AB.startT = p.t;
   if (AB.native) abNativeSync();
-  abMini(); abPlay();
+  abMini(); abPlay(); npOpen("ab");
 }
 function lmNow() {          // the now-playing card at the top of the list, kept fresh while the list is open
   const box = $("#lmNow"); if (!box) return;
@@ -1992,7 +2087,7 @@ function lmNow() {          // the now-playing card at the top of the list, kept
       <span class="lbtns"><button data-n="back" title="Back 15 s">↺15</button><button class="lbig" data-n="toggle">${abPlaying() ? "⏸" : "▶"}</button><button data-n="fwd" title="Forward 30 s">30↻</button><button data-n="open" title="Open the player">⋯</button></span></div>`;
     box.querySelectorAll("[data-n]").forEach(b => b.onclick = () => {
       const k = b.dataset.n;
-      if (k === "toggle") abPlaying() ? abPause() : abPlay(); else if (k === "back") abSkip(-15); else if (k === "fwd") abSkip(30); else return showAudiobook(AB.id);
+      if (k === "toggle") abPlaying() ? abPause() : abPlay(); else if (k === "back") abSkip(-15); else if (k === "fwd") abSkip(30); else return npOpen("ab") || showAudiobook(AB.id);
       setTimeout(lmNow, 250);
     });
   }
@@ -2910,6 +3005,7 @@ function renderText() {
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
+      ${["book", "text"].includes(d.kind || "text") ? `<button id="pinHere" title="📍 Count what you've read up to the last sentence on screen and leave your pin there">📍 Pin here</button>` : ""}
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>
         <button id="fsBtn" title="Full-screen read-along: the chapter big, the sentence being read lit up and kept in the middle; tap a sentence to play from it (Esc to leave)">⛶ Full screen</button>` : ""}
@@ -2946,6 +3042,7 @@ function renderText() {
   $("#fsBtn")?.addEventListener("click", fsEnter);
   $("#topBtn").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#pinGo")?.addEventListener("click", goPin);
+  $("#pinHere")?.addEventListener("click", e => pinLastVisible(e.currentTarget));
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
   if ($("#resetBtn")) $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
@@ -3583,7 +3680,7 @@ async function goPin() {
     return;
   }
   // 📍 the pin sits at the start of its sentence: put it in the middle of the screen so it's easy to find
-  const mk = el.previousElementSibling?.classList.contains("pinmk") ? el.previousElementSibling : el;
+  const pm = el.previousElementSibling, mk = pm?.classList.contains("pinmk") && pm.offsetParent ? pm : el;
   const r = mk.getBoundingClientRect();
   scrollTo({top: Math.max(0, scrollY + r.top + r.height / 2 - innerHeight / 2), behavior: "instant"});
   savePos(true);
@@ -3596,22 +3693,24 @@ async function goPin() {
 // 📍 phone: a big pin button while reading — pins the last sentence you can see on screen
 function updatePinFab() {
   let b = document.getElementById("pinFab");
-  const show = cur && ["book", "text"].includes(cur.kind || "text") && cur.sentences && document.getElementById("text") && (window.YomuNative || matchMedia("(max-width:760px)").matches);
+  const show = !window.YomuNative && cur && ["book", "text"].includes(cur.kind || "text") && cur.sentences && document.getElementById("text") && matchMedia("(max-width:760px)").matches;
   if (!show) { b?.remove(); return; }
   if (!b) {
     b = document.createElement("button"); b.id = "pinFab"; b.title = "📍 Pin: count what you've read up to the last sentence on screen";
     b.innerHTML = `<span>📍</span><b>Pin</b>`; document.body.appendChild(b);
-    b.onclick = async () => {
-      const lim = innerHeight - 90; let last = null;
-      document.querySelectorAll("#text .s").forEach(el => { const r = el.getBoundingClientRect(); if (r.bottom > 0 && r.bottom <= lim) last = el; });
-      if (!last) return toast("Scroll to where you are first");
-      const i = +last.dataset.i;
-      if (cur.pin != null && i <= cur.pin) return toast("📍 Your pin is already there or further on");
-      b.disabled = true;
-      try { await readUpTo(i); toast(`📍 Pinned · sentence ${i + 1}`); } catch (e) { toast(e.message); }
-      b.disabled = false;
-    };
+    b.onclick = () => pinLastVisible(b);
   }
+}
+// 📍 pin the last sentence you can see on screen (the phone's 📍 button / the app's "📍 Pin here")
+async function pinLastVisible(b) {
+  const lim = innerHeight - 90; let last = null;
+  document.querySelectorAll("#text .s").forEach(el => { const r = el.getBoundingClientRect(); if (r.bottom > 0 && r.bottom <= lim) last = el; });
+  if (!last) return toast("Scroll to where you are first");
+  const i = +last.dataset.i;
+  if (cur.pin != null && i <= cur.pin) return toast("📍 Your pin is already there or further on");
+  if (b) b.disabled = true;
+  try { await readUpTo(i); toast(`📍 Pinned · sentence ${i + 1}`); } catch (e) { toast(e.message); }
+  if (b) b.disabled = false;
 }
 async function readUpTo(i) {
   const r = await api(`/api/texts/${cur.id}/readto`, {chapter: cur.chapter || 0, idx: i});
@@ -4083,7 +4182,8 @@ function bookListen() {
   if (first < 0 || !bookTime(first)) return toast("No audio lined up in this chapter");
   bookPlay(first);
   // 📱 phone: listening goes straight to the lyrics view (everything else hidden, the line being read in focus)
-  if ((window.YomuNative || matchMedia("(max-width:760px)").matches) && !FS.on) setTimeout(() => { if (player.book && !FS.on) fsEnter(); }, 150);
+  if (window.YomuNative) setTimeout(() => { if (player.book && !FS.on && !NP.on) npOpen("bk"); }, 150);       // 📱 the app: the full-screen player
+  else if (matchMedia("(max-width:760px)").matches && !FS.on) setTimeout(() => { if (player.book && !FS.on) fsEnter(); }, 150);
 }
 
 // ------------------------------------------------------------ ⛶ full-screen read-along (Spotify-lyrics style): the
@@ -4106,6 +4206,7 @@ function fsEnter() {
   ui.innerHTML = `<div class="fstop">
       <button data-f="exit" title="Leave full screen (Esc)" aria-label="Leave full screen">✕</button>
       <div class="fsinfo"><span class="fsch"></span><span class="fsn"></span></div>
+      <button data-f="player" title="The player: cover and big controls" aria-label="Show the player">♪ Player</button>
       <button data-f="zout" class="fsz" title="Smaller text (− key)">A−</button><button data-f="zin" class="fsz" title="Bigger text (+ key)">A+</button>
       <button data-f="sleep" title="Sleep timer: 15 / 30 / 60 minutes or the end of this chapter">⏾</button>
       <div class="fsprog" title="How far into this chapter's narration"><i></i></div>
@@ -4122,7 +4223,8 @@ function fsEnter() {
   ui.querySelectorAll("button").forEach(b => b.onclick = e => {
     e.stopPropagation();
     const k = b.dataset.f;
-    if (k === "exit") return fsExit();
+    if (k === "exit") return NP.toBk ? npClose() : fsExit();
+    if (k === "player") { store.set("npView:bk", "player"); return npOpen("bk", "player"); }
     if (k === "back") { FS.away = 0; return fsCenter(true); }
     if (k === "zin" || k === "zout") { zoom(k === "zin" ? 1 : -1); return setTimeout(() => fsCenter(false), 60); }
     if (k === "replay" || k === "prev" || k === "next" || k === "toggle" || k === "sleep") { FS.away = 0; fsBtnP(k)?.click(); }   // the player bar does the work
@@ -4144,7 +4246,7 @@ function fsExit() {
   if (!FS.on) return;
   FS.on = false; clearInterval(FS.timer);
   $("#fsui")?.remove();
-  document.body.classList.remove("fs");
+  document.body.classList.remove("fs", "fsbare");
   document.querySelectorAll("#text .s.past").forEach(e => e.classList.remove("past"));
   const vp = document.querySelector('meta[name="viewport"]'); if (vp && FS.vp != null) vp.content = FS.vp;
   fsAwake(false);
@@ -4216,7 +4318,9 @@ document.addEventListener("visibilitychange", () => { if (!FS.on) return; FS.awa
 // (the narration keeps going), anywhere else on it replays it
 document.addEventListener("click", e => {
   if (!FS.on || !e.target.closest?.("#text") || e.target.closest(".pop")) return;
-  const s = e.target.closest(".s"); if (!s || getSelection().toString()) return;
+  const s = e.target.closest(".s");
+  if (!s && window.YomuNative && !getSelection().toString()) { e.stopPropagation(); document.body.classList.toggle("fsbare"); return; }
+  if (!s || getSelection().toString()) return;
   const i = +s.dataset.i;
   if (i === player.i && e.target.closest(".w")) return;            // the usual word popup
   e.stopPropagation(); e.preventDefault(); closePop();
@@ -4345,7 +4449,7 @@ async function showAudiobook(id, autoplay) {
   abRender();
   abMini();
   if (AB.native) abNativeSync();
-  if (autoplay) abPlay();
+  if (autoplay) { abPlay(); npOpen("ab"); }
   abJobWatch();
 }
 function abPick(d) {        // where to start: the saved place (the next volume starts at 0)
@@ -4421,7 +4525,7 @@ function abRender() {
   $("#abRate").value = String(abRate());
   $("#abRate").onchange = e => abSetRate(+e.target.value);
   $("#abSeek").oninput = e => { const c = AB.chs[abChAt(AB.part, abNow())]; if (c) abSeekTo(c.part, c.t + (c.end - c.t) * e.target.value / 1000, false); };
-  $("#abView").querySelectorAll("[data-c]").forEach(b => b.onclick = () => abCmd(b.dataset.c));
+  $("#abView").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const start = b.dataset.c === "toggle" && !abPlaying(); abCmd(b.dataset.c); if (start) npOpen("ab"); });
   $("#abParts").onclick = e => {
     const tp = e.target.closest(".trp"); if (tp) { e.stopPropagation(); return abTranscribe([+tp.dataset.tp]); }
     const row = e.target.closest(".abpart"); if (!row) return;
@@ -4689,7 +4793,7 @@ async function abLoadTr() {
   AB.trI = null; abTrMark(abNow(), true);
 }
 function abTrMark(t, instant) {
-  const box = AB.fs ? $("#abFsText") : $("#abTr");
+  const box = NP.on && NP.view === "read" && NP.kind === "ab" ? $("#npText") : AB.fs ? $("#abFsText") : $("#abTr");
   if (!AB.tr || !box) return;
   let lo = 0, hi = AB.tr.length - 1, k = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (AB.tr[m].s <= t + 0.15) { k = m; lo = m + 1; } else hi = m - 1; }
@@ -4703,7 +4807,7 @@ function abTrMark(t, instant) {
   box.scrollTo({top: Math.max(0, top), behavior: instant ? "auto" : "smooth"});
 }
 document.addEventListener("click", e => {
-  const s = e.target.closest?.("#abTr .seg, #abFsText .seg"); if (!s || !AB.tr) return;
+  const s = e.target.closest?.("#abTr .seg, #abFsText .seg, #npText .seg"); if (!s || !AB.tr) return;
   const seg = AB.tr[+s.dataset.i]; AB.trAway = 0;
   abSeekTo(AB.part, Math.max(0, seg.s - 0.1), true);
 });
@@ -4846,7 +4950,7 @@ function abMini() {
     document.body.appendChild(m);
     m.onclick = e => {
       const b = e.target.closest("[data-m]");
-      if (!b) return showAudiobook(AB.id);
+      if (!b) return npOpen("ab") || showAudiobook(AB.id);
       if (b.dataset.m === "toggle") abCmd("toggle"); else if (b.dataset.m === "back") abSkip(-15);
       else { abPause(); abStop(); AB.d = null; m.remove(); }
       abMiniUpdate();
@@ -4865,6 +4969,328 @@ function abMiniUpdate() {
   m.querySelector('[data-m="toggle"]').textContent = abPlaying() ? "⏸" : "▶";
 }
 new MutationObserver(() => abMiniUpdate()).observe(document.getElementById("view") || document.body, {childList: true});
+
+// ------------------------------------------------------------ 📱 the phone app's full-screen player (Spotify style)
+// Pressing ▶ in the app opens it: big cover, title / chapter, big controls, speed, sleep, chapters. ⌄ (or Back) shrinks it
+// without stopping; the ☰ "Now playing" card or the mini bar opens it again. When there's text to read with the audio
+// it has a 📖 reading view: an audiobook's transcript here, a Japanese book's read-along in the reader's ⛶ lyrics view.
+// Two sources: "ab" = audiobooks (AB, the app's own player), "bk" = a book's narrated read-along (BK / player).
+const NP = {on: false, kind: null, view: "player", trKey: null, timer: 0, cvKey: null, pushed: false, toBk: false};
+const npOk = () => !!window.YomuNative;
+const NPI = {
+  down: '<svg viewBox="0 0 24 24"><path d="M5.3 8.3a1 1 0 0 1 1.4 0L12 13.6l5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.1v13.8a1 1 0 0 0 1.5.9l11-6.9a1 1 0 0 0 0-1.7l-11-6.9A1 1 0 0 0 8 5.1z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M12 4V1L7 5l5 4V6a7 7 0 1 1-7 7H3a9 9 0 1 0 9-9z"/><text x="12" y="16.3" font-size="7.2" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">15</text></svg>',
+  fwd: '<svg viewBox="0 0 24 24"><path d="M12 4V1l5 4-5 4V6a7 7 0 1 0 7 7h2a9 9 0 1 1-9-9z"/><text x="12" y="16.3" font-size="7.2" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">30</text></svg>',
+  prev: '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="2.4" height="14" rx="1"/><path d="M19 5.9v12.2a.9.9 0 0 1-1.4.7L9.4 12.7a.9.9 0 0 1 0-1.4l8.2-6.1a.9.9 0 0 1 1.4.7z"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><rect x="16.6" y="5" width="2.4" height="14" rx="1"/><path d="M5 5.9v12.2a.9.9 0 0 0 1.4.7l8.2-6.1a.9.9 0 0 0 0-1.4L6.4 5.2A.9.9 0 0 0 5 5.9z"/></svg>',
+};
+// what's playing (or was last played): the one making sound first
+function npKind() {
+  const bk = !!(player.book && BK.audio && cur?.sync && BK.tid === cur.id);
+  if (bk && bookRunning()) return "bk";
+  if (AB.d && abPlaying()) return "ab";
+  if (AB.d && (AB.audio?.src || AB.ns)) return "ab";
+  if (bk) return "bk";
+  return AB.d ? "ab" : null;
+}
+function npHasRead(kind) {
+  if (kind === "bk") return !!cur?.sync;
+  const p = AB.d?.part_list?.[AB.part];
+  return !!(p?.transcript || p?.transcript_partial);
+}
+const npViewPref = kind => store.get("npView:" + kind, "player");
+function npOpen(kind, view) {
+  if (!npOk()) return false;
+  kind = kind || npKind(); if (!kind) return false;
+  view = view || npViewPref(kind);
+  if (view === "read" && !npHasRead(kind)) view = "player";
+  NP.kind = kind;
+  if (!NP.pushed) { try { history.pushState({np: 1}, "", location.href); NP.pushed = true; } catch {} }
+  if (kind === "bk" && view === "read") {            // the book's own lyrics view (the reader's ⛶)
+    npRemove(); NP.toBk = true;
+    if (!FS.on) fsEnter();
+    return true;
+  }
+  if (FS.on) { NP.toBk = false; fsExit(); }
+  npBuild(); npSetView(view);
+  return true;
+}
+function npRemove() {
+  NP.on = false; clearInterval(NP.timer); $("#np")?.remove(); document.body.classList.remove("npon");
+  try { window.YomuNative?.keepAwake?.(false); } catch {}
+}
+// ⌄ / Back: shrink it, the audio goes on
+function npClose(fromBack) {
+  const was = NP.on || NP.toBk;
+  npRemove();
+  if (NP.toBk && FS.on) fsExit();
+  NP.toBk = false;
+  if (NP.pushed) { NP.pushed = false; if (!fromBack && history.state?.np) { NP.skipPop = true; history.back(); } }
+  if (was) { abMiniUpdate(); if (AB.trI != null) { AB.trI = null; abTrMark(abNow(), true); } }
+}
+addEventListener("popstate", () => {
+  if (NP.skipPop) { NP.skipPop = false; return; }
+  if (NP.on || NP.toBk) { NP.pushed = false; npClose(true); }
+});
+function npBuild() {
+  let el = $("#np");
+  if (!el) {
+    el = document.createElement("div"); el.id = "np";
+    el.innerHTML = `<div class="npbg"></div>
+      <div class="nptop"><button class="ib" data-n="min" aria-label="Minimize the player" title="Minimize (keeps playing)">${NPI.down}</button>
+        <div class="npfrom"><small></small><b></b></div>
+        <button class="npview" data-n="view" hidden></button></div>
+      <div class="npbody">
+        <div class="npart"><div class="cv"></div></div>
+        <div class="npmeta"><div class="npt"></div><div class="npa"></div></div>
+        <div class="npseekw"><input type="range" class="npseek" min="0" max="1000" value="0" aria-label="Position in this chapter"><div class="nptimes"><span class="t0">0:00</span><span class="t1">0:00</span></div></div>
+        ${npCtlHTML(true)}
+        <div class="npctl2"><button data-n="prevch" aria-label="Previous chapter">${NPI.prev}<span>Chapter</span></button><span class="chn"></span><button data-n="nextch" aria-label="Next chapter"><span>Chapter</span>${NPI.next}</button></div>
+        <button class="nplyr" data-n="read" hidden><div class="h">Read along <span>Open ↗</span></div><div class="ln"></div></button>
+      </div>
+      <div class="nptext" id="npText"></div>
+      <div class="npmini"><div class="npseekw" style="margin-top:0"><input type="range" class="npseek" min="0" max="1000" value="0" aria-label="Position in this chapter"><div class="nptimes"><span class="t0">0:00</span><span class="t1">0:00</span></div></div>${npCtlHTML(false)}</div>`;
+    document.body.appendChild(el);
+    el.addEventListener("click", npClick);
+    el.querySelectorAll(".npseek").forEach(r => {
+      r.addEventListener("input", () => { NP.dragging = true; r.style.setProperty("--p", r.value / 10 + "%"); npSeekPreview(+r.value); });
+      r.addEventListener("change", () => { NP.dragging = false; npSeek(+r.value / 1000); });
+    });
+    ["wheel", "touchmove"].forEach(ev => el.querySelector("#npText").addEventListener(ev, () => { AB.trAway = Date.now(); }, {passive: true}));
+  }
+  NP.on = true; document.body.classList.add("npon");
+  NP.cvKey = null;
+  clearInterval(NP.timer); NP.timer = setInterval(npUpdate, 500);
+  npUpdate();
+}
+function npCtlHTML(full) {
+  return `<div class="npctl">
+    <button class="sm" data-n="rate" aria-label="Playback speed">1×</button>
+    <button class="md" data-n="back" aria-label="Back 15 seconds">${NPI.back}</button>
+    <button class="big" data-n="toggle" aria-label="Play or pause">${NPI.play}</button>
+    <button class="md" data-n="fwd" aria-label="Forward 30 seconds">${NPI.fwd}</button>
+    <button class="sm" data-n="sleep" aria-label="Sleep timer">🌙</button></div>`;
+}
+function npSetView(view) {
+  const el = $("#np"); if (!el) return;
+  NP.view = view; store.set("npView:" + NP.kind, view);
+  el.classList.toggle("read", view === "read"); el.classList.remove("bare");
+  if (view === "read" && NP.kind === "ab") { NP.trKey = null; npLoadText(); }
+  try { window.YomuNative?.keepAwake?.(view === "read"); } catch {}
+  npUpdate();
+}
+function npClick(e) {
+  const b = e.target.closest("[data-n]");
+  const el = $("#np");
+  if (!b) {
+    // 📖 reading view: a line → play from it; empty space → hide / show the controls
+    if (NP.view === "read" && e.target.closest(".nptext") && !e.target.closest(".seg")) el.classList.toggle("bare");
+    return;
+  }
+  e.stopPropagation();
+  const k = b.dataset.n;
+  if (k === "min") return npClose();
+  if (k === "view") return npToggleView();
+  if (k === "read") return npSwitch("read");
+  if (k === "rate") return npRateSheet();
+  if (k === "sleep") { NP.kind === "ab" ? abSleepCycle() : bookSleepCycle(); return npUpdate(); }
+  npCmd(k);
+}
+function npToggleView() { npSwitch(NP.view === "read" ? "player" : "read"); }
+function npSwitch(view) {
+  if (view === "read" && !npHasRead(NP.kind)) return toast("No text for this part yet");
+  if (NP.kind === "bk" && view === "read") { store.set("npView:bk", "read"); return npOpen("bk", "read"); }
+  npSetView(view);
+}
+function npCmd(k) {
+  if (NP.kind === "ab") {
+    if (k === "toggle" || k === "back" || k === "fwd" || k === "prevch" || k === "nextch") abCmd(k);
+  } else {
+    if (k === "toggle") { const b = fsBtnP("toggle"); if (b) b.click(); else if (BK.audio) { BK.audio.paused ? BK.audio.play() : BK.audio.pause(); cancelAnimationFrame(BK.raf); BK.raf = requestAnimationFrame(bookTick); } }
+    else if (k === "back" || k === "fwd") npBkJump(k === "back" ? -15 : 30);
+    else if (k === "prevch" || k === "nextch") npBkChapter(k === "nextch" ? 1 : -1);
+  }
+  setTimeout(npUpdate, 60);
+}
+// 📖 a book's read-along moves by sentence: ↺15 / 30↻ land on the sentence being said at that moment
+function npBkTimes() {
+  const ts = cur?.sync?.times || {};
+  return Object.entries(ts).filter(([, v]) => v[0] === BK.part).map(([k, v]) => [+k, v]).sort((a, b) => a[1][1] - b[1][1]);
+}
+function npBkJump(sec) {
+  const a = BK.audio; if (!a) return;
+  const xs = npBkTimes(); if (!xs.length) return;
+  const t = a.currentTime + sec;
+  let pick = xs[0][0];
+  for (const [k, v] of xs) { if (v[1] <= t) pick = k; else break; }
+  if (sec > 0 && t > xs[xs.length - 1][1][2]) return npBkChapter(1);
+  bookPlay(pick, a.paused);
+}
+async function npBkChapter(d) {
+  if (!cur?.chapters) return;
+  const was = BK.audio && !BK.audio.paused;
+  if (d > 0) {
+    if (!(await bookNextChapter())) return toast("This is the last chapter with audio");
+  } else {
+    const xs = npBkTimes();
+    const t = BK.audio?.currentTime || 0;
+    if (!(xs.length && t - xs[0][1][1] > 4) && cur.chapter > 0) {   // near the start of the chapter: the one before
+      BK.moving = true; await openText(cur.id, false, cur.chapter - 1); BK.moving = false;
+    }
+  }
+  const first = Object.entries(cur?.sync?.times || {}).sort((x, y) => x[1][0] - y[1][0] || x[1][1] - y[1][1])[0];
+  if (first) bookPlay(+first[0], !was);
+  npUpdate();
+}
+// what the slider means: the chapter's audio (audiobook) / the chapter's narrated stretch (book)
+function npPos() {
+  if (NP.kind === "ab") {
+    const t = abNow(), c = AB.chs[abChAt(AB.part, t)] || {t: 0, end: 1};
+    return {t0: c.t, t1: c.end, t, rate: abRate()};
+  }
+  const xs = npBkTimes(), t = BK.audio?.currentTime || 0;
+  if (!xs.length) return {t0: 0, t1: 1, t: 0, rate: player.rate};
+  return {t0: xs[0][1][1], t1: xs[xs.length - 1][1][2], t, rate: player.rate};
+}
+function npSeekPreview(v) {
+  const p = npPos(), t = p.t0 + (p.t1 - p.t0) * v / 1000;
+  $("#np")?.querySelectorAll(".t0").forEach(e => e.textContent = abFmt(t - p.t0));
+}
+function npSeek(frac) {
+  const p = npPos(), t = p.t0 + (p.t1 - p.t0) * frac;
+  if (NP.kind === "ab") { const c = AB.chs[abChAt(AB.part, abNow())]; if (c) abSeekTo(c.part, t, abPlaying()); }
+  else {
+    const xs = npBkTimes(); let pick = xs[0]?.[0];
+    for (const [k, v] of xs) { if (v[1] <= t) pick = k; else break; }
+    if (pick != null) bookPlay(pick, !bookRunning());
+  }
+  setTimeout(npUpdate, 80);
+}
+function npRateSheet() {
+  const rates = NP.kind === "ab" ? AB_RATES : [0.6, 0.75, 0.9, 1, 1.15, 1.3];
+  const now = NP.kind === "ab" ? abRate() : player.rate;
+  const sh = document.createElement("div"); sh.className = "npsheet";
+  sh.innerHTML = `<div><h4>Playback speed</h4>${rates.map(r => `<button data-r="${r}" class="${r === now ? "on" : ""}">${r}×${r === 1 ? " (normal)" : ""}</button>`).join("")}</div>`;
+  document.body.appendChild(sh);
+  sh.onclick = e => {
+    const b = e.target.closest("[data-r]");
+    if (b) {
+      const r = +b.dataset.r;
+      if (NP.kind === "ab") abSetRate(r);
+      else { const s = $("#player select"); if (s) { s.value = String(r); s.dispatchEvent(new Event("change")); } else { player.rate = r; if (BK.audio) BK.audio.playbackRate = r; } }
+    }
+    sh.remove(); npUpdate();
+  };
+}
+// the cover's colour tints the background (like Spotify)
+function npTint(img) {
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 12;
+    const x = c.getContext("2d"); x.drawImage(img, 0, 0, 12, 12);
+    const d = x.getImageData(0, 0, 12, 12).data; let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      const w = 1 + (mx - mn) / 40; r += d[i] * w; g += d[i + 1] * w; b += d[i + 2] * w; n += w; }
+    r /= n; g /= n; b /= n;
+    const k = Math.min(1, 150 / Math.max(r, g, b, 1));          // dark enough for white text
+    $("#np")?.style.setProperty("--npc", `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`);
+  } catch {}
+}
+function npInfo() {
+  if (NP.kind === "ab") {
+    const d = AB.d, t = abNow(), k = abChAt(AB.part, t), c = AB.chs[k] || {};
+    return {key: "ab" + AB.id, cover: d.cover ? abCover(AB.id) : "", tall: false, title: d.title, color: libColor(d.title),
+      sub: [d.author, c.title && c.title !== d.title ? c.title : ""].filter(Boolean).join(" · "),
+      from: d.series ? (d.course ? "Course" : "Series") : "Audiobook", fromName: d.series ? d.series + (d.vol != null ? (d.course ? " · level " : " · #") + d.vol : "") : d.title,
+      chn: AB.chs.length > 1 ? `${k + 1} / ${AB.chs.length}${c.title ? " · " + c.title : ""}` : "", prevOk: k > 0 || t - (c.t || 0) > 4, nextOk: k < AB.chs.length - 1 || !!d.next,
+      playing: abPlaying(), sleep: abSleepLeft() == null ? "" : (AB.native ? AB.ns?.sleepMode === "ch" : AB.sleep === "ch") ? "ch." : Math.max(1, Math.ceil(abSleepLeft() / 60)) + "m"};
+  }
+  const chT = cur?.chapters?.[cur.chapter]?.title || "";
+  return {key: "bk" + cur?.id, cover: `/api/cover/${cur?.id}`, tall: true, title: cur?.title || "", color: libColor(cur?.title || ""),
+    sub: [cur?.author, chT].filter(Boolean).join(" · "), from: "Read-along", fromName: cur?.title || "",
+    chn: cur?.chapters ? `${(cur.chapter || 0) + 1} / ${cur.chapters.length}${chT ? " · " + chT : ""}` : "",
+    prevOk: !!cur?.chapters, nextOk: !!(cur?.chapters && cur.chapter < cur.chapters.length - 1),
+    playing: bookRunning(), sleep: !BK.sleep ? "" : BK.sleep === "ch" ? "ch." : Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000)) + "m"};
+}
+function npUpdate() {
+  const el = $("#np"); if (!el || !NP.on) return;
+  if (NP.kind === "ab" && !AB.d) return npClose();
+  if (NP.kind === "bk" && !(player.book && cur?.sync)) return npClose();
+  const i = npInfo(), p = npPos();
+  el.querySelector(".npfrom small").textContent = `Playing from ${i.from.toLowerCase()}`;
+  el.querySelector(".npfrom b").textContent = i.fromName;
+  if (NP.cvKey !== i.key) {
+    NP.cvKey = i.key;
+    el.style.setProperty("--npc", i.color);
+    const cv = el.querySelector(".npart .cv"); cv.classList.toggle("tall", i.tall);
+    cv.innerHTML = `<div class="ph">${esc(i.title)}</div>`;
+    if (i.cover) { const im = new Image(); im.alt = ""; im.onload = () => { cv.innerHTML = ""; cv.appendChild(im); npTint(im); }; im.src = i.cover; }
+  }
+  el.querySelector(".npt").textContent = i.title;
+  el.querySelector(".npa").textContent = i.sub;
+  el.querySelector(".chn").textContent = i.chn;
+  el.querySelector('[data-n="prevch"]').disabled = !i.prevOk;
+  el.querySelector('[data-n="nextch"]').disabled = !i.nextOk;
+  const frac = Math.max(0, Math.min(1, (p.t - p.t0) / Math.max(1, p.t1 - p.t0)));
+  el.querySelectorAll(".npseek").forEach(r => { if (!NP.dragging) { r.value = Math.round(frac * 1000); r.style.setProperty("--p", frac * 100 + "%"); } });
+  if (!NP.dragging) el.querySelectorAll(".t0").forEach(e => e.textContent = abFmt(p.t - p.t0));
+  el.querySelectorAll(".t1").forEach(e => e.textContent = "−" + abFmt((p.t1 - p.t) / (p.rate || 1)));
+  el.querySelectorAll('[data-n="toggle"]').forEach(b => { b.innerHTML = i.playing ? NPI.pause : NPI.play; b.setAttribute("aria-label", i.playing ? "Pause" : "Play"); });
+  el.querySelectorAll('[data-n="rate"]').forEach(b => b.textContent = (p.rate || 1) + "×");
+  el.querySelectorAll('[data-n="sleep"]').forEach(b => { b.classList.toggle("on", !!i.sleep); b.textContent = i.sleep ? "🌙" + i.sleep : "🌙"; b.style.fontSize = i.sleep ? "12px" : ""; });
+  // 📖 is there text to read along?
+  const can = npHasRead(NP.kind), vb = el.querySelector('[data-n="view"]'), ly = el.querySelector(".nplyr");
+  vb.hidden = !can; vb.textContent = NP.view === "read" ? "♪ Player" : "📖 Read";
+  ly.hidden = !can || NP.view === "read";
+  if (NP.view === "read" && !can) npSetView("player");
+  if (can && NP.view !== "read") npLyricPreview(ly.querySelector(".ln"));
+  if (NP.view === "read" && NP.kind === "ab") { if (NP.trKey !== `${AB.id}:${AB.part}`) npLoadText(); }
+}
+// the "Read along" card under the controls: the line being said and the next one
+function npLyricPreview(box) {
+  if (NP.kind === "bk") {
+    const s = cur?.sentences?.[player.i], n = cur?.sentences?.[player.i + 1];
+    const txt = x => x ? (x.text || x.toks?.map(t => t.s).join("") || "") : "";
+    box.innerHTML = s ? `${esc(txt(s))} <i>${esc(txt(n))}</i>` : "";
+    return;
+  }
+  if (!AB.tr || AB.trPart !== `${AB.id}:${AB.part}`) { npEnsureTr().then(ok => ok && NP.on && npUpdate()); box.textContent = "…"; return; }
+  const k = Math.max(0, AB.trI ?? npTrAt(abNow()));
+  box.innerHTML = `${esc(AB.tr[k]?.t || "")} <i>${esc(AB.tr[k + 1]?.t || "")}</i>`;
+}
+function npTrAt(t) {
+  let lo = 0, hi = (AB.tr?.length || 0) - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (AB.tr[m].s <= t + 0.15) { k = m; lo = m + 1; } else hi = m - 1; }
+  return k;
+}
+async function npEnsureTr() {
+  const p = AB.d?.part_list?.[AB.part]; if (!p?.transcript && !p?.transcript_partial) return false;
+  const key = `${AB.id}:${AB.part}`;
+  if (AB.trPart === key && AB.tr) return true;
+  if (NP.trLoading === key) return false;
+  NP.trLoading = key;
+  try { const segs = (await api(`/api/audiobooks/${AB.id}/transcript/${AB.part}`)).segments; if (`${AB.id}:${AB.part}` === key) { AB.tr = segs; AB.trPart = key; AB.trI = null; } }
+  catch { } finally { NP.trLoading = null; }
+  return !!AB.tr && AB.trPart === key;
+}
+async function npLoadText() {
+  const box = $("#npText"); if (!box) return;
+  const key = `${AB.id}:${AB.part}`; NP.trKey = key;
+  box.innerHTML = `<p style="opacity:.6;font-size:18px">…</p>`;
+  if (!(await npEnsureTr()) || NP.trKey !== key) { if (NP.trKey === key) box.innerHTML = `<p style="opacity:.6;font-size:18px">No text for this part.</p>`; return; }
+  box.innerHTML = AB.tr.map((s, i) => `<span class="seg" data-i="${i}">${esc(s.t)} </span>`).join("");
+  AB.trI = null; abTrMark(abNow(), true);
+}
+// the side panel (☰): "Now playing" → the full-screen player
+function npSideCard() {
+  if (!npOk()) return "";
+  const kind = npKind(); if (!kind) return "";
+  const k0 = NP.kind; NP.kind = kind; const i = npInfo(); NP.kind = k0;
+  return `<button class="npcard" data-np="${kind}">${i.cover ? `<img src="${esc(i.cover)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))">` : `<span class="ph"></span>`}
+    <span class="tx"><small>${i.playing ? "▶ Now playing" : "Paused"}</small><b>${esc(i.title)}</b><span class="sub">${esc(i.sub)}</span></span>
+    <span class="pp" data-npt="1" role="button" aria-label="${i.playing ? "Pause" : "Play"}">${i.playing ? "⏸" : "▶"}</span></button>`;
+}
 
 
 // ------------------------------------------------------------ grammar
