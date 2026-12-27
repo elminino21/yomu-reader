@@ -134,6 +134,7 @@ ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "
                 "retrieveMediaFile",   # read-only: a note's [sound:…] file for the grammar page
                 "forgetCards",         # grammar page "↺ Reset (learn again)": only that point's cards, you confirm
                 "cardsToNotes", "addTags",   # ✓ I know it: tag the kanji note reader-known
+                "deckNames",           # read-only: the sentence deck's level subdecks (::N1 … ::N5, ::Other)
                 "cardReviews",         # read-only: 🃏 Anki sentence cards reviewed per day (exam plan, shown as extra)
                 "sync"}       # sync = AnkiWeb sync (ankisync.py); changes nothing in the collection itself
 
@@ -1354,6 +1355,23 @@ def get_goal():
 EXAM_DEFAULT = {"level": "N2", "date": "2027-07-04", "start": "2026-12-26", "sentences": 250, "listen_min": 60}
 
 
+def sentence_decks(deck):
+    """The sentence deck and its subdecks (::N1 … ::N5, ::Other: reviews come N1 first)."""
+    try:
+        return [n for n in anki("deckNames") if n == deck or n.startswith(deck + "::")] or [deck]
+    except Exception:  # noqa: BLE001
+        return [deck]
+
+
+def sentence_subdeck(deck, lv):
+    """A new sentence card goes to its level's subdeck when the deck is split by level (else ::Other, else the deck)."""
+    names = sentence_decks(deck)
+    for sub in ([f"{deck}::{lv}"] if lv else []) + [f"{deck}::Other"]:
+        if sub in names:
+            return sub
+    return deck
+
+
 _anki_sent = {"at": 0}
 
 
@@ -1368,7 +1386,7 @@ def anki_sentence_days():
     if deck and time.time() - _anki_sent["at"] > 60:
         _anki_sent["at"] = time.time()
         try:
-            revs = sorted(anki("cardReviews", deck=deck, startID=st["last"] + 1))
+            revs = sorted(r for d in sentence_decks(deck) for r in anki("cardReviews", deck=d, startID=st["last"] + 1))
         except Exception:  # noqa: BLE001 — Anki closed: keep the stored numbers
             revs = []
         if revs:
@@ -4491,13 +4509,13 @@ def anki_sentence_add(b):
         en = html.escape((b.get("english") or "").strip())
         fields[CFG["sentence_field_meaning"]] = en
     tags = list(CFG.get("sentence_tags") or [])
-    point = (b.get("point") or "").strip()
+    point, lv = (b.get("point") or "").strip(), None
     if point:
         tags.append(re.sub(r"\s+", "_", point.split(" · ")[0]))
         lv = IX.points.get(point, {}).get("level")
         if lv:
             tags.append(lv)
-    note = {"deckName": deck, "modelName": model, "tags": tags,
+    note = {"deckName": sentence_subdeck(deck, lv if point else None), "modelName": model, "tags": tags,
             "options": {"allowDuplicate": bool(b.get("force"))}, "fields": fields}
     audio = False
     clip = b.get("clip") or {}
