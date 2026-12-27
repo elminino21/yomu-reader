@@ -148,6 +148,13 @@ body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
 
 .lvtab td.goal{white-space:nowrap}.lvtab td.goal.ok b{color:var(--known)}
 .lvtab .gbar{height:4px;border-radius:3px;background:var(--line);margin-top:3px;max-width:140px}.lvtab .gbar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.eplan{margin:14px 0}.eplan .eh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.eplan .eh .sp{flex:1}
+.ebar{position:relative;height:10px;background:var(--line);border-radius:5px;margin:6px 0 4px}.ebar i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.ebar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);border-radius:1px}
+.emonth tr.cur td{color:var(--accent);font-weight:600}
+.eform label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.eform input,.eform select{font:inherit;font-size:13px;padding:3px 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+.eform button{align-self:flex-end}
 </style>
 </head>
 <body>
@@ -192,14 +199,15 @@ const hideTip = () => tip.hidden = true;
 if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = "dark";
 
 let D = {};       // loaded data
-let tab = (location.hash.slice(1) || store.get("dashTab", "reading"));
+let tab = location.hash.slice(1) || "exam";        // 🎯 the exam plan is the card Stats opens on
 
 async function load() {
   const [stats, summary, daily, known, kanji] = await Promise.all([
     api("/api/stats"), api("/api/summary"), api("/api/daily?days=371"), api("/api/known_history?days=3650"), api("/api/kanji_meet?limit=120").catch(() => null)]);
   const lookups = await api("/api/lookups?min=2").catch(() => ({words: []}));
   const listen = await api("/api/listen_stats?days=90").catch(() => null);
-  D = {stats, summary, daily, known, kanji, lookups, listen};
+  const exam = await api("/api/exam").catch(() => null);
+  D = {stats, summary, daily, known, kanji, lookups, listen, exam};
   $("#asof").textContent = "updated " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   renderTiles(); renderDetail();
 }
@@ -208,8 +216,12 @@ function renderTiles() {
   const {stats: st, summary: sm, known, kanji} = D, u = st.goal.unit, now = st.today[u], tgt = st.goal.target;
   const kd = known.days, k7 = kd.length > 7 ? kd[kd.length - 1].known - kd[kd.length - 8].known : 0;
   const w = sm.words, a = sm.this_week, b = sm.last_week;
+  const E = D.exam, eOff = E && E.reading.done - E.reading.expected;
   const tiles = [
-    ["reading", "📖 Reading today", `${n(now)} <small>/ ${n(tgt)} ${UNIT[u]}</small>`, `${st.streak ? `🔥 ${st.streak}-day streak · ` : ""}${n(st.week[u])} this week`,
+    ...(E ? [["exam", `🎯 ${esc(E.plan.level)} · ${fmtD(E.plan.date)}`, `${n(E.days_left)} <small>days left</small>`,
+      `📖 ${n(E.reading.done)} / ${n(E.reading.goal)} · 🎧 ${fmtH(E.listening.done_min)} / ${fmtH(E.listening.goal_min)}`,
+      `<div class="bar"><i style="width:${Math.min(100, Math.round(E.reading.done / E.reading.goal * 100))}%"></i></div>`]] : []),
+    ["reading", "📖 Reading today", `${n(now)} <small>/ ${n(tgt)} ${UNIT[u]}</small>`, `${st.streak ? `🔥 ${st.streak}-day streak · ` : ""}${n(st.week[u])} this week${E && E.anki.today ? ` · <span title="Anki sentence cards: extra, not counted in the goal">+${n(E.anki.today)} 🃏 Anki</span>` : ""}`,
       `<div class="bar"><i style="width:${Math.min(100, Math.round(now / tgt * 100))}%"></i></div>`],
     ["words", "Words known", n(w.known), `${k7 >= 0 ? "+" : ""}${n(k7)} in 7 days · ${Math.round(w.upto_n2.known / w.upto_n2.list * 100)}% of N5–N2 words`, ""],
     ["kanji", "Kanji studied", n(w.kanji_studied), kanji ? `you know ${kanji.coverage}% of the kanji in your library` : "", ""],
@@ -223,7 +235,7 @@ function renderTiles() {
 
 function renderDetail() {
   const el = $("#detail"); el.hidden = false; hideTip();
-  ({reading: detailReading, words: detailWords, kanji: detailKanji, level: detailLevel, grammar: detailGrammar, listening: detailListening}[tab] || detailReading)(el);
+  ({reading: detailReading, words: detailWords, kanji: detailKanji, level: detailLevel, grammar: detailGrammar, listening: detailListening, exam: detailExam}[tab] || detailReading)(el);
 }
 
 // ------------------------------------------------ reading: calendar (month / year) + daily bars
@@ -377,6 +389,50 @@ const lisDay = d => { const x = D.listen?.days?.[d]; return x ? x.ja + x.other :
 const lisTip = d => { const x = D.listen.days[d]; return `${fmtMin(x.ja + x.other)} listened` + (x.ja && x.other ? ` (🇯🇵 ${fmtMin(x.ja)} · other ${fmtMin(x.other)})` : x.other ? " (other languages)" : " (Japanese)") + (x.chars ? ` · ${n(x.chars)}字 heard` : ""); };
 const langName = c => D.listen?.langs?.[c] || c;
 let lisRange = store.get("lisRange", 30);
+const fmtH = min => min >= 60 ? `${n(Math.round(min / 60 * 10) / 10)} h` : `${Math.round(min)} min`;
+function detailExam(el) {
+  const E = D.exam;
+  if (!E) { el.innerHTML = `<h2>🎯 Exam plan</h2><p class="empty">Couldn't load the plan.</p>`; return; }
+  const P = E.plan, R = E.reading, L = E.listening;
+  const pace = (done, exp, fmt) => { const d = done - exp;
+    return d >= 0 ? `<span class="up">✓ on track · ${fmt(d)} ahead</span>` : `<span class="down">${fmt(-d)} behind plan</span>`; };
+  const track = (k, done, exp, goal, fmt, need, unit) => `<div class="eplan">
+      <div class="eh"><b>${k}</b><span class="hint">${fmt(done)} of ${fmt(goal)} by ${fmtD(P.date)}</span><span class="sp"></span>${pace(done, exp, fmt)}</div>
+      <div class="ebar"><i style="width:${Math.min(100, done / goal * 100)}%"></i><s style="left:${Math.min(100, exp / goal * 100)}%" title="Where the plan says you should be by tonight: ${fmt(exp)}"></s></div>
+      <div class="hint">Plan: ${unit} a day · from today you need <b>${need}</b> a day to finish on time</div></div>`;
+  const now = new Date().toLocaleDateString("sv").slice(0, 7);
+  el.innerHTML = `<h2>🎯 ${esc(P.level)} plan · exam ${fmtD(P.date, {weekday: "short", month: "short", day: "numeric", year: "numeric"})}</h2>
+    <p class="hint">Day ${n(E.elapsed)} of ${n(E.total_days)} · ${n(E.days_left)} days left · counting from ${fmtD(P.start, {month: "short", day: "numeric", year: "numeric"})}. Reading is Japanese sentences in books and manga; listening is Japanese minutes (read-along, audiobooks, 🎵 Spotify).</p>
+    ${track("📖 Reading", R.done, R.expected, R.goal, n, `${n(R.need_per_day)} sentences`, `${n(P.sentences)} sentences`)}
+    ${track("🎧 Listening", L.done_min, L.expected_min, L.goal_min, fmtH, fmtH(L.need_per_day), fmtH(P.listen_min))}
+    ${E.anki.deck ? `<div class="eplan"><div class="eh"><b>🃏 Anki sentences</b><span class="hint">extra · not counted in the ${n(P.sentences)} a day</span><span class="sp"></span>
+      <span>today <b>${n(E.anki.today)}</b> · since ${fmtD(P.start)} <b>${n(E.anki.total)}</b></span></div>
+      <div class="hint">Sentence cards you reviewed (each card once a day). Your daily ${n(P.sentences)} is books and manga only.</div></div>` : ""}
+    <div class="kpis">
+      <div class="kpi"><div class="k">字 read so far</div><div class="v">${n(R.chars)}</div><div class="d">goal ≈ ${n(E.months[E.months.length - 1].chars)}字 (${E.chars_per_sentence} 字 per sentence)</div></div>
+      <div class="kpi"><div class="k">Sentences so far</div><div class="v">${n(R.done)}</div><div class="d">plan by tonight ${n(R.expected)}</div></div>
+      <div class="kpi"><div class="k">Listening so far</div><div class="v">${fmtH(L.done_min)}</div><div class="d">plan by tonight ${fmtH(L.expected_min)}</div></div></div>
+    <h3>Where you should be</h3>
+    <table class="emonth"><tr><th>By the end of</th><th>Sentences</th><th>字 (about)</th><th>Listening</th></tr>
+      ${E.months.map(m => `<tr class="${m.label === now ? "cur" : ""}"><td>${m.label === E.months[E.months.length - 1].label ? "🎯 exam day" : new Date(m.label + "-15").toLocaleDateString([], {month: "short", year: "numeric"})}</td>
+        <td>${n(m.sentences)}</td><td>${n(m.chars)}</td><td>${fmtH(m.listen_min)}</td></tr>`).join("")}</table>
+    <h3>Change the plan</h3>
+    <form id="examForm" class="row eform">
+      <label>Exam <select name="level">${["N5", "N4", "N3", "N2", "N1"].map(l => `<option${l === P.level ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label>Date <input type="date" name="date" value="${P.date}"></label>
+      <label>Start <input type="date" name="start" value="${P.start}"></label>
+      <label>Sentences / day <input type="number" name="sentences" min="0" value="${P.sentences}" style="width:6em"></label>
+      <label>Listening min / day <input type="number" name="listen_min" min="0" value="${P.listen_min}" style="width:5em"></label>
+      <button>Save</button></form>
+    <p class="hint">The JLPT is held on the first Sunday of July and of December. Change the date when you register; the daily goal on the reading page is separate (⚙ Settings).</p>`;
+  $("#examForm").onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), b = Object.fromEntries(f.entries());
+    b.sentences = +b.sentences; b.listen_min = +b.listen_min;
+    try { D.exam = await api("/api/exam", b); toast("Plan saved"); renderTiles(); renderDetail(); } catch (x) { toast(x.message); }
+  };
+}
+
 function detailListening(el) {
   const L = D.listen;
   if (!L) { el.innerHTML = `<h2>🎧 Listening</h2><p class="empty">Couldn't load listening.</p>`; return; }

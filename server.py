@@ -134,6 +134,7 @@ ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "
                 "retrieveMediaFile",   # read-only: a note's [sound:…] file for the grammar page
                 "forgetCards",         # grammar page "↺ Reset (learn again)": only that point's cards, you confirm
                 "cardsToNotes", "addTags",   # ✓ I know it: tag the kanji note reader-known
+                "cardReviews",         # read-only: 🃏 Anki sentence cards reviewed per day (exam plan, shown as extra)
                 "sync"}       # sync = AnkiWeb sync (ankisync.py); changes nothing in the collection itself
 
 # Readings the tokenizer gets wrong in everyday text (surface -> hiragana).
@@ -1348,6 +1349,86 @@ def get_goal():
     with db() as c:
         r = c.execute("SELECT value FROM settings WHERE key='goal'").fetchone()
     return json.loads(r["value"]) if r else {"unit": "sentences", "target": 100}
+
+
+EXAM_DEFAULT = {"level": "N2", "date": "2027-07-04", "start": "2026-12-26", "sentences": 250, "listen_min": 60}
+
+
+_anki_sent = {"at": 0}
+
+
+def anki_sentence_days():
+    """🃏 Sentence cards reviewed per day ({day: n}, each card once a day; days start at 4:00), from the sentence
+    deck. Kept in settings so the numbers survive Anki being closed; refreshed from AnkiConnect at most once a minute."""
+    with db() as c:
+        r = c.execute("SELECT value FROM settings WHERE key='anki_sent'").fetchone()
+    st = json.loads(r["value"]) if r else {"last": int(time.mktime(time.strptime(EXAM_DEFAULT["start"], "%Y-%m-%d")) + 4 * 3600) * 1000,
+                                           "days": {}, "day": "", "ids": []}
+    deck = CFG.get("sentence_deck")
+    if deck and time.time() - _anki_sent["at"] > 60:
+        _anki_sent["at"] = time.time()
+        try:
+            revs = sorted(anki("cardReviews", deck=deck, startID=st["last"] + 1))
+        except Exception:  # noqa: BLE001 — Anki closed: keep the stored numbers
+            revs = []
+        if revs:
+            seen = set(st["ids"])
+            for rv in revs:
+                d = time.strftime("%Y-%m-%d", time.localtime(rv[0] / 1000 - 4 * 3600))
+                if d != st["day"]:
+                    st["day"], seen = d, set()
+                if rv[1] not in seen:
+                    seen.add(rv[1]); st["days"][d] = st["days"].get(d, 0) + 1
+            st["last"], st["ids"] = revs[-1][0], sorted(seen)
+            with db() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('anki_sent', ?)", (json.dumps(st),))
+    return st["days"]
+
+
+def exam_plan():
+    """🎯 The exam plan: reading (sentences) and Japanese listening (minutes) since the plan started, against the
+    daily pace that reaches the totals by exam day. Days start at 4:00 like the rest of the stats."""
+    with db() as c:
+        r = c.execute("SELECT value FROM settings WHERE key='exam'").fetchone()
+        plan = {**EXAM_DEFAULT, **(json.loads(r["value"]) if r else {})}
+        day0 = lambda ds: time.mktime(time.strptime(ds, "%Y-%m-%d")) + 4 * 3600
+        t0, t1 = day0(plan["start"]), day0(plan["date"])
+        rd = c.execute("SELECT COUNT(*) s, COALESCE(SUM(chars),0) ch FROM reads_ja WHERE ts >= ?", (t0,)).fetchone()
+        ls = c.execute("SELECT COALESCE(SUM(seconds),0) FROM listens WHERE ts >= ? AND (lang IS NULL OR lang='ja')",
+                       (t0,)).fetchone()[0]
+        allr = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM reads_ja").fetchone()
+    now = time.time()
+    total_days = max(1, round((t1 - t0) / 86400))
+    elapsed = min(total_days, max(1, int((now - t0) // 86400) + 1))       # today counts as a plan day
+    left = max(0, total_days - elapsed + 1)                                # days still to read, today included
+    goal_s, goal_m = plan["sentences"] * total_days, plan["listen_min"] * total_days
+    done_s, done_m = rd["s"], ls / 60
+    cps = allr[1] / allr[0] if allr[0] >= 200 else 13                     # your usual characters per sentence
+    months, y, m = [], *map(int, plan["start"][:7].split("-"))
+    while True:                                                            # where the plan should be at each month end
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        end = min(t1, time.mktime((y, m, 1, 4, 0, 0, 0, 0, -1)))
+        d = max(0, round((end - t0) / 86400))
+        months.append({"label": time.strftime("%Y-%m", time.localtime(end - 86400)), "days": d,
+                       "sentences": plan["sentences"] * d, "listen_min": plan["listen_min"] * d,
+                       "chars": round(plan["sentences"] * d * cps)})
+        if end >= t1:
+            break
+    return {"plan": plan, "total_days": total_days, "elapsed": elapsed, "days_left": max(0, round((t1 - now) / 86400)),
+            "reading": {"done": done_s, "chars": rd["ch"], "goal": goal_s, "expected": plan["sentences"] * elapsed,
+                        "need_per_day": max(0, round((goal_s - done_s) / left)) if left else 0},
+            "listening": {"done_min": round(done_m), "goal_min": goal_m, "expected_min": plan["listen_min"] * elapsed,
+                          "need_per_day": max(0, round((goal_m - done_m) / left)) if left else 0},
+            "anki": anki_extra(plan["start"]),
+            "chars_per_sentence": round(cps, 1), "months": months}
+
+
+def anki_extra(start):
+    """🃏 Extra: Anki sentence cards since the plan started — shown beside reading, never counted toward it."""
+    days = anki_sentence_days()
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
+    return {"deck": CFG.get("sentence_deck") or "", "today": days.get(today, 0),
+            "total": sum(v for d, v in days.items() if d >= start)}
 
 
 def daily_series(n=90):
@@ -5199,6 +5280,25 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             with db() as c:
                 c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('goal', ?)", (json.dumps(g),))
             return self.send(200, reading_stats())
+        if p == "/api/exam":
+            if method == "POST":
+                b, cur_ = self.body(), exam_plan()["plan"]
+                try:
+                    for k in ("date", "start"):
+                        if b.get(k):
+                            time.strptime(b[k], "%Y-%m-%d"); cur_[k] = b[k]
+                    if b.get("level") in ("N5", "N4", "N3", "N2", "N1"):
+                        cur_["level"] = b["level"]
+                    for k, hi in (("sentences", 5000), ("listen_min", 600)):
+                        if b.get(k) is not None:
+                            cur_[k] = max(0, min(hi, int(b[k])))
+                except (ValueError, TypeError):
+                    return self.send(400, {"error": "dates as YYYY-MM-DD, numbers as whole numbers"})
+                if cur_["date"] <= cur_["start"]:
+                    return self.send(400, {"error": "the exam has to be after the start date"})
+                with db() as c:
+                    c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('exam', ?)", (json.dumps(cur_),))
+            return self.send(200, exam_plan())
         if p == "/api/nhk":
             try:
                 return self.send(200, nhk_list(q.get("cat", "0")))
