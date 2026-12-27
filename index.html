@@ -1193,6 +1193,27 @@ document.addEventListener("click", async e => {
 // 🦝 the lost tanuki for "nothing found" places
 const loadingHTML = (msg = "") => `<div class="ld"><i class="spin"></i>${msg ? `<p class="hint">${msg}</p>` : ""}</div>`;
 const lostHTML = msg => `<div class="tk-empty">${tanukiSVG("lost")}<p class="hint">${msg}</p></div>`;
+// 📴 what a screen shows when it needs the Mac and the Mac can't be reached (never an endless spinner)
+const macReachable = () => { try { return window.YomuNative ? !!YomuNative.online() : navigator.onLine; } catch { return false; } };
+const offlineHTML = (msg, extra = "") => `<div class="tk-empty offline-note">${tanukiSVG("lost")}<p class="hint">📴 ${msg || "This needs the Mac, which can't be reached right now."}</p>${extra}
+  <p class="hint">Your downloaded books, manga and audiobooks still work.</p>
+  <div class="row" style="justify-content:center;gap:8px;margin-top:8px"><button class="primary" data-off="lib">📚 Library</button><button data-off="listen">聴 Listen</button><button data-off="retry">↻ Try again</button></div></div>`;
+function offlineWire(retry) {
+  $("#view").querySelectorAll("[data-off]").forEach(b => b.onclick = () => {
+    const k = b.dataset.off;
+    if (k === "lib") showLibrary(); else if (k === "listen") showListen();
+    else if (retry) retry(); else { const h = location.hash || "#library"; history.replaceState(null, "", "#_"); location.hash = h; }
+  });
+}
+// safety net: anything that fails while a screen is still loading turns the spinner into that note
+addEventListener("unhandledrejection", e => {
+  const v = document.getElementById("view");
+  if (!v || !v.querySelector(":scope > .ld, :scope .ld")) return;
+  const why = String(e.reason?.message || e.reason || "");
+  const off = !macReachable() || /offline|failed to fetch|network|mac/i.test(why);
+  v.innerHTML = offlineHTML(off ? "" : `Something went wrong loading this: ${esc(why.slice(0, 120))}`);
+  offlineWire(); e.preventDefault();
+});
 addEventListener("DOMContentLoaded", () => document.body.insertAdjacentHTML("beforeend", `<div id="busySpin" aria-hidden="true"><i class="spin"></i></div>`));
 const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -1437,7 +1458,7 @@ async function showLibrary(series) {
   // everything the gallery needs, fetched at the same time (not one after another)
   const fresh = !libItems.length || Date.now() - (window.libItemsAt || 0) > 20000;
   if (!libItems.length) $("#view").innerHTML = loadingHTML();
-  const [texts, pk, fv, media, abs] = await Promise.all([fresh ? api("/api/texts") : null, api("/api/picks").catch(() => []),
+  const [texts, pk, fv, media, abs] = await Promise.all([fresh ? api("/api/texts").catch(() => libItems.length ? null : []) : null, api("/api/picks").catch(() => []),
     api("/api/favorites").catch(() => []), api("/api/media").catch(() => ({items: []})), api("/api/audiobooks").catch(() => ({items: []}))]);
   if (texts) { libItems = texts; window.libItemsAt = Date.now(); }
   libSeriesNames();
@@ -2077,7 +2098,12 @@ async function loadKnownChart(range = knownRange) {
 async function showStats() {
   leaveViews(); history.replaceState(null, "", "#stats");
   $("#view").innerHTML = `<h2 class="title">📊 Stats</h2>${loadingHTML()}`;
-  const [d, st] = await Promise.all([api("/api/summary"), api("/api/stats")]);
+  const [d, st] = await Promise.all([api("/api/summary").catch(() => null), api("/api/stats").catch(() => null)]);
+  if (!d) {                // 📴 the full stats live on the Mac: show what the phone has, never a spinner
+    $("#view").innerHTML = `<h2 class="title">📊 Stats</h2>` + offlineHTML("Your full stats are on the Mac, which can't be reached right now. They catch up as soon as it's back.",
+      st ? `<p class="hint">Last known · today ${(st.today?.sentences || 0).toLocaleString()} sentences · this week ${(st.week?.sentences || 0).toLocaleString()}</p>` : "");
+    return offlineWire();
+  }
   const n = x => (x || 0).toLocaleString();
   const a = d.this_week, b = d.last_week;
   const delta = (x, y) => { if (!y) return x ? `<span class="up">new</span>` : ""; const p = Math.round((x - y) / y * 100); return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`; };
