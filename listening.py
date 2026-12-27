@@ -70,6 +70,20 @@ def _sentence_chars(c, cache, tid, ch, idx):
     return None
 
 
+def _text_lang(c, cache, tid):
+    """The listening language of a read-along text: Japanese, or 🇧🇷 a Portuguese book (texts.lang='pt') as pt-BR,
+    the same tag Brazilian Portuguese audiobooks get, so it stays out of the Japanese minutes."""
+    key = ("lang", tid)
+    if key not in cache:
+        try:
+            r = c.execute("SELECT lang FROM texts WHERE id=?", (tid,)).fetchone()
+            lang = (r[0] if r else None) or JA
+        except Exception:  # noqa: BLE001  (an old database without texts.lang)
+            lang = JA
+        cache[key] = "pt-BR" if lang == "pt" else lang
+    return cache[key]
+
+
 def add_items(items, device="mac", now=None):
     """Read-along / shadow sentences from the page. -> {"added", "skipped", "errors"}."""
     now = now or time.time()
@@ -102,13 +116,16 @@ def add_items(items, device="mac", now=None):
                     raise ValueError("bad seconds")
                 ts = float(it.get("ts") or now)
                 ts = min(ts, time.time() + 5)
+                lang = _text_lang(c, cache, tid)
                 chars = _sentence_chars(c, cache, tid, ch, idx)
                 if chars is None:
                     chars = max(0, min(500, int(it.get("chars") or 0)))
+                if lang != JA:
+                    chars = 0                          # "characters heard" counts Japanese only
                 uid = str(it["uid"])[:80] if it.get("uid") else None
                 src = str(it.get("src") or "")[:16] or None
                 cur = c.execute("INSERT OR IGNORE INTO listens(kind, text_id, chapter, idx, lang, seconds, chars, ts, device, src, uid) "
-                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (kind, tid, ch, idx, JA, round(secs, 2), chars, ts, device, src, uid))
+                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (kind, tid, ch, idx, lang, round(secs, 2), chars, ts, device, src, uid))
                 if cur.rowcount:
                     added += 1
                 else:

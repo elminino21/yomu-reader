@@ -22,18 +22,21 @@ import jobs  # noqa: E402
 import librivox  # noqa: E402
 
 
-def book(i, title, lang, last="Autor", first="Um", secs=3600, n=2, src=""):
+def book(i, title, lang, last="Autor", first="Um", secs=3600, n=2, src="", dob="", dod=""):
     return {"id": str(i), "title": title, "language": lang, "totaltime": "1:00:00", "totaltimesecs": secs,
-            "num_sections": str(n), "authors": [{"first_name": first, "last_name": last}], "url_text_source": src,
+            "num_sections": str(n), "authors": [{"first_name": first, "last_name": last, "dob": dob, "dod": dod}], "url_text_source": src,
             "url_zip_file": f"https://archive.org/compress/b{i}.zip", "url_librivox": f"https://librivox.org/b{i}/"}
 
 
 CATALOG = [book(1, "Pride and Prejudice", "English"),
-           book(2, "Memórias Póstumas de Brás Cubas", "Portuguese", "Assis", "Machado de", src="https://www.gutenberg.org/ebooks/54829"),
-           book(3, "Le Petit Chose", "French", "Daudet", "Alphonse"),
-           book(4, "Dom Casmurro", "Portuguese", "Assis", "Machado de"),
+           book(2, "Memórias Póstumas de Brás Cubas", "Portuguese", "Assis", "Machado de", src="https://www.gutenberg.org/ebooks/54829", dob="1839", dod="1908"),
+           book(3, "Le Petit Chose", "French", "Daudet", "Alphonse", dob="1840"),
+           book(4, "Dom Casmurro", "Portuguese", "Assis", "Machado de", dob="1839"),
            book(5, "Don Quijote", "Spanish"),
-           book(6, "Multilingual Poetry 12", "Multilingual")]
+           book(6, "Multilingual Poetry 12", "Multilingual"),
+           book(7, "Triste Fim de Policarpo Quaresma", "Portuguese", "Barreto", "Afonso Henriques de Lima", dob="1881", dod="1922"),
+           book(8, "Contos Novos", "Portuguese", "Silva", "Ana", dob="1890", src="https://www.gutenberg.org/ebooks/99999"),
+           book(9, "Arsène Lupin, gentleman-cambrioleur", "French", "Leblanc", "Maurice", dob="1864", dod="1941")]
 AUDIO = {f"https://archive.org/download/b/part{i}_64kb.mp3": bytes([i]) * (3000 + i) for i in (1, 2)}
 GUTENBERG_TXT = """﻿The Project Gutenberg eBook of Memórias Póstumas
 This eBook is for the use of anyone anywhere.
@@ -138,13 +141,23 @@ class LibriVoxTest(unittest.TestCase):
             self.imported.append((name, data.decode("utf-8"), source))
             with db() as c:
                 tid = c.execute("INSERT INTO texts(title, source, lang) VALUES(?,?,?)", (name[:-4], source, "pt")).lastrowid
+                body = "\n".join(x for x in data.decode("utf-8").split("\n") if not x.startswith("\x01"))
+                c.execute("INSERT INTO chapters(text_id, idx, body, n_sent) VALUES(?,?,?,?)", (tid, 0, body, len(split(body))))
             return {"id": tid, "title": name[:-4], "lang": "pt"}
 
+        def split(body):                     # the reader's Portuguese splitter
+            import lang_pt
+            return lang_pt.split_sentences(body)
+
         self.S = types.SimpleNamespace(DATA=self.tmp / "data", CFG={"audiobook_dirs": [str(self.lib)]}, db=db,
-                                       import_book=import_book, HERE=self.tmp)
+                                       import_book=import_book, HERE=self.tmp, split_sentences=split)
         self.S.DATA.mkdir()
         with db() as c:
             c.execute("CREATE TABLE texts(id INTEGER PRIMARY KEY, title TEXT, source TEXT, author TEXT, lang TEXT, removed REAL)")
+            c.execute("CREATE TABLE chapters(text_id INTEGER, idx INTEGER, title TEXT, body TEXT, n_sent INTEGER)")
+            c.execute("CREATE TABLE book_audio(text_id INTEGER, part INTEGER, path TEXT, dur REAL, PRIMARY KEY(text_id, part))")
+            c.execute("CREATE TABLE book_sync(text_id INTEGER, chapter INTEGER, idx INTEGER, part INTEGER, t0 REAL, t1 REAL, "
+                      "marks TEXT, PRIMARY KEY(text_id, chapter, idx))")
         jobs.setup(db_path)
         audiobooks.setup(self.S, scan=False)
         librivox.setup(self.S)
@@ -161,17 +174,25 @@ class LibriVoxTest(unittest.TestCase):
     def test_catalog_keeps_only_pt_and_fr(self):
         librivox.build_catalog(pause=0)
         cat = librivox.catalog()
-        self.assertEqual(sorted(b["id"] for b in cat["books"]), ["2", "3", "4"])
-        self.assertEqual(cat["seen"], 6)
-        pt = librivox.search("", "pt")
-        self.assertEqual([b["id"] for b in pt["results"]], ["4", "2"])          # browse: newest first
+        self.assertEqual(sorted(b["id"] for b in cat["books"]), ["2", "3", "4", "7", "8", "9"])
+        self.assertEqual(cat["seen"], 9)
+        pt = librivox.search("", "pt", modern=False)
+        # 📖+🎧 syncable first (newest author first among them), then the featured Lima Barreto, then the rest
+        self.assertEqual([b["id"] for b in pt["results"]], ["8", "2", "7", "4"])
         self.assertTrue(all(b["language"] == "pt" for b in pt["results"]))
+        self.assertEqual([b["syncable"] for b in pt["results"]], [True, True, False, False])
+        self.assertEqual((pt["results"][2]["dob"], pt["results"][2]["dod"], pt["results"][2]["featured"]), (1881, 1922, True))
+        # Modern first (default): authors born before 1860 are hidden when browsing, sink in a search
+        self.assertEqual([b["id"] for b in librivox.search("", "pt")["results"]], ["8", "7"])
+        self.assertEqual([b["id"] for b in librivox.search("o", "pt")["results"]][:2], ["8", "7"])
+        self.assertEqual([b["id"] for b in librivox.search("assis", "pt")["results"]], ["2", "4"])
         fr = librivox.search("", "fr")
-        self.assertEqual([b["title"] for b in fr["results"]], ["Le Petit Chose"])
-        self.assertEqual(fr["results"][0]["author"], "Alphonse Daudet")
+        self.assertEqual([b["title"] for b in fr["results"]], ["Arsène Lupin, gentleman-cambrioleur"])
+        self.assertFalse(fr["results"][0]["syncable"])                           # French: audio only
+        fr = librivox.search("", "fr", modern=False)
+        self.assertEqual([b["author"] for b in fr["results"]], ["Maurice Leblanc", "Alphonse Daudet"])
         # accent-insensitive, title or author, several words
         self.assertEqual([b["id"] for b in librivox.search("memorias bras", "pt")["results"]], ["2"])
-        self.assertEqual(len(librivox.search("assis", "pt")["results"]), 2)
         self.assertEqual(librivox.search("quijote", "pt")["results"], [])        # Spanish never shows up
         r = librivox.search("memorias", "pt")["results"][0]
         for k in ("id", "title", "author", "language", "totaltime", "sections", "url_text_source", "url_zip_file", "url_librivox"):
@@ -184,7 +205,7 @@ class LibriVoxTest(unittest.TestCase):
         try:
             orig = librivox._ensure_catalog
             librivox._ensure_catalog = lambda cat: None
-            res = librivox.search("Dom", "pt")
+            res = librivox.search("Dom", "pt", modern=False)
             self.assertEqual(res["source"], "live")
             self.assertEqual([b["id"] for b in res["results"]], ["4"])
             self.assertEqual(librivox.search("Pride", "pt")["results"], [])       # English title: filtered out
@@ -246,6 +267,57 @@ class LibriVoxTest(unittest.TestCase):
         self.assertEqual(hit["in_library"], res["ab_id"])
         self.assertEqual(hit["text_id"], 1)
         self.assertEqual(librivox.add("2"), {"in_library": res["ab_id"]})
+
+    def test_readalong_sync_after_download(self):
+        self.net.extended["2"] = extended(2, "Memórias Póstumas de Brás Cubas", "Portuguese", "https://www.gutenberg.org/ebooks/54829")
+        res, _ = self.run_job("2")
+        self.assertTrue(res["sync_job"])
+        q = jobs.list_jobs(kind=librivox.SYNC_KIND)
+        self.assertEqual((len(q), q[0]["params"]["text_id"], q[0]["params"]["ab_id"]), (1, res["text_id"], res["ab_id"]))
+        self.assertEqual(librivox.job_index()["2"]["sync"]["state"], "queued")
+        with self.S.db() as c:
+            sents = [x for _p, x in self.S.split_sentences(c.execute("SELECT body FROM chapters WHERE text_id=?", (res["text_id"],)).fetchone()[0])]
+            c.execute("UPDATE audiobook_parts SET dur=60 WHERE ab_id=?", (res["ab_id"],))
+
+        # a fake Whisper: part 0 says the LibriVox intro, then the first half of the book (spelled a bit differently:
+        # no accents, lower case); part 1 the rest
+        def fake_transcribe(params, report):
+            half = len(sents) // 2
+            p0 = [{"s": 0.0, "e": 4.0, "t": "Capítulo um. Esta é uma gravação LibriVox, em domínio público."}]
+            p0 += [{"s": 5.0 + 4 * i, "e": 8.5 + 4 * i, "t": librivox.fold(x).replace("a", "a")} for i, x in enumerate(sents[:half])]
+            p1 = [{"s": 1.0 + 4 * i, "e": 4.5 + 4 * i, "t": x.lower()} for i, x in enumerate(sents[half:])]
+            with self.S.db() as c:
+                for part, segs in ((0, p0), (1, p1)):
+                    c.execute("INSERT INTO audiobook_trans VALUES(?,?,?,?,?,?,?)", (params["id"], part, 0, json.dumps(segs), "pt-BR", "fake", 0))
+            report(1.0, "done")
+        orig = audiobooks.transcribe_job
+        audiobooks.transcribe_job = fake_transcribe
+        try:
+            out = librivox.sync_job(q[0]["params"], lambda p=None, m=None, e=None: None)
+        finally:
+            audiobooks.transcribe_job = orig
+        self.assertEqual(out["total"], len(sents))
+        self.assertGreaterEqual(out["coverage"], 75)
+        with self.S.db() as c:
+            rows = c.execute("SELECT idx, part, t0, t1, marks FROM book_sync WHERE text_id=? ORDER BY idx", (res["text_id"],)).fetchall()
+            audio = c.execute("SELECT part, path FROM book_audio WHERE text_id=? ORDER BY part", (res["text_id"],)).fetchall()
+        self.assertEqual([Path(a["path"]).name for a in audio], ["001 Capítulo 1.mp3", "002 Capítulo 2.mp3"])
+        last = (-1, -1)
+        for r in rows:                                   # in order, never jumping back; words are real words of the sentence
+            self.assertGreaterEqual((r["part"], r["t0"]), last)
+            last = (r["part"], r["t0"])
+            for b, e, t0, t1 in json.loads(r["marks"]):
+                self.assertRegex(sents[r["idx"]][b:e], r"^\w+$")
+        first = next(r for r in rows if r["idx"] == 0)
+        self.assertGreaterEqual(first["t0"], 4.0)        # not lined up with the LibriVox intro
+        self.assertEqual(librivox.synced_texts()[res["text_id"]], round(100 * len(rows) / len(sents)))
+
+    def test_librivox_boilerplate_is_dropped(self):
+        import textsync
+        segs = [{"s": 0, "e": 5, "t": "Esta é uma gravação LibriVox."}, {"s": 6, "e": 9, "t": "Era uma vez."},
+                {"s": 300, "e": 305, "t": "Fim do capítulo 3."}]
+        self.assertEqual([x["t"] for x in textsync.clean_segments(segs, 306)], ["Era uma vez."])
+        self.assertEqual(textsync.letters_of("Não, ação!"), [("n", 0, 3), ("a", 0, 3), ("o", 0, 3), ("a", 5, 9), ("c", 5, 9), ("a", 5, 9), ("o", 5, 9)])
 
     def test_download_fr_is_audio_only(self):
         self.net.extended["3"] = extended(3, "Le Petit Chose", "French", "https://www.gutenberg.org/ebooks/54829")

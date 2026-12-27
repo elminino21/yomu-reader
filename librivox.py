@@ -33,6 +33,7 @@ from pathlib import Path
 
 import audiobooks
 import jobs
+import textsync
 
 S = None
 API = "https://librivox.org/api/feed/audiobooks/"
@@ -40,6 +41,12 @@ UA = "yomu-reader/1.0 (personal audiobook library; LibriVox API client)"
 LANGS = {"pt": "Portuguese", "fr": "French"}            # what the panel offers
 TAG = {"Portuguese": "pt-BR", "French": "fr"}           # audiobook language tag in the library
 JOB_KIND = "librivox_download"
+SYNC_KIND = "librivox_sync"                             # Whisper transcript + read-along alignment (heavy queue)
+MODERN = 1860                                           # "Modern first": authors born before this go (browse) / sink (search)
+# authors the owner likes for today's language (colloquial, 1900s), shown first when browsing
+FEATURED = {"pt": [("alcantara", "machado"), ("mario", "andrade"), ("lima", "barreto"), ("joao", "rio"), ("paulo", "barreto"),
+                   ("monteiro", "lobato")],
+            "fr": [("maurice", "leblanc"), ("gaston", "leroux"), ("colette",), ("alain", "fournier"), ("jules", "verne")]}
 PAGE = 500                                              # the API's largest page
 CATALOG_MAX_AGE = 3 * 86400
 FIELDS = "{id,title,language,totaltime,totaltimesecs,num_sections,authors,url_text_source,url_zip_file,url_librivox}"
@@ -54,6 +61,7 @@ def setup(server_module):
     global S
     S = server_module
     jobs.register(JOB_KIND, download_job, resource="net")
+    jobs.register(SYNC_KIND, sync_job)                  # "heavy": never two Whisper jobs at once
 
 
 def _dir():
@@ -140,6 +148,16 @@ def _author(b):
     return " ".join(x for x in (a.get("first_name"), a.get("last_name")) if x).strip()
 
 
+def _year(v):
+    m = re.search(r"\d{3,4}", str(v or ""))
+    return int(m.group(0)) if m else None
+
+
+def featured(lang, author):
+    toks = set(fold(author).replace("-", " ").split())
+    return any(all(t in toks for t in names) for names in FEATURED.get(lang, []))
+
+
 def brief(b):
     """A LibriVox API record → what the panel shows (only for Portuguese / French books)."""
     lang = next((k for k, v in LANGS.items() if v == b.get("language")), None)
@@ -147,10 +165,14 @@ def brief(b):
         return None
     src = b.get("url_text_source") or ""
     secs = int(b.get("totaltimesecs") or 0)
+    a = (b.get("authors") or [{}])[0]
     return {"id": str(b.get("id")), "title": (b.get("title") or "").strip(), "author": _author(b), "language": lang,
+            "dob": _year(a.get("dob")), "dod": _year(a.get("dod")),
             "language_name": b.get("language"), "totaltime": b.get("totaltime") or "", "secs": secs,
             "sections": int(b.get("num_sections") or 0), "url_text_source": src,
-            "gutenberg": bool(GUTENBERG.search(src)), "url_zip_file": b.get("url_zip_file") or "",
+            "gutenberg": bool(GUTENBERG.search(src)),
+            # 📖+🎧 the reading text LibriVox's readers used is a full Gutenberg e-text, and yomu reads that language
+            "syncable": lang == "pt" and bool(GUTENBERG.search(src)), "url_zip_file": b.get("url_zip_file") or "",
             "url_librivox": b.get("url_librivox") or ""}
 
 
@@ -207,7 +229,17 @@ def fold(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).lower()
 
 
-def search(q="", lang="pt", limit=60):
+def rank(books, modern=True, browse=False):
+    """📖+🎧 syncable first, then the featured authors, then the most modern author (birth year). Modern first:
+    authors born before 1860 are hidden when browsing (unless featured) and sink to the bottom of a search."""
+    def old(b):
+        return modern and b.get("dob") is not None and b["dob"] < MODERN and not b.get("featured")
+    if modern and browse:
+        books = [b for b in books if not old(b)]
+    return sorted(books, key=lambda b: (old(b), not b.get("syncable"), not b.get("featured"), -(b.get("dob") or 1850), -int(b["id"])))
+
+
+def search(q="", lang="pt", limit=60, modern=True):
     lang = lang if lang in LANGS else "pt"
     q = (q or "").strip()
     cat = catalog()
@@ -225,16 +257,26 @@ def search(q="", lang="pt", limit=60):
                     if x and x["language"] == lang and x["id"] not in seen:
                         seen.add(x["id"])
                         books.append(x)
-    out = [dict(b) for b in books[:limit]]
-    lib, texts, js = library_index(), text_index(), job_index()
+    books = [dict(b, **brief_extra(b)) for b in books]
+    books = rank(books, modern, browse=not q)
+    out = books[:limit]
+    lib, texts, js, synced = library_index(), text_index(), job_index(), synced_texts()
     for b in out:
         b["in_library"] = lib.get(b["id"])
         g = GUTENBERG.search(b["url_text_source"])
         b["text_id"] = texts.get(g.group(1)) if g else None
+        b["synced"] = synced.get(b["text_id"]) if b["text_id"] else None
         b["job"] = js.get(b["id"])
-    return {"results": out, "total": len(books), "source": source, "lang": lang,
+    return {"results": out, "total": len(books), "source": source, "lang": lang, "modern": modern,
             "text_import": lang == "pt",
             "catalog": {"ready": bool(cat.get("fetched")), "books": len(cat.get("books") or []), **_CAT}}
+
+
+def brief_extra(b):
+    """Fields worked out at search time (an older catalog file may lack them)."""
+    src = b.get("url_text_source") or ""
+    return {"featured": featured(b["language"], b["author"]), "dob": b.get("dob"), "dod": b.get("dod"),
+            "syncable": b["language"] == "pt" and bool(GUTENBERG.search(src))}
 
 
 # ---------------------------------------------------------------- what's already here
@@ -265,6 +307,19 @@ def library_index():
     return {k: keys.get(v, True) for k, v in found.items()}
 
 
+def synced_texts():
+    """text id → % of its sentences that have a time (read-along ready), for books imported from here."""
+    sql = """SELECT t.id, (SELECT COUNT(*) FROM book_sync s WHERE s.text_id=t.id) n,
+                    (SELECT SUM(n_sent) FROM chapters ch WHERE ch.text_id=t.id) tot
+             FROM texts t WHERE t.source LIKE 'librivox|gutenberg|%' AND t.removed IS NULL"""
+    try:
+        with S.db() as c:
+            rows = c.execute(sql).fetchall()
+    except Exception:  # noqa: BLE001  (no sync tables yet)
+        return {}
+    return {r[0]: round(100 * r[1] / max(1, r[2] or 0)) for r in rows if r[1]}
+
+
 def text_index():
     """Gutenberg book number → text id, for e-books imported from here."""
     with S.db() as c:
@@ -288,6 +343,12 @@ def job_index():
     for j in reversed(jobs.list_jobs(kind=JOB_KIND, limit=200)):     # oldest first: the newest job per book wins
         v = _job_view(j)
         out[v["id"]] = v
+    for j in reversed(jobs.list_jobs(kind=SYNC_KIND, limit=200)):
+        lv = str((j.get("params") or {}).get("id"))
+        res = j.get("result") if isinstance(j.get("result"), dict) else {}
+        out.setdefault(lv, {"id": lv, "job_id": 0, "state": "ready", "done": 0, "total": 0, "progress": 1, "msg": "", "error": None})
+        out[lv]["sync"] = {"job_id": j["id"], "state": j["state"], "progress": j.get("progress") or 0, "msg": j.get("msg") or "",
+                           "error": j.get("error"), "coverage": res.get("coverage"), "text_id": (j.get("params") or {}).get("text_id")}
     return out
 
 
@@ -360,6 +421,8 @@ def download_job(params, report):
                 res["text_id"] = import_text(x)
             except Exception as ex:  # noqa: BLE001
                 res["text_error"] = str(ex)[:200]
+            if res.get("text_id") and ab:                # 📖+🎧 line them up: Whisper (Portuguese), then align
+                res["sync_job"] = queue_sync(lv, ab, res["text_id"])["id"]
         return res
     finally:
         _PROG.pop(lv, None)
@@ -374,6 +437,39 @@ def _rescan(folder):
     with S.db() as c:
         row = c.execute("SELECT id FROM audiobooks WHERE key=?", (str(folder),)).fetchone()
     return row["id"] if row else None
+
+
+# ---------------------------------------------------------------- 📖+🎧 read-along: the audiobook ↔ the imported book
+
+def queue_sync(lv, ab, tid, device=None):
+    return jobs.enqueue(SYNC_KIND, {"id": str(lv), "ab_id": int(ab), "text_id": int(tid)}, key=f"{ab}:{tid}",
+                        device_id=device, force=True)
+
+
+def transcripts(ab):
+    """→ (segments per part, paths, durations) from the audiobook's Whisper transcript."""
+    with S.db() as c:
+        parts = [dict(r) for r in c.execute("SELECT part, path, dur FROM audiobook_parts WHERE ab_id=? ORDER BY part", (ab,))]
+        rows = c.execute("SELECT part, chunk, segs FROM audiobook_trans WHERE ab_id=? ORDER BY part, chunk", (ab,)).fetchall()
+    segs = {p["part"]: [] for p in parts}
+    for r in rows:
+        segs.setdefault(r["part"], []).extend(json.loads(r["segs"] or "[]"))
+    return [segs[p["part"]] for p in parts], [p["path"] for p in parts], [p["dur"] or 0 for p in parts]
+
+
+def sync_job(params, report):
+    ab, tid = int(params["ab_id"]), int(params["text_id"])
+
+    def whisper_report(p=None, msg=None, eta=None):     # the transcript is ~95 % of the work
+        report(None if p is None else 0.95 * p, msg, eta)
+    audiobooks.transcribe_job({"id": ab, "parts": None}, whisper_report)
+    report(0.96, "lining up the text with the audio")
+    parts, paths, durs = transcripts(ab)
+    with S.db() as c:
+        timed, total = textsync.build(c, tid, S.split_sentences, parts, paths, durs)
+    cov = round(100 * timed / max(1, total), 1)
+    print(f"librivox: read-along for text {tid}: {timed}/{total} sentences timed ({cov}%)")
+    return {"ab_id": ab, "text_id": tid, "timed": timed, "total": total, "coverage": cov}
 
 
 # ---------------------------------------------------------------- the Gutenberg e-book (Portuguese only)
@@ -439,10 +535,13 @@ def route(h, method, p, q):
     dev = (getattr(h, "device", None) or {}).get("id")
     try:
         if p == "/api/librivox/search" and method == "GET":
-            return h.send(200, search(q.get("q", ""), q.get("lang", "pt"))) or True
+            return h.send(200, search(q.get("q", ""), q.get("lang", "pt"), modern=q.get("modern", "1") != "0")) or True
         if p == "/api/librivox/add" and method == "POST":
             b = h.body()
             return h.send(200, add(b["id"], b.get("text", True), dev)) or True
+        if p == "/api/librivox/sync" and method == "POST":         # redo the read-along (e.g. after a failure)
+            b = h.body()
+            return h.send(200, {"job": queue_sync(b.get("id") or "", b["ab_id"], b["text_id"], dev)}) or True
         if p == "/api/librivox/jobs" and method == "GET":
             return h.send(200, {"jobs": sorted(job_index().values(), key=lambda j: -j["job_id"])}) or True
         return h.send(404, {"error": "not found"}) or True
