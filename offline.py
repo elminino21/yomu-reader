@@ -546,6 +546,8 @@ def _ensure_table(c):
 def _ev_key(device, e):
     idx = e.get("idx")
     sig = [device or "", e.get("type"), e.get("tid"), e.get("ch"), idx, repr(float(e.get("ts") or 0))]
+    if e.get("type") == "word":
+        sig += [e.get("word"), e.get("state")]
     if e.get("type") in ("lookup", "listen"):
         sig.append(json.dumps(e.get("body") or {}, sort_keys=True, ensure_ascii=False))
     return hashlib.sha1(json.dumps(sig, ensure_ascii=False).encode()).hexdigest()
@@ -601,6 +603,19 @@ def _apply(typ, e, ts, device=None):
         if ab is None:
             raise ValueError("bad audiobook id")
         return audiobooks.set_position(ab, int(e.get("part") or 0), float(e.get("t") or 0), ts, device or "phone")
+    if typ == "word":                  # a word marked known / unknown / reset offline: the newest mark wins
+        w, state = str(e.get("word") or ""), e.get("state")
+        if not w:
+            raise ValueError("no word")
+        with S.db() as c:
+            cur = c.execute("SELECT ts FROM words WHERE word=?", (w,)).fetchone()
+            if cur and cur[0] is not None and cur[0] > ts:
+                return "stale"           # marked again later (on the Mac): keep that
+            if state in ("known", "unknown"):
+                c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (w, state, ts))
+            else:
+                c.execute("DELETE FROM words WHERE word=?", (w,))
+        return "applied"
     tid, ch = int(e["tid"]), int(e.get("ch") or 0)
     if typ == "position":
         idx, off = int(e["idx"]), e.get("off") or 0

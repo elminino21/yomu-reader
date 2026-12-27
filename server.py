@@ -5162,12 +5162,16 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                     c.execute("UPDATE texts SET position=?, chapter=?, updated=? WHERE id=?", (int(b["position"]), ch, now, tid))
                 elif sub in ("/read", "/readto"):
                     just_finished = False
-                    pr = c.execute("SELECT idx, hi FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
+                    pr = c.execute("SELECT idx, hi, ts FROM pins WHERE text_id=? AND chapter=?", (tid, ch)).fetchone()
                     hi = pr["hi"] if pr else -1          # counted so far in this pass through the page
+                    # an older change replayed from the phone (offline) never moves back or removes a NEWER pin
+                    newer_pin = bool(pr and pr["ts"] and pr["ts"] > now)
                     if sub == "/readto":     # 📍 count what's new since the last pin, up to this sentence
                         upto = min(int(b["idx"]), n - 1)
                         idxs = list(range(hi + 1, upto + 1))          # empty when moving the pin back
-                        if max(hi, upto) >= n - 1:
+                        if newer_pin and upto <= pr["idx"]:
+                            pass                                       # keep the newer pin where it is
+                        elif max(hi, upto) >= n - 1:
                             c.execute("DELETE FROM pins WHERE text_id=? AND chapter=?", (tid, ch))
                         else:
                             c.execute("INSERT OR REPLACE INTO pins(text_id, chapter, idx, hi, ts) VALUES(?,?,?,?,?)",
@@ -5176,7 +5180,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                         idxs = b.get("idx")
                         # with a pin, "mark read" counts only what hasn't been counted yet
                         idxs = list(range(hi + 1, n)) if idxs is None else [int(i) for i in idxs]
-                        c.execute("DELETE FROM pins WHERE text_id=? AND chapter=?", (tid, ch))
+                        if not newer_pin:
+                            c.execute("DELETE FROM pins WHERE text_id=? AND chapter=?", (tid, ch))
                     sents = chapter_sentences(c, tid, ch)
                     rows = []
                     for i in idxs:
