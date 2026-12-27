@@ -2622,7 +2622,14 @@ async function showNHK(cat = nhkCat) {
     <div class="cats" id="cats"></div><ul class="news" id="news"><li><div class="ld sm"><i class="spin"></i></div></li></ul></div>`;
   $("#bmHelp").onclick = e => { e.preventDefault(); showNew(); };
   let d;
-  try { d = await api("/api/nhk?cat=" + cat); } catch (e) { $("#news").innerHTML = `<li class="empty">${esc(e.message)}</li>`; return; }
+  try { d = await api("/api/nhk?cat=" + cat); } catch (e) { d = {error: e.message}; }
+  if (!Array.isArray(d?.items)) {          // offline / the Mac not answering: the tanuki says so (it fetches NHK for the phone)
+    if (window.YomuNative || /offline|fetch|network/i.test(d?.error || "")) {
+      $("#view").innerHTML = offlineHTML("NHK headlines come through the Mac, and it can't be reached right now.");
+      return offlineWire(() => showNHK(cat));
+    }
+    $("#news").innerHTML = `<li class="empty">${esc(d?.error || "Couldn't load the headlines")}</li>`; return;
+  }
   if (!inNHK) return;
   $("#cats").innerHTML = d.cats.map(c => `<button data-c="${c.id}" class="${c.id === d.cat ? "on" : ""}">${esc(c.name)}</button>`).join("");
   $("#cats").querySelectorAll("button").forEach(b => b.onclick = () => showNHK(+b.dataset.c));
