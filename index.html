@@ -2385,9 +2385,10 @@ function wordHTML(t) {
 
 function sentenceHTML(s) {
   // controls sit at the START of their sentence, glued to its first character
+  // 📍 the pin shows where you put it: at the start of its sentence (the whole sentence counts as read)
   return `<span class="ctl" data-i="${s.i}"><span class="b menu" role="button" tabindex="0" title="Play · Grammar · Translate">◦</span>\u2060</span>` +
-    `<span class="s${cur.pin_hi != null && s.i <= cur.pin_hi ? " counted" : ""}${cur.pin === s.i ? " pinned" : ""}" id="s${s.i}" data-i="${s.i}">${s.toks.map(wordHTML).join("")}</span>` +
-    (cur.pin === s.i ? `<span class="pinmk" title="📍 Counted up to here. Mark read later counts only what comes after.">📍<b>your pin</b></span>` : "");
+    (cur.pin === s.i ? `<span class="pinmk" title="📍 Your pin: read up to and including this sentence. Mark read later counts only what comes after.">📍<b>your pin</b></span>` : "") +
+    `<span class="s${cur.pin_hi != null && s.i <= cur.pin_hi ? " counted" : ""}${cur.pin === s.i ? " pinned" : ""}" id="s${s.i}" data-i="${s.i}">${s.toks.map(wordHTML).join("")}</span>`;
 }
 
 const lvBadge = (lv, word) => lv && lv !== "-" ? `<span class="lvb${LVN[lv] >= 3 ? " easy" : ""}" title="${word ? "JLPT word level" : "Estimated level: the easiest JLPT level covering 85% of the words"}">${word ? "" : "≈"}${esc(lv)}${word ? " word" : ""}</span>` : "";
