@@ -49,7 +49,7 @@ CAPÍTULO I
 Óbito do autor
 
 Algum tempo hesitei se devia abrir estas memórias pelo princípio ou pelo
-fim, isto é, se poria em primeiro lugar o meu nascimento ou a minha morte.
+fim, isto é, se poria em primeiro lugar o meu nascimento ou a _minha morte_.
 
 CAPÍTULO II
 
@@ -258,6 +258,7 @@ class LibriVoxTest(unittest.TestCase):
         self.assertNotIn("Produced by", body)
         self.assertIn("\x01CAPÍTULO I\n", body)
         self.assertIn("pelo princípio ou pelo fim, isto é", body)
+        self.assertIn("a minha morte.", body)
         self.assertEqual(res["text_id"], 1)
         with self.S.db() as c:
             self.assertEqual(c.execute("SELECT author FROM texts WHERE id=1").fetchone()[0], "Machado de Assis")

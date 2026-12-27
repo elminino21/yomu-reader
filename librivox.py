@@ -244,7 +244,7 @@ def search(q="", lang="pt", limit=60, modern=True):
     q = (q or "").strip()
     cat = catalog()
     _ensure_catalog(cat)
-    books = [b for b in cat.get("books") or [] if b["language"] == lang]
+    books = [b for b in cat.get("books") or [] if b["language"] == lang and b.get("secs")]   # 0 s = still being recorded
     source = "catalog"
     if q:
         words = fold(q).split()
@@ -364,7 +364,9 @@ def add(lv_id, text=True, device=None):
     lib = library_index()
     if lv_id in lib:
         return {"in_library": lib[lv_id]}
-    return {"job": _job_view(jobs.enqueue(JOB_KIND, {"id": lv_id, "text": bool(text)}, key=lv_id, device_id=device, force=True))}
+    title = next((b["title"] for b in catalog().get("books") or [] if b["id"] == lv_id), None)
+    return {"job": _job_view(jobs.enqueue(JOB_KIND, {"id": lv_id, "text": bool(text), "title": title}, key=lv_id,
+                                          device_id=device, force=True))}
 
 
 def download_job(params, report):
@@ -492,7 +494,7 @@ def gutenberg_text(raw):
         lines = [ln.strip() for ln in block.split("\n") if ln.strip()]
         if not lines:
             continue
-        joined = " ".join(lines)
+        joined = re.sub(r"(?<!\w)_([^_\n]+?)_(?!\w)", r"\1", " ".join(lines))     # _italics_ markers
         if re.match(r"^(produced by|e-?text prepared|transcriber'?s? note|this e-?book)", joined, re.I) and not out:
             continue
         if len(joined) <= 60 and (HEAD_RE.match(joined) or (len(lines) == 1 and joined.isupper() and re.search(r"[A-ZÀ-Ú]{3}", joined))):
