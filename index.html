@@ -3277,20 +3277,14 @@ async function goPin() {
     el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
     return;
   }
-  // the 📍 sits at the END of the last sentence you read: land on the next one (where you carry on),
-  // with the pinned sentence still in view just above it
-  let n = lp.idx + 1;
-  if (!$("#s" + n) && cur.chapters && (cur.chapter || 0) + 1 < cur.chapters.length) {
-    await goChapter((cur.chapter || 0) + 1); n = 0;     // pinned the last sentence of a chapter: carry on in the next
-  }
-  const next = $("#s" + n);
-  if (!next && !el.isConnected) return;          // moved to a chapter with no sentences
-  if (next) { scrollToSentence(next, 90); el = next; } else scrollToSentence(el);
+  // 📍 the pin sits at the start of its sentence: put it in the middle of the screen so it's easy to find
+  const mk = el.previousElementSibling?.classList.contains("pinmk") ? el.previousElementSibling : el;
+  const r = mk.getBoundingClientRect();
+  scrollTo({top: Math.max(0, scrollY + r.top + r.height / 2 - innerHeight / 2), behavior: "instant"});
   savePos(true);
-  document.querySelectorAll(".s.resumed").forEach(x => x.classList.remove("resumed"));   // only one highlight: where you carry on
+  document.querySelectorAll(".s.resumed").forEach(x => x.classList.remove("resumed"));
   el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
-  toast(next ? `📍 Carry on from sentence ${n + 1}${cur.chapters ? " · " + cur.chapters[cur.chapter].title : ""}`
-             : `📍 Sentence ${lp.idx + 1} · the end${cur.chapters ? " of " + cur.chapters[cur.chapter].title : ""}`);
+  toast(`📍 Your pin · sentence ${lp.idx + 1}${cur.chapters ? " · " + cur.chapters[cur.chapter].title : ""}`);
 }
 
 // 📍 count from the last pin (or the start) up to sentence i; the rest is counted later
@@ -4642,7 +4636,9 @@ async function ptFillGrammar(i, panel, showHidden) {
       : `<div class="ghidden"><a href="#" class="showhid">${hid.length} oculto${hid.length > 1 ? "s" : ""} aquí</a></div>`) : ""}
     <div class="detail" hidden></div>`;
   panel.querySelector(".x").onclick = closeGrammar;
-  panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => { e.stopPropagation(); await api("/api/grammar/hide", {point: "pt:" + b.dataset.id, op: "hide"}); toast("🙈 Oculto"); ptFillGrammar(i, panel); });
+  panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => { e.stopPropagation();
+    if (!confirm(`🙈 ¿Ocultar "${points.find(x => x.id === b.dataset.id)?.point || b.dataset.id}" en todos los libros?\n(Puedes recuperarlo con "ocultos". Anki no cambia.)`)) return;
+    await api("/api/grammar/hide", {point: "pt:" + b.dataset.id, op: "hide"}); toast("🙈 Oculto"); ptFillGrammar(i, panel); });
   panel.querySelector(".showhid")?.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); ptFillGrammar(i, panel, true); });
   panel.querySelectorAll("[data-show]").forEach(b => b.onclick = async e => { e.stopPropagation(); await api("/api/grammar/hide", {point: "pt:" + b.dataset.show, op: "show"}); ptFillGrammar(i, panel, true); });
   panel.querySelectorAll(".gm").forEach(g => g.onclick = async () => {
@@ -4699,7 +4695,7 @@ async function fillGrammar(i, panel, showHidden) {
     if (b.classList.contains("wrongpt")) {
       const r = await api("/api/grammar/wrong", {point, text: cur.sentences[i].text});
       toast(`✗ ${point} won't show for this sentence${r.times >= 3 ? ` · marked wrong ${r.times}× now: 🙈 hides it everywhere` : ""}`);
-    } else await hideGrammar(point, "hide");
+    } else { if (!confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back from "hidden points". Anki doesn't change.)`)) return; await hideGrammar(point, "hide"); }
     fillGrammar(i, panel, showHidden);
   });
   const sh = panel.querySelector(".showhid");
@@ -5334,7 +5330,7 @@ async function showPoint(box, point) {
     ${d.related.length ? `<div class="gsec">Related in your deck</div><div class="rel">${d.related.map(r => `<button data-p="${esc(r.point)}" title="Open this related point">${r.level ? r.level + " " : ""}${esc(r.point)}</button>`).join("")}</div>` : ""}`;
   styleExplain(box.querySelector(".explain"), d.point);
   bindWeak(box, () => showPoint(box, point));
-  box.querySelector("[data-comf]")?.addEventListener("click", async e => { e.stopPropagation(); await hideGrammar(point, d.hidden ? "show" : "hide"); showPoint(box, point); });
+  box.querySelector("[data-comf]")?.addEventListener("click", async e => { e.stopPropagation(); if (!d.hidden && !confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back any time. Anki doesn't change.)`)) return; await hideGrammar(point, d.hidden ? "show" : "hide"); showPoint(box, point); });
   box.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault(); document.querySelector(".hp-back")?.remove();
     await openText(+a.dataset.goto, false, +a.dataset.ch); setTimeout(() => $("#s" + a.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
   box.querySelectorAll("a[data-nid]").forEach(a => a.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + a.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
@@ -5436,7 +5432,7 @@ async function showGrammarPage(point) {
   styleExplain(exEl, d.point);
   const reload = () => { GP.point = null; showGrammarPage(point); };
   bindWeak(root, reload);
-  root.querySelector("[data-comf]").onclick = async () => { await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
+  root.querySelector("[data-comf]").onclick = async () => { if (!d.hidden && !confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back any time. Anki doesn't change.)`)) return; await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
   root.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
     const x = ex[+b.dataset.ex];
     gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp));
