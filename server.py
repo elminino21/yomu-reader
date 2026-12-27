@@ -2785,6 +2785,27 @@ def book_known_pct(c, tid, manual, confirms, budget=40000):
     return (round(known * 100 / n) if n >= 50 else None), n
 
 
+_BATT = {"t": 0, "on": False}
+
+
+def on_battery():
+    """True while a Mac runs on battery (checked at most once a minute); False elsewhere or when unknown."""
+    if time.time() - _BATT["t"] > 60:
+        _BATT["t"] = time.time()
+        try:
+            out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+            _BATT["on"] = "Battery Power" in out
+        except Exception:      # noqa: BLE001
+            _BATT["on"] = False
+    return _BATT["on"]
+
+
+def wait_for_power():
+    """The library-wide scans hold off while on battery (they can take an hour of CPU) and carry on when plugged in."""
+    while on_battery():
+        time.sleep(60)
+
+
 def known_pct_loop():
     """Works the score out for every book and manga in the background; again when what you know changes."""
     time.sleep(30)
@@ -2798,6 +2819,7 @@ def known_pct_loop():
             if todo:
                 manual, confirms = manual_words(), confirms_map()
                 for tid in todo:
+                    wait_for_power()
                     with db() as c:
                         pct, n = book_known_pct(c, tid, manual, confirms)
                         c.execute("INSERT OR REPLACE INTO known_pct(text_id, pct, n, ts, sig) VALUES(?,?,?,?,?)",
@@ -2863,17 +2885,43 @@ def merge_extra_grammar(points):
         print("extra grammar:", ex)
 
 
+_GSIG = {}
+
+
 def grammar_lib_sig():
     try:
         ov = hashlib.sha1(OVERRIDES_FILE.read_bytes()).hexdigest()[:8]
     except OSError:
         ov = "-"
-    return f"{len(IX.points)}:{IX.built}:{GRAMMAR_MATCHER}:{ov}"
+    # what the matcher actually uses (each point's patterns + level), not when the Anki index was rebuilt: a rebuild
+    # with nothing changed used to re-scan the whole library (an hour+ of CPU, several times a day)
+    if _GSIG.get("built") != (IX.built, id(IX.points)):
+        _GSIG["built"] = (IX.built, id(IX.points))
+        _GSIG["pts"] = hashlib.sha1(json.dumps(sorted((p, e["sigs"], e["level"]) for p, e in IX.points.items()),
+                                               ensure_ascii=False, default=str).encode()).hexdigest()[:10]
+    pts = _GSIG["pts"]
+    return f"{len(IX.points)}:{pts}:{GRAMMAR_MATCHER}:{ov}"
+
+
+def _grammar_sig_migrate():
+    """One-time: rows scanned under the old time-based signature for this same index keep counting."""
+    try:
+        ov = hashlib.sha1(OVERRIDES_FILE.read_bytes()).hexdigest()[:8]
+    except OSError:
+        ov = "-"
+    old, new = f"{len(IX.points)}:{IX.built}:{GRAMMAR_MATCHER}:{ov}", grammar_lib_sig()
+    with db() as c:
+        c.execute("UPDATE grammar_lib_done SET sig=? WHERE sig=?", (new, old))
+        c.execute("UPDATE settings SET value=? WHERE key='grammar_lib_ex_sig' AND value=?", (new, old))
 
 
 def grammar_lib_loop():
     """Counts every grammar point across the library (up to 240 sentences per book, spread evenly), in the background."""
     time.sleep(90)
+    try:
+        _grammar_sig_migrate()
+    except Exception as ex:      # noqa: BLE001
+        print("grammar sig migrate:", ex)
     while True:
         try:
             sig = grammar_lib_sig()
@@ -2889,6 +2937,7 @@ def grammar_lib_loop():
             for tid in todo:
                 if not IX.points:
                     break
+                wait_for_power()
                 with db() as c:
                     sents = [(ch, i, x) for ch, b in c.execute("SELECT idx, body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))
                              for i, (_p, x) in enumerate(split_sentences(b or ""))]
