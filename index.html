@@ -3411,9 +3411,9 @@ async function openText(id, keep, ch) {
     el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600);
     toast(cur.kind === "book" ? `Resumed: ${cur.chapters[cur.chapter].title}, sentence ${cur.position + 1}` : `Resumed at sentence ${cur.position + 1}`);
   } else { scrollTo(0, 0); [lastPos, lastOff] = topSentence(); }
-  // 📍 a pin wins: opening a book (not picking a chapter yourself) lands straight on your pin
-  // …but only when the pin is ahead of where you were: if you've already moved past it (next page / chapter), stay put
-  if (!keep && ch == null && cur.last_pin && cur.sentences && pinAhead()) { try { await goPin(); } catch {} }
+  // 📍 a pin wins: opening a book (not picking a chapter yourself) lands straight on your pin, centred — always when
+  // the pin is in the chapter you're on (coming back from Stats etc.); in an earlier chapter (you moved on) stay put
+  if (!keep && ch == null && cur.last_pin && cur.sentences && (pinHere() || pinAhead())) { try { await goPin(); } catch {} }
   loadLib();
 }
 
@@ -3539,6 +3539,10 @@ new MutationObserver(() => requestAnimationFrame(updatePinFab)).observe(document
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.querySelector(".app"), {attributes: true, attributeFilter: ["class"]});
 
 // is the 📍 further on than the place you're at? (other chapter / volume → compare those first)
+function pinHere() {          // the 📍 is in the chapter / volume that's open (not manga: pages have their own rule)
+  const lp = cur?.last_pin; if (!lp || cur.kind === "manga") return false;
+  return !cur.chapters || lp.chapter === (cur.chapter || 0);
+}
 function pinAhead() {
   const lp = cur?.last_pin; if (!lp) return false;
   const c = cur.chapter || 0;
