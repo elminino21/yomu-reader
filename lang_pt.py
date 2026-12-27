@@ -8,7 +8,7 @@ Portuguese:
   * known words: your own marks only, stored as "pt:<lemma>" in the words table (no Japanese word can collide)
   * grammar: grammar_pt.json — the A1→B2 points of the 🇧🇷 Anki deck, each with spaCy Matcher patterns / a regex
     (tests/test_grammar_pt.py checks every rule against its own right and near-miss sentences)
-  * dictionary: dict_pt.db built by tools/import_pt_dict.py from Wiktionary (kaikki.org): Spanish glosses first,
+  * dictionary: dict_pt.db built by import_pt_dict.py from Wiktionary (kaikki.org): Spanish glosses first,
     English when there is no Spanish one
   * speech: macOS's offline Brazilian voice (Luciana) for sentence and word audio, cached as mp3
 Reading Portuguese never adds to the Japanese numbers: reads rows carry lang='pt' and the Japanese stats read the

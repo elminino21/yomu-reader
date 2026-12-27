@@ -5778,7 +5778,7 @@ function ptPop(wEl, t) {
     if (pop !== p) return;
     p.querySelector(".defs").innerHTML = d.entries.length ? d.entries.map(e => `<div class="ent"><div class="hw">${esc(e.term)} <small>${esc(e.pos || "")}</small></div>
       <ol>${(e.es.length ? e.es : e.en).map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.es.length && e.en.length ? `<div class="hint">EN: ${esc(e.en.slice(0, 2).join(" · "))}</div>` : ""}</div>`).join("")
-      + `<div class="hint">Wiktionary (CC BY-SA)</div>` : `<div class="empty">${d.missing ? "Diccionario no instalado (tools/import_pt_dict.py)." : "No está en el diccionario."}</div>`;
+      + `<div class="hint">Wiktionary (CC BY-SA)</div>` : `<div class="empty">${d.missing ? "Diccionario no instalado (import_pt_dict.py)." : "No está en el diccionario."}</div>`;
   }).catch(e => { p.querySelector(".defs").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   p.querySelectorAll("button[data-a]").forEach(b => b.onclick = async e => {
     e.stopPropagation(); const a = b.dataset.a;
