@@ -983,6 +983,22 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 #fsui .fsz{font-size:14px;min-width:44px;padding:0 8px}
 @media (max-width:480px){#fsui .fstop{gap:6px}#fsui .fsbot{gap:6px}#fsui button,#fsui select{min-width:46px;padding:0 8px}#fsui .fsz{display:none}#fsui .fsplay{width:64px;height:64px}}
 @media (max-width:360px){#fsui .fsbot{gap:3px}#fsui button,#fsui select{min-width:42px;padding:0 6px}}
+.listenbig{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:82px;margin:10px 0 12px;border-radius:12px;font-size:17px;font-weight:600;
+  background:color-mix(in srgb,var(--accent) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--fg)}
+.listenbig .lk{font:600 30px/1 "Hiragino Mincho ProN",serif}
+.listenbig .lplay,.lsplay{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#1a1a1a;font-size:16px;padding-left:3px;flex:none}
+#listenView .lnow{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;margin:8px 0 14px;background:color-mix(in srgb,var(--accent) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line))}
+#listenView .lnow .lt{flex:1;min-width:0}#listenView .lnow b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#listenView .lnow small{color:var(--muted)}#listenView .lnow .lbtns{display:flex;gap:6px;align-items:center}
+#listenView .lnow .lbig{width:56px;height:56px;border-radius:50%;background:var(--accent);color:#1a1a1a;font-size:22px;border:none;padding:0}
+#listenView .lnow .lbar{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}#listenView .lnow .lbar i{display:block;height:100%;background:var(--accent)}
+#listenView .lchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}#listenView .lchips button{font-size:13px;padding:5px 12px;border-radius:999px}
+#listenView .lsec{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:16px 2px 6px}
+#listenView .lrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;margin-bottom:6px;background:var(--bg);border:1px solid var(--line)}
+#listenView .lrow .lt{flex:1;min-width:0}#listenView .lrow b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#listenView .lrow small{color:var(--muted);font-size:12px}#listenView .lrow.on{border-color:var(--accent)}
+#listenView .lrow.na{opacity:.45}#listenView .lrow.na .lsplay{background:var(--line);color:var(--muted)}
+#listenView .lstate{font-size:12px;color:var(--muted);margin:0 2px 8px}
 </style>
 </head>
 <body>
@@ -1004,6 +1020,7 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
     </nav>
+    <button id="listenModeBtn" class="listenbig" title="聴 Listening: everything you can listen to, play it right here"><span class="lk">聴</span><span class="lplay">▶</span><span class="ll">Listen</span></button>
     <div id="syncCard" class="synccard" hidden></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
     <div id="drop" class="drop"></div>
@@ -1701,20 +1718,94 @@ async function loadSideAudio() {
   box.innerHTML = (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
       <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
       <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
-    + recent.slice(1, 5).map(x => `<button class="sarow" ${at(x)}>▶ ${esc(x.title)} <span class="sam">${x.tag ? esc(x.tag) + " · " : ""}${x.pct}%</span></button>`).join("")
-    + `<div class="saalls"><button class="saall" data-k="audiobook">🎧 Audiobooks <span class="sam">${abs.length}</span></button>
-       <button class="saall" data-k="sync">📖 Read-along <span class="sam">${ra.length}</span></button></div>`;
+    + "";       // everything else you can listen to: the 聴 Listen button (listening mode)
   const go = () => { if (sideOn) toggleSide(); };
   box.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => { go(); showAudiobook(+b.dataset.ab, true); });
   box.querySelectorAll("[data-tid]").forEach(b => b.onclick = async () => { go(); await openText(+b.dataset.tid); setTimeout(() => $("#listenBtn")?.click(), 300); });
   box.querySelectorAll(".saall").forEach(b => b.onclick = () => { go(); LIB.kind = b.dataset.k; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
     store.set("libKind", LIB.kind); showLibrary(); });
 }
+// ------------------------------------------------------------ 聴 listening mode: everything you can listen to, played right here
+// Audiobooks play in place (the mini player keeps going); read-along books open with the sentences lit up.
+// In the app: 📲 = on this phone (works offline), ☁ = needs the Mac (greyed out while the Mac can't be reached).
+const LM = {f: store.get("lmF", "all")};
+function lmPhone() {        // tids on this phone: "123" (book) / "ab7" (audiobook)
+  try { return new Set(JSON.parse(window.YomuNative?.offlineList?.() || "[]").filter(b => b.readable).map(b => String(b.tid))); } catch { return new Set(); }
+}
+const lmMac = () => { try { return window.YomuNative ? !!YomuNative.online() : navigator.onLine; } catch { return false; } };
+async function showListen() {
+  plStopWatch(); leaveViews(); history.replaceState(null, "", "#listen");
+  $("#view").innerHTML = loadingHTML();
+  let abs = [], texts = libItems;
+  try { abs = (await api("/api/audiobooks")).items || []; } catch {}
+  if (!texts.length) { try { texts = libItems = await api("/api/texts"); window.libItemsAt = Date.now(); } catch { texts = []; } }
+  if (location.hash !== "#listen") return;
+  const app = !!window.YomuNative, phone = lmPhone(), mac = lmMac();
+  const fmtDur = s => !s ? "" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
+  const rows = [
+    ...abs.map(x => ({ab: x.id, key: "ab" + x.id, title: abTitle(x), lang: x.lang || "", pct: Math.round((x.progress || 0) * 100),
+      started: (x.listened || 0) > 0 || !!x.position, done: !!x.finished, ts: x.updated || 0,
+      meta: [x.lang && x.lang !== "ja" ? x.lang.toUpperCase() : "🇯🇵", x.author, fmtDur(x.duration)].filter(Boolean).join(" · ")})),
+    ...texts.filter(i => i.audio).map(i => ({tid: i.id, key: String(i.id), title: i.title, lang: "ja", pct: libPct(i), ra: true,
+      started: i.status === "in_progress" || i.read_unique > 0, done: i.status === "read", ts: i.last || i.updated || 0,
+      meta: ["📖 read-along", i.level && i.level !== "-" ? "≈" + i.level : "", i.kind === "book" ? `ch ${i.chapter + 1}/${i.chapters}` : ""].filter(Boolean).join(" · ")}))
+  ].map(r => ({...r, local: phone.has(r.key), ok: !app || mac || phone.has(r.key)}));
+  const F = {all: r => true, ja: r => /^ja/.test(r.lang), other: r => !/^ja/.test(r.lang), phone: r => r.local};
+  const vis = rows.filter(F[LM.f] || F.all);
+  const row = r => `<button class="lrow${r.ok ? "" : " na"}${AB.d && r.ab === AB.id ? " on" : ""}" data-k="${r.key}"><span class="lsplay">▶</span><span class="lt"><b>${esc(r.title)}</b>
+    <small>${r.meta}${r.pct ? ` · ${r.pct}%` : ""}${app ? (r.local ? " · 📲 on phone" : " · ☁ needs the Mac") : ""}</small></span></button>`;
+  const cont = vis.filter(r => r.started && !r.done).sort((a, b) => b.ts - a.ts);
+  const rest = vis.filter(r => !cont.includes(r)).sort((a, b) => (b.ok - a.ok) || (b.local - a.local) || (/^ja/.test(b.lang) - /^ja/.test(a.lang)) || a.title.localeCompare(b.title, "ja"));
+  const sec = (t, xs) => xs.length ? `<div class="lsec">${t} <span class="cnt">${xs.length}</span></div>` + xs.map(row).join("") : "";
+  $("#view").innerHTML = `<div id="listenView"><h2 class="title">聴 Listening</h2>
+    ${app ? `<p class="lstate">${mac ? "Connected to the Mac: everything can play." : "📴 The Mac can't be reached: what's 📲 on this phone plays; the rest waits for the Mac."} ${phone.size ? `${[...phone].length} item${phone.size === 1 ? "" : "s"} on this phone.` : ""}</p>` : ""}
+    <div id="lmNow"></div>
+    <div class="lchips">${[["all", "All"], ["ja", "🇯🇵 Japanese"], ["other", "Other languages"], ...(app ? [["phone", "📲 On this phone"]] : [])]
+      .map(([k, l]) => `<button data-f="${k}" class="${LM.f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${sec("Continue", cont)}${sec(cont.length ? "Everything else" : "All", rest)}
+    ${vis.length ? "" : `<p class="empty">${LM.f === "phone" ? "Nothing to listen to is on this phone yet. It downloads on Wi-Fi from the Mac." : "Nothing to listen to here yet."}</p>`}</div>`;
+  const byKey = Object.fromEntries(rows.map(r => [r.key, r]));
+  $("#listenView").querySelectorAll(".lchips button").forEach(b => b.onclick = () => { LM.f = b.dataset.f; store.set("lmF", LM.f); showListen(); });
+  $("#listenView").querySelectorAll(".lrow").forEach(b => b.onclick = async () => {
+    const r = byKey[b.dataset.k];
+    if (!r.ok) return toast("☁ This one is on the Mac, which can't be reached right now. Pick one marked 📲.");
+    if (r.ra) { await openText(r.tid); return setTimeout(() => $("#listenBtn")?.click(), 300); }
+    await lmPlayAb(r.ab); showListen();
+  });
+  lmNow();
+}
+// play an audiobook without leaving the list (same state the player page uses; the mini player / notification carry on)
+async function lmPlayAb(id) {
+  if (AB.id === id && AB.d) { abPlaying() ? abPause() : abPlay(); return; }
+  let d; try { d = await api("/api/audiobooks/" + id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
+  abStop(); AB.id = id; AB.d = d; abChapters();
+  const p = abPick(d); AB.part = p.part; AB.startT = p.t;
+  if (AB.native) abNativeSync();
+  abMini(); abPlay();
+}
+function lmNow() {          // the now-playing card at the top of the list, kept fresh while the list is open
+  const box = $("#lmNow"); if (!box) return;
+  if (!AB.d) { box.innerHTML = ""; }
+  else {
+    const c = AB.chs[abChAt(AB.part, abNow())] || {}, tot = AB.d.duration || 0;
+    const done = (AB.d.part_list || []).filter(p => p.part < AB.part).reduce((a, p) => a + (p.dur || 0), 0) + abNow();
+    box.innerHTML = `<div class="lnow"><span class="lt"><small>${abPlaying() ? "Now playing" : "Paused"}</small><b>${esc(abTitle(AB.d))}</b><small>${esc(c.title || "")}</small>
+      ${tot ? `<div class="lbar"><i style="width:${Math.min(100, done / tot * 100)}%"></i></div>` : ""}</span>
+      <span class="lbtns"><button data-n="back" title="Back 15 s">↺15</button><button class="lbig" data-n="toggle">${abPlaying() ? "⏸" : "▶"}</button><button data-n="fwd" title="Forward 30 s">30↻</button><button data-n="open" title="Open the player">⋯</button></span></div>`;
+    box.querySelectorAll("[data-n]").forEach(b => b.onclick = () => {
+      const k = b.dataset.n;
+      if (k === "toggle") abPlaying() ? abPause() : abPlay(); else if (k === "back") abSkip(-15); else if (k === "fwd") abSkip(30); else return showAudiobook(AB.id);
+      setTimeout(lmNow, 250);
+    });
+  }
+  clearTimeout(lmNow._t); lmNow._t = setTimeout(lmNow, 1000);
+}
+
 function toggleSide() { sideOn = !sideOn; if (sideOn) loadSideAudio(); if (!sideOn) { statsOn = readOpen = readOpenManga = false; libOpen.clear(); } applySide(); if (!sideOn) loadLib(); }
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn, #gramBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -1755,7 +1846,7 @@ async function loadStats(editing = false) {
 }
 
 // ------------------------------------------------------------ stats page
-function leaveViews() { document.getElementById("pinFab")?.remove(); flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
+function leaveViews() { document.getElementById("pinFab")?.remove(); document.querySelector(".chprev")?.remove(); flushPos(); plClose(); cur = null; inNHK = false; closePop(); stopShadow(); }
 // ------------------------------------------------------------ words known over time (line chart, hover for a day)
 let knownRange = store.get("knownRange", 90);
 async function loadKnownChart(range = knownRange) {
@@ -4546,7 +4637,7 @@ function abMini() {
 }
 function abMiniUpdate() {
   const m = $("#abmini"); if (!m) return;
-  const show = AB.d && !$("#abView") && (abPlaying() || AB.audio?.src || AB.ns);
+  const show = AB.d && !$("#abView") && !$("#listenView") && (abPlaying() || AB.audio?.src || AB.ns);
   m.classList.toggle("on", !!show);
   if (!show) return;
   const c = AB.chs[abChAt(AB.part, abNow())] || {};
@@ -6111,6 +6202,7 @@ $("#statsBtn").onclick = () => { location.href = "/stats"; };   // same tab: the
 $("#savedBtn").onclick = () => showSaved();
 $("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();
+$("#listenModeBtn").onclick = () => showListen();
 $("#importBtn").onclick = () => $("#fileIn").click();
 $("#fileIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
 let dragDepth = 0;
@@ -6152,6 +6244,7 @@ addEventListener("hashchange", () => {
   if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));
   if (location.hash === "#grammar-checkin") return showCheckin();
   if (location.hash === "#settings") return showSettings();
+  if (location.hash === "#listen") return showListen();
   if (location.hash === "#library") return showLibrary();
   if (location.hash.startsWith("#library=")) return showLibrary(decodeURIComponent(location.hash.slice(9)));
   if (location.hash.startsWith("#ab=")) return showAudiobook(+location.hash.slice(4));
