@@ -143,6 +143,10 @@ body.sdopen #sideShow .bg i:nth-child(3){top:5px;width:10px;transform:translateX
 #sdrawer .sdhead{font:600 20px/30px "Hiragino Mincho ProN",serif;padding-left:44px;margin-bottom:12px;display:flex;gap:8px;align-items:baseline}
 #sdrawer .sdhead .sub{font:500 11px -apple-system,sans-serif;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
 #sdrawer a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none;font-size:14px}
+#sdrawer .sdnav{overflow-y:auto}#sdNow:empty{display:none}#sdNow{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+#sdNow .sdt{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;padding:0 10px 4px}
+#sdrawer #sdNow a{align-items:flex-start}#sdNow .bk{min-width:0;display:flex;flex-direction:column}
+#sdNow .bk b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#sdNow .bk small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sdrawer a:hover,#sdrawer a.on{background:var(--bg)}#sdrawer .ic{width:20px;text-align:center}
 body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
 
@@ -163,6 +167,7 @@ body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
   <button id="sideShow" title="Menu" aria-label="Menu"><span class="bg"><i></i><i></i><i></i></span></button>
   <div id="sdrawer" hidden><div class="sdback"></div><nav class="sdnav">
     <div class="sdhead">読む<span class="sub">yomu</span></div>
+    <div id="sdNow"></div>
     <a href="/#library"><span class="ic">📚</span>Library</a>
     <a href="/#grammar"><span class="ic">📈</span>Grammar</a>
     <a href="/#grammar-checkin"><span class="ic">📅</span>Grammar check-in</a>
@@ -198,6 +203,18 @@ const hideTip = () => tip.hidden = true;
 
 // light / dark is set in the reader's ⚙ Settings → Theme
 if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = "dark";
+
+// ☰ the books and manga you're reading, at the top of the menu (its own quick call, not waiting for the stats)
+fetch("/api/summary").then(r => r.json()).then(sm => {
+  const seen = new Map();
+  (sm.log || []).forEach(x => { if (!x.removed && !seen.has(x.text_id)) seen.set(x.text_id, x); });
+  const td = new Date(Date.now() - 4 * 3600e3).toLocaleDateString("sv");     // reading days start at 4:00
+  const today = new Map(); (sm.log || []).forEach(x => { if (x.d === td) today.set(x.text_id, (today.get(x.text_id) || 0) + x.sentences); });
+  const list = [...seen.values()].slice(0, 6);
+  if (!list.length) return;
+  $("#sdNow").innerHTML = `<div class="sdt">Reading now</div>` + list.map(x => `<a href="/#t${x.text_id}"><span class="ic">📖</span><span class="bk"><b>${esc(x.title)}</b>
+    <small>${[today.get(x.text_id) ? `${n(today.get(x.text_id))} today` : "", x.chapter_title ? esc(x.chapter_title) : ""].filter(Boolean).join(" · ")}</small></span></a>`).join("");
+}).catch(() => {});
 
 let D = {};       // loaded data
 let tab = location.hash.slice(1) || "exam";        // 🎯 the exam plan is the card Stats opens on
