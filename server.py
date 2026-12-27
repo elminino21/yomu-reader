@@ -1469,7 +1469,54 @@ def daily_series(n=90):
     return {"days": [{"d": d, **by.get(d, zero)} for d in days], "goal": get_goal()}
 
 
-_KANJI_MEET = {"key": None, "data": None}
+_KANJI_MEET = {"key": None, "data": None, "libsig": None, "lib": None, "per": None}
+_KJ_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _kanji_lib(c):
+    """Kanji counts of everything in the library. Counting 240M+ characters takes ~10-20 s, so each text's counts are
+    kept on disk (cache/kanji_counts.json) and only texts that are new (or got new chapters) are counted again.
+    Reading, places and the Anki index don't change these numbers, so they don't invalidate anything."""
+    rows = c.execute("""SELECT t.id, t.kind, (SELECT COUNT(*) FROM chapters ch WHERE ch.text_id=t.id) n
+                        FROM texts t WHERE t.removed IS NULL""").fetchall()
+    sig = tuple((r[0], r[2]) for r in rows)
+    if _KANJI_MEET["libsig"] == sig and _KANJI_MEET["lib"] is not None:
+        return _KANJI_MEET["lib"]
+    f = DATA / "cache" / "kanji_counts.json"
+    per = _KANJI_MEET["per"]
+    if per is None:
+        try:
+            per = json.loads(f.read_text())
+        except (OSError, ValueError):
+            per = {}
+    changed = False
+    for tid, kind, n in rows:
+        e = per.get(str(tid))
+        if e and e.get("n") == n:
+            continue
+        if kind in ("book", "manga") or n:
+            bodies = [r[0] or "" for r in c.execute("SELECT body FROM chapters WHERE text_id=?", (tid,))]
+        else:
+            bodies = [(c.execute("SELECT body FROM texts WHERE id=?", (tid,)).fetchone() or [""])[0] or ""]
+        cnt = Counter()
+        for b in bodies:
+            cnt.update(_KJ_RE.findall(b))
+        per[str(tid)] = {"n": n, "k": dict(cnt)}
+        changed = True
+    live = {str(r[0]) for r in rows}
+    if any(k not in live for k in per):
+        per = {k: v for k, v in per.items() if k in live}; changed = True
+    lib = Counter()
+    for k in live:
+        lib.update(per[k]["k"])
+    if changed:
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(per, ensure_ascii=False)); tmp.replace(f)
+        except OSError as ex:
+            print("kanji counts cache:", ex)
+    _KANJI_MEET.update(libsig=sig, lib=lib, per=per)
+    return lib
 
 
 def book_kanji(tid, limit=20, ch=0):
@@ -1505,14 +1552,10 @@ def kanji_meet(limit=150):
     """Kanji in your library that you haven't studied yet, most frequent first: how often they appear
     in everything you've imported and in what you've already read."""
     with db() as c:
-        key = c.execute("SELECT COUNT(*), MAX(updated) FROM texts WHERE removed IS NULL").fetchone()
-        key = (tuple(key), IX.built, c.execute("SELECT COUNT(*) FROM reads_ja").fetchone()[0])
+        lib = _kanji_lib(c)
+        key = tuple(c.execute("SELECT COUNT(*), MAX(ts) FROM reads_ja").fetchone())     # only reading changes "read"
         if _KANJI_MEET["key"] != key:
-            lib, read = Counter(), Counter()
-            bodies = [r[0] for r in c.execute("SELECT body FROM texts WHERE removed IS NULL AND kind NOT IN ('book','manga')")]
-            bodies += [r[0] for r in c.execute("SELECT ch.body FROM chapters ch JOIN texts t ON t.id=ch.text_id WHERE t.removed IS NULL")]
-            for b in bodies:
-                lib.update(ch for ch in b if "\u4e00" <= ch <= "\u9fff")
+            read = Counter()
             # what you've read: sentences marked read (once each)
             for tid, chap in c.execute("SELECT DISTINCT text_id, chapter FROM reads_ja").fetchall():
                 t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
@@ -1524,8 +1567,8 @@ def kanji_meet(limit=150):
                 for (idx,) in c.execute("SELECT DISTINCT idx FROM reads_ja WHERE text_id=? AND chapter IS ?", (tid, chap)):
                     if 0 <= idx < len(sents):
                         read.update(ch for ch in sents[idx][1] if "\u4e00" <= ch <= "\u9fff")
-            _KANJI_MEET.update(key=key, data=(lib, read))
-    lib, read = _KANJI_MEET["data"]
+            _KANJI_MEET.update(key=key, data=read)
+    read = _KANJI_MEET["data"]
     studied = {k for k, st in IX.kanji.items() if st == "studied"}
     known_marks = marked_known_kanji()          # ✓ "I know it" on a kanji you never studied in the deck
     todo = [(k, n) for k, n in lib.most_common() if k not in studied and k not in known_marks]
@@ -5639,6 +5682,7 @@ def main():
     grammarpack.setup(sys.modules[__name__])
     threading.Thread(target=anki_autosync, daemon=True).start()
     threading.Thread(target=backup_loop, daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(20), kanji_meet()), daemon=True).start()     # warm the kanji counts (Stats page)
     port = int(os.environ.get("READER_PORT") or CFG["port"])
     # ---- mobile: devices + job queue; loopback always, plus Tailscale / home network when switched on
     auth.setup(DB_PATH, CFG, save_settings)
