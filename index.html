@@ -1031,6 +1031,20 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 #listenView .lrow .lt{flex:1;min-width:0}#listenView .lrow b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #listenView .lrow small{color:var(--muted);font-size:12px}#listenView .lrow.on{border-color:var(--accent)}
 #listenView .lrow.na{opacity:.45}#listenView .lrow.na .lsplay{background:var(--line);color:var(--muted)}
+.lbxopen{font-size:13px;padding:4px 11px;border-radius:999px;white-space:nowrap}
+.lbxcard{display:flex;flex-direction:column;gap:0;max-width:620px;padding:16px;overflow:hidden}.lbxcard>*{flex:none}
+.lbxcard .lbxlist{flex:1 1 auto;min-height:120px;overflow:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+.lbxcard h3{margin:0 30px 2px 0;font-size:18px}.lbxcard .lbxsub{color:var(--muted);font-size:12px;margin-bottom:10px}
+.lbxbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.lbxbar .llang{margin:0}.lbxbar input{flex:1 1 100%;min-width:0;border-radius:8px}
+.lbxnote{font-size:12px;color:var(--muted);margin:0 2px 10px;display:flex;gap:6px;align-items:flex-start}.lbxnote input{width:auto;margin:2px 0 0}
+.lbxrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;margin-bottom:6px;background:var(--bg);border:1px solid var(--line)}
+.lbxrow .lt{flex:1;min-width:0}.lbxrow b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbxrow small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbxrow .lbxadd{flex:none;min-width:84px;font-size:13px;border-radius:999px}.lbxrow .lbxadd.have{border-color:var(--accent);color:var(--accent)}
+.lbxrow .lbxadd.busy{opacity:.85;cursor:default}.lbxrow .lbxadd.err{border-color:#e8a33c;color:#e8a33c}
+.lbxrow .lbxsync{display:inline-block;margin-top:3px;font-size:11px;padding:0 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--listen) 55%,var(--line));color:var(--listen)}
+.lbxrow .lbxyr{color:var(--faint)}
+.lbxlist .empty{color:var(--muted);font-size:13px;text-align:center;padding:24px 0}
 #listenView .lstate{font-size:12px;color:var(--muted);margin:0 2px 8px}
 </style>
 </head>
@@ -1456,7 +1470,7 @@ function renderLibrary() {
   const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
   $("#view").innerHTML = `<div class="libview"><div class="libtop" id="libTop">
-    <div class="lhead"><h2>📚 Library</h2>${libAllLangs().some(isPt) ? `<span class="llang">${[["ja", "🇯🇵 日本語"], ["pt", "🇧🇷 Português"]].map(([k, l]) => `<button data-lang="${k}" class="${LIB.lang === k ? "on" : ""}">${l}</button>`).join("")}</span>` : ""}<input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
+    <div class="lhead"><h2>📚 Library</h2>${libAllLangs().some(isPt) ? `<span class="llang">${[["ja", "🇯🇵 日本語"], ["pt", "🇧🇷 Português"]].map(([k, l]) => `<button data-lang="${k}" class="${LIB.lang === k ? "on" : ""}">${l}</button>`).join("")}</span>` : ""}<input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}"><button class="lbxopen" id="libLV" title="Free public-domain audiobooks in Portuguese and French">＋ LibriVox</button>
       <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["known", "📖 Easiest for you (words you know)"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
@@ -1472,6 +1486,7 @@ function renderLibrary() {
   $("#libQ").oninput = e => { LIB.q = e.target.value; drawLibGrid(); };
   $("#libSort").onchange = e => { LIB.sort = e.target.value; store.set("libSort", LIB.sort); drawLibGrid(); };
   $("#libBack")?.addEventListener("click", () => showLibrary());
+  $("#libLV").onclick = () => lvPanel();
   $("#libUp").onclick = () => scrollTo({top: 0, behavior: "smooth"});
   $("#view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LIB.tab = b.dataset.tab; store.set("libTab", LIB.tab); renderLibrary(); });
   // the chosen tab/filter is always in view (on a phone the chip rows scroll sideways and a selected "In progress" could hide off-screen)
@@ -1784,6 +1799,108 @@ async function loadSideAudio() {
   box.querySelectorAll(".saall").forEach(b => b.onclick = () => { go(); LIB.kind = b.dataset.k; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
     store.set("libKind", LIB.kind); showLibrary(); });
 }
+// ------------------------------------------------------------ ＋ LibriVox: free public-domain audiobooks (🇧🇷 / 🇫🇷) into the audiobook library
+// The Mac downloads them (one book at a time) into the audiobook folder; they then show up like any other audiobook.
+// 📖+🎧 Portuguese books whose reading text is on Project Gutenberg also get the book, lined up for read-along.
+const LV = {lang: store.get("lvLang", "pt"), q: "", modern: store.get("lvModern", true), res: null, jobs: {}, timer: null, added: false};
+const lvActive = j => j && (["queued", "processing"].includes(j.state) || ["queued", "processing"].includes(j.sync?.state));
+function lvPanel() {
+  const back = document.createElement("div"); back.className = "bcard-back"; back.id = "lvBack";
+  back.innerHTML = `<div class="bcard lbxcard"><button class="x" title="Close (Esc)">✕</button>
+    <h3>＋ LibriVox</h3><div class="lbxsub">Free audiobooks read by volunteers. Free (public-domain) books stop around 1930: as modern as free gets.</div>
+    <div class="lbxbar"><span class="llang">${[["pt", "🇧🇷 Português"], ["fr", "🇫🇷 Français"]].map(([k, l]) => `<button data-lv="${k}" class="${LV.lang === k ? "on" : ""}">${l}</button>`).join("")}</span>
+      <span class="llang"><button id="lvModern" class="${LV.modern ? "on" : ""}" title="Authors born before 1860 hidden when browsing, last in a search">Modern first (1900+)</button></span>
+      <input id="lvQ" type="search" placeholder="Title or author…" value="${esc(LV.q)}" autocomplete="off"></div>
+    <div id="lvNote"></div><div class="lbxlist" id="lvList">${loadingHTML()}</div></div>`;
+  document.body.appendChild(back);
+  const close = () => { clearTimeout(LV.timer); LV.timer = null; back.remove(); document.removeEventListener("keydown", esc_);
+    if (LV.added) { LV.added = false; location.hash === "#listen" ? showListen() : location.hash.startsWith("#library") ? showLibrary() : 0; } };
+  const esc_ = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc_);
+  back.onclick = e => { if (e.target === back || e.target.closest(".x")) close(); };
+  back.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { LV.lang = b.dataset.lv; store.set("lvLang", LV.lang);
+    back.querySelectorAll("[data-lv]").forEach(x => x.classList.toggle("on", x === b)); lvSearch(); });
+  $("#lvModern").onclick = e => { LV.modern = !LV.modern; store.set("lvModern", LV.modern); e.target.classList.toggle("on", LV.modern); lvSearch(); };
+  let deb; $("#lvQ").oninput = e => { LV.q = e.target.value; clearTimeout(deb); deb = setTimeout(lvSearch, 300); };
+  lvSearch();
+}
+async function lvSearch() {
+  const want = [LV.lang, LV.q.trim(), LV.modern].join("|"), same = () => want === [LV.lang, LV.q.trim(), LV.modern].join("|");
+  let r; try { r = await api(`/api/librivox/search?lang=${LV.lang}&modern=${LV.modern ? 1 : 0}&q=${encodeURIComponent(LV.q.trim())}`); }
+  catch (e) { if ($("#lvList")) $("#lvList").innerHTML = `<p class="empty">Couldn't reach LibriVox: ${esc(e.message)}</p>`; return; }
+  if (!$("#lvList") || !same()) return;
+  LV.res = r;
+  r.results.forEach(b => { if (b.job) LV.jobs[b.id] = b.job; });
+  $("#lvNote").innerHTML = LV.lang === "pt"
+    ? `<p class="lbxnote">📖+🎧 <span><b>can sync</b>: you get the book too, its sentences lit up as you listen.</span></p>`
+    : `<p class="lbxnote">🎧 <span>Audiobook only for now: yomu can't read French texts yet.</span></p>`;
+  const cat = r.catalog || {};
+  const wait = !cat.ready && !LV.q.trim();
+  $("#lvList").innerHTML = r.results.map(lvRow).join("")
+    || `<p class="empty">${wait ? (cat.error ? "LibriVox didn't answer. Try again in a bit." : "Getting the Portuguese and French list from LibriVox (only the first time, about a minute)…") : "Nothing found."}</p>`;
+  $("#lvList").onclick = lvClick;
+  if (wait && !cat.error) setTimeout(() => $("#lvList") && !LV.q.trim() && lvSearch(), 4000);
+  lvWatch();
+}
+const lvDur = s => !s ? "" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`;
+function lvBtn(b) {
+  const j = LV.jobs[b.id], sy = j?.sync;
+  if (j?.state === "queued") return `<button class="lbxadd busy" disabled>Queued</button>`;
+  if (j?.state === "processing") return `<button class="lbxadd busy" disabled>${j.total ? `⬇ ${Math.min(j.done + 1, j.total)}/${j.total}` : "⬇ …"}</button>`;
+  if (b.in_library && ["queued", "processing"].includes(sy?.state))
+    return `<button class="lbxadd busy" disabled title="Whisper transcript, then lining up the text">📝 ${sy.state === "queued" ? "sync queued" : "sync " + Math.round((sy.progress || 0) * 100) + "%"}</button>`;
+  if (b.in_library) return `<button class="lbxadd have" data-open="${b.in_library === true ? "" : b.in_library}">✓ In library</button>`;
+  if (j?.state === "failed") return `<button class="lbxadd err" data-add="${b.id}" title="${esc(j.error || "")}">⚠ Retry</button>`;
+  return `<button class="lbxadd" data-add="${b.id}">＋ Add</button>`;
+}
+function lvRow(b) {
+  const yrs = b.dob ? `${b.dob}–${b.dod || ""}` : "";
+  const badge = b.synced != null ? `<span class="lbxsync" title="Read-along: ${b.synced}% of sentences timed">📖+🎧 synced</span>`
+    : b.syncable ? `<span class="lbxsync">📖+🎧 can sync</span>` : "";
+  const meta = [esc(b.author) + (yrs ? ` <span class="lbxyr">${yrs}</span>` : ""), lvDur(b.secs), b.sections ? `${b.sections} part${b.sections === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+  return `<div class="lbxrow" data-id="${b.id}"><div class="lt"><b title="${esc(b.title)}">${esc(b.title)}</b><small>${meta}</small>${badge}</div>${lvBtn(b)}</div>`;
+}
+async function lvClick(e) {
+  const add = e.target.closest("[data-add]"), open = e.target.closest("[data-open]");
+  if (open) {
+    if (!open.dataset.open) return toast("Being added to the library…");
+    const b = LV.res.results.find(x => String(x.in_library) === open.dataset.open);
+    $("#lvBack")?.querySelector(".x").click();
+    return b?.synced != null && b.text_id ? openText(b.text_id) : showAudiobook(+open.dataset.open);
+  }
+  if (!add) return;
+  add.disabled = true; add.textContent = "Queued";
+  try {
+    const r = await api("/api/librivox/add", {id: add.dataset.add, text: LV.lang === "pt"});
+    const b = LV.res.results.find(x => x.id === add.dataset.add);
+    if (r.in_library) b.in_library = r.in_library; else LV.jobs[b.id] = r.job;
+    add.outerHTML = lvBtn(b); lvWatch();
+  } catch (err) { add.disabled = false; add.textContent = "⚠ Retry"; toast("Couldn't add it: " + err.message); }
+}
+// while something downloads or syncs: refresh the buttons every 3 s
+function lvWatch() {
+  clearTimeout(LV.timer); LV.timer = null;
+  if (!Object.values(LV.jobs).some(lvActive)) return;
+  LV.timer = setTimeout(async () => {
+    if (!$("#lvList")) return;
+    let js = []; try { js = (await api("/api/librivox/jobs")).jobs; } catch {}
+    const was = {...LV.jobs};
+    js.slice().reverse().forEach(j => LV.jobs[j.id] = j);
+    for (const b of LV.res?.results || []) {
+      const j = LV.jobs[b.id], w = was[b.id];
+      if (j?.state === "ready" && w && w.state !== "ready") {
+        b.in_library = j.ab_id || true; if (j.text_id) b.text_id = j.text_id; LV.added = true;
+        toast(`🎧 “${b.title}” is in your library${j.text_id ? " · 📖 the book too, lining them up next" : j.text_error ? " (no e-book: " + j.text_error + ")" : ""}`);
+      }
+      if (j?.sync?.state === "ready" && w?.sync && w.sync.state !== "ready") { b.synced = j.sync.coverage; LV.added = true; toast(`📖+🎧 “${b.title}” is ready to read along (${Math.round(j.sync.coverage)}% of sentences timed)`); }
+      if (j?.sync?.state === "failed" && w?.sync && w.sync.state !== "failed") toast(`⚠ Read-along for “${b.title}”: ${j.sync.error || "failed"}`);
+      if (j?.state === "failed" && w && w.state !== "failed") toast(`⚠ “${b.title}”: ${j.error || "download failed"}`);
+      const row = $("#lvList")?.querySelector(`.lbxrow[data-id="${b.id}"]`);
+      if (row) row.outerHTML = lvRow(b);
+    }
+    lvWatch();
+  }, 3000);
+}
 // ------------------------------------------------------------ 聴 listening mode: everything you can listen to, played right here
 // Audiobooks play in place (the mini player keeps going); read-along books open with the sentences lit up.
 // In the app: 📲 = on this phone (works offline), ☁ = needs the Mac (greyed out while the Mac can't be reached).
@@ -1805,9 +1922,9 @@ async function showListen() {
     ...abs.map(x => ({ab: x.id, key: "ab" + x.id, title: abTitle(x), lang: x.lang || "", pct: Math.round((x.progress || 0) * 100),
       started: (x.listened || 0) > 0 || !!x.position, done: !!x.finished, ts: x.updated || 0,
       meta: [x.lang && x.lang !== "ja" ? x.lang.toUpperCase() : "🇯🇵", x.author, fmtDur(x.duration)].filter(Boolean).join(" · ")})),
-    ...texts.filter(i => i.audio).map(i => ({tid: i.id, key: String(i.id), title: i.title, lang: "ja", pct: libPct(i), ra: true,
+    ...texts.filter(i => i.audio).map(i => ({tid: i.id, key: String(i.id), title: i.title, lang: i.lang === "pt" ? "pt-BR" : "ja", pct: libPct(i), ra: true,
       started: i.status === "in_progress" || i.read_unique > 0, done: i.status === "read", ts: i.last || i.updated || 0,
-      meta: ["📖 read-along", i.level && i.level !== "-" ? "≈" + i.level : "", i.kind === "book" ? `ch ${i.chapter + 1}/${i.chapters}` : ""].filter(Boolean).join(" · ")}))
+      meta: [i.lang === "pt" ? "🇧🇷 read-along" : "📖 read-along", i.level && i.level !== "-" ? "≈" + i.level : "", i.kind === "book" ? `ch ${i.chapter + 1}/${i.chapters}` : ""].filter(Boolean).join(" · ")}))
   ].map(r => ({...r, local: phone.has(r.key), ok: !app || mac || phone.has(r.key)}));
   const F = {all: r => true, ja: r => /^ja/.test(r.lang), other: r => !/^ja/.test(r.lang), phone: r => r.local};
   const vis = rows.filter(F[LM.f] || F.all);
@@ -1816,7 +1933,7 @@ async function showListen() {
   const cont = vis.filter(r => r.started && !r.done).sort((a, b) => b.ts - a.ts);
   const rest = vis.filter(r => !cont.includes(r)).sort((a, b) => (b.ok - a.ok) || (b.local - a.local) || (/^ja/.test(b.lang) - /^ja/.test(a.lang)) || a.title.localeCompare(b.title, "ja"));
   const sec = (t, xs) => xs.length ? `<div class="lsec">${t} <span class="cnt">${xs.length}</span></div>` + xs.map(row).join("") : "";
-  $("#view").innerHTML = `<div id="listenView"><h2 class="title">聴 Listening</h2>
+  $("#view").innerHTML = `<div id="listenView"><div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><h2 class="title">聴 Listening</h2><button class="lbxopen" id="lmLV" title="Free public-domain audiobooks in Portuguese and French">＋ LibriVox</button></div>
     ${app ? `<p class="lstate">${mac ? "Connected to the Mac: everything can play." : "📴 The Mac can't be reached: what's 📲 on this phone plays; the rest waits for the Mac."} ${phone.size ? `${[...phone].length} item${phone.size === 1 ? "" : "s"} on this phone.` : ""}</p>` : ""}
     <div id="lmNow"></div>
     <div class="lchips">${[["all", "All"], ["ja", "🇯🇵 Japanese"], ["other", "Other languages"], ...(app ? [["phone", "📲 On this phone"]] : [])]
@@ -1824,6 +1941,7 @@ async function showListen() {
     ${sec("Continue", cont)}${sec(cont.length ? "Everything else" : "All", rest)}
     ${vis.length ? "" : `<p class="empty">${LM.f === "phone" ? "Nothing to listen to is on this phone yet. It downloads on Wi-Fi from the Mac." : "Nothing to listen to here yet."}</p>`}</div>`;
   const byKey = Object.fromEntries(rows.map(r => [r.key, r]));
+  $("#lmLV").onclick = () => lvPanel();
   $("#listenView").querySelectorAll(".lchips button").forEach(b => b.onclick = () => { LM.f = b.dataset.f; store.set("lmF", LM.f); showListen(); });
   $("#listenView").querySelectorAll(".lrow").forEach(b => b.onclick = async () => {
     const r = byKey[b.dataset.k];

@@ -13,11 +13,11 @@ spoken, and each word its own start/end (for the word-by-word highlight). Senten
 that couldn't be matched get no time; the reader just doesn't highlight those.
 """
 import argparse, json, re, subprocess, sys, time
-from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import server as S  # noqa: E402
+import textsync  # noqa: E402
 
 KANA = re.compile(r"[ぁ-ゖー]")
 
@@ -78,29 +78,8 @@ def transcript_stream(parts):
 
 
 def align(B, T, Ttime, win=400):
-    """-> list (len(B)) of (part, time) or None, matching T onto B in order, a window at a time."""
-    got = [None] * len(B)
-    pos, fails, done = 0, 0, 0
-    t_start = time.time()
-    for start in range(0, len(T), win):
-        tw = T[start:start + win]
-        lo = max(0, pos - 300)
-        hi = min(len(B), pos + win * 4 + 3000 * (1 + fails * 8))
-        sm = SequenceMatcher(None, tw, B[lo:hi], autojunk=False)
-        blocks = [m for m in sm.get_matching_blocks() if m.size >= 5]
-        matched = sum(m.size for m in blocks)
-        if matched < len(tw) * 0.3:
-            fails += 1                     # narration not in the book (intro, credits) or lost: look wider next time
-            continue
-        fails = 0
-        for m in blocks:
-            for k in range(m.size):
-                got[lo + m.b + k] = Ttime[start + m.a + k]
-        pos = lo + blocks[-1].b + blocks[-1].size
-        done += 1
-        if done % 100 == 0:
-            print(f"  {start * 100 // len(T)}%  ({time.time() - t_start:.0f}s)", flush=True)
-    return got
+    """-> list (len(B)) of (part, time) or None (the matcher is shared with textsync.py, letters instead of kana)."""
+    return textsync.align(B, T, Ttime, win, log=lambda _f, msg: print(msg, flush=True))
 
 
 def build(c, tid, parts_json, audio_paths):
