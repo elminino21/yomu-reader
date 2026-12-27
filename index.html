@@ -25,18 +25,21 @@
   --accent:#a8502a;--listen:#2f6fb5;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
   --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
   --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
+  --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;      /* Japanese in AI answers: the colours of the Anki grammar cards */
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;
 }}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
@@ -1165,6 +1168,11 @@ html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native
 /* 📚 Library in the phone's ☰: bigger and centred, easy to find */
 html.native aside .side-lib,html.native .side-lib{justify-content:center;gap:12px;min-height:58px;padding:12px 16px;margin:12px 0 6px;font-size:18px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
 html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);padding:2px 9px;border-radius:999px;background:var(--panel)}
+
+/* Japanese inside AI answers, coloured like the Anki grammar cards: the term in **bold** = blue chip, the rest = amber */
+.msg.ai .jpt.main{color:var(--jp-main);background:var(--jp-main-bg);border-radius:5px;padding:0 4px;font-weight:800}
+.msg.ai .jpt.other{color:var(--jp-other);font-weight:700}
+.msg.ai b:has(> .jpt.main:only-child){font-weight:inherit}
 </style>
 </head>
 <body>
@@ -1476,6 +1484,13 @@ async function loadLib() {
 // ------------------------------------------------------------ the reader's button row follows you up: scroll up → it slides
 // down from the top (📍 Go to pin, 🎧 Listen, Mark read, ⬆ Top…); scroll down → it slides away
 let rbarY = scrollY;
+// the floating row spans the reading column, but stops short of the docked side panel (AI / grammar) when it's open
+function rbarFit(bar, space) {
+  const r = space.parentElement.getBoundingClientRect(); let w = r.width;
+  const d = document.querySelector("#dock.on");
+  if (d) { const dl = d.getBoundingClientRect().left; if (dl > r.left + 200) w = Math.min(w, dl - r.left - 10); }
+  bar.style.left = r.left + "px"; bar.style.width = w + "px";
+}
 addEventListener("scroll", () => {
   const bar = $("#rbar"), space = $("#barSpace");
   const y = scrollY, dy = y - rbarY;
@@ -1485,15 +1500,18 @@ addEventListener("scroll", () => {
     if (bar.classList.contains("float")) { bar.classList.remove("float", "show"); bar.style.left = bar.style.width = ""; space.style.height = ""; }
   } else if (Math.abs(dy) > 5) {
     if (!bar.classList.contains("float")) {
-      const r = space.parentElement.getBoundingClientRect();
       space.style.height = bar.offsetHeight + "px";
-      bar.classList.add("float"); bar.style.left = r.left + "px"; bar.style.width = r.width + "px";
+      bar.classList.add("float");
     }
+    rbarFit(bar, space);
     bar.classList.toggle("show", dy < 0);
   }
   rbarY = y;
 }, {passive: true});
-addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) { const r = space.parentElement.getBoundingClientRect(); bar.style.left = r.left + "px"; bar.style.width = r.width + "px"; } });
+addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); });
+// the side panel opened / closed while the row is floating: refit it
+new MutationObserver(() => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); })
+  .observe(document.getElementById("dock") || document.body, {attributes: true, attributeFilter: ["class"]});
 
 // ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
 const LIB = {tab: store.get("libTab", "reading"), kind: store.get("libKind", "all"), q: "", sort: store.get("libSort", "fav"), series: null, favs: new Set(), genre: store.get("libGenre", ""), len: store.get("libLen", "")};
@@ -5640,6 +5658,18 @@ const AI_ACTS = [["understand", "💡 Understand it", "What it really says here,
   ["example", "＋ One more example", "A new sentence with the same grammar"],
   ["own", "✍ Try my own", "Say or type your own Japanese sentence and get feedback"]];
 const AI_LABEL = {understand: "💡 Understand it", grammar: "文 Grammar in context", translate: "訳 Natural translation", example: "＋ One more example"};
+// 🎨 wrap the Japanese of an AI answer: inside **bold** → the main term (blue), elsewhere → other Japanese (amber)
+function jpColor(el) {
+  const JP = /[\u3040-\u30ff\u4e00-\u9fff々ー〜～]+(?:[（(][\u3040-\u30ff]+[)）][\u3040-\u30ff\u4e00-\u9fff々ー〜～]*)*/g;
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+  while (w.nextNode()) nodes.push(w.currentNode);
+  for (const n of nodes) {
+    if (!/[\u3040-\u30ff\u4e00-\u9fff]/.test(n.nodeValue) || n.parentElement.closest(".jpt, code")) continue;
+    const main = !!n.parentElement.closest("b, strong");
+    const html = esc(n.nodeValue).replace(JP, m => `<span class="jpt ${main ? "main" : "other"}">${m}</span>`);
+    const span = document.createElement("span"); span.innerHTML = html; n.replaceWith(...span.childNodes);
+  }
+}
 function mdLite(t) {
   const lines = esc(t).split("\n"), out = []; let ul = false;
   const inl = x => x.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -5687,6 +5717,7 @@ function openAI(i, mode) {
       : m.role === "err" ? `<div class="msg err">${esc(m.text)}</div>`
       : `<div class="msg ai${m.open ? "" : " clip"}" data-k="${conv.msgs.indexOf(m)}">${mdLite(m.text)}</div>${m.open ? "" : `<div class="more"><button data-open="${conv.msgs.indexOf(m)}" title="Show the whole answer here">Show all ▾</button><button data-enl title="Read it in a big window">⤢ Enlarge</button></div>`}`).join("")
       + (conv.busy ? `<div class="think"><span class="plspin"></span> thinking… (about 5–15 s)</div>` : "");
+    convEl.querySelectorAll(".msg.ai").forEach(jpColor);          // 🎨 Japanese coloured like the Anki cards
     const lastAI = [...convEl.querySelectorAll(".msg.ai")].pop();   // a new answer: show its start, folded
     convEl.scrollTop = lastAI && !conv.busy ? lastAI.offsetTop - 4 : convEl.scrollHeight;
     convEl.querySelectorAll("[data-open], .msg.ai.clip").forEach(x => x.onclick = e => { e.stopPropagation();
