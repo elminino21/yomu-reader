@@ -42,6 +42,7 @@ import grammarpack  # 文 the grammar pack: grammar search + cards for the phone
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekly grammar check-in
 import voice      # 🎙 Koe voice recorder: transcripts + English/Spanish tidy-ups: /api/voice/*
+import lang_pt     # 🇧🇷 Brazilian Portuguese texts (texts.lang='pt'): sentences, words, grammar, dictionary, voice
 import listening  # 🎧 listening log (read-along, shadowing, audiobooks), kept apart from reading: /api/listen*
 
 HERE = Path(__file__).resolve().parent
@@ -313,7 +314,10 @@ _END = "。！？!?"
 
 def split_sentences(text):
     """-> list of (paragraph_no, sentence). A quote 「…」 stays with the words around it,
-    so 「行こう。」と言った。 is one sentence; a quote on its own line is its own sentence."""
+    so 「行こう。」と言った。 is one sentence; a quote on its own line is its own sentence.
+    🇧🇷 Portuguese prose (no Japanese in it) is split by lang_pt instead."""
+    if lang_pt.looks_pt(text):
+        return lang_pt.split_sentences(text)
     out = []
     paras = [p.strip() for p in re.split(r"\n+", text.replace("\r", "")) if p.strip()]
     for pno, p in enumerate(paras):
@@ -672,7 +676,8 @@ def init_db():
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(texts)")}
         for col, ddl in (("kind", "TEXT DEFAULT 'text'"), ("chapter", "INTEGER DEFAULT 0"), ("author", "TEXT"), ("level", "TEXT"),
-                         ("removed", "REAL"), ("kept", "INTEGER DEFAULT 0"), ("dropped", "REAL"), ("reread_from", "REAL")):
+                         ("removed", "REAL"), ("kept", "INTEGER DEFAULT 0"), ("dropped", "REAL"), ("reread_from", "REAL"),
+                         ("lang", "TEXT DEFAULT 'ja'")):
             if col not in cols:
                 c.execute(f"ALTER TABLE texts ADD COLUMN {col} {ddl}")
         rcols = {r[1] for r in c.execute("PRAGMA table_info(reads)")}
@@ -683,6 +688,10 @@ def init_db():
                 c.execute(f"ALTER TABLE reads ADD COLUMN {col} INTEGER")
         if "level" not in rcols:
             c.execute("ALTER TABLE reads ADD COLUMN level TEXT")
+        if "lang" not in rcols:
+            c.execute("ALTER TABLE reads ADD COLUMN lang TEXT")       # NULL = Japanese (everything before 🇧🇷)
+        # the Japanese reading numbers (stats, goal, streak, calendar) read this view, so Portuguese never mixes in
+        c.execute("CREATE VIEW IF NOT EXISTS reads_ja AS SELECT * FROM reads WHERE lang IS NULL OR lang='ja'")
         if "level" not in {r[1] for r in c.execute("PRAGMA table_info(chapters)")}:
             c.execute("ALTER TABLE chapters ADD COLUMN level TEXT")
         c.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
@@ -777,6 +786,8 @@ def start_bg_worker():
 
 def sentence_size(text):
     """(characters without spaces, words without punctuation) for reading totals."""
+    if not lang_pt._JA.search(text or ""):
+        return len(re.sub(r"\s", "", text or "")), len(re.findall(r"\w+", text or ""))
     words = sum(1 for t in tokenize(text) if t[4] not in ("補助記号", "空白"))
     return len(re.sub(r"\s", "", text)), words
 
@@ -1195,7 +1206,7 @@ def backfill_grammar_seen():
         if r and r[0] == GRAMMAR_MATCHER:
             return
         c.execute("DELETE FROM grammar_seen")       # counted by an older, looser matcher
-        reads = c.execute("SELECT text_id, chapter, idx, MIN(ts) ts FROM reads GROUP BY text_id, chapter, idx").fetchall()
+        reads = c.execute("SELECT text_id, chapter, idx, MIN(ts) ts FROM reads_ja GROUP BY text_id, chapter, idx").fetchall()
         cache, items = {}, []
         for r in reads:
             key = (r["text_id"], r["chapter"] or 0)
@@ -1242,7 +1253,7 @@ def known_history(days=365):
         if st == "studied":
             ev[day(IX.kanji_first.get(k, now))][0] += 1
     with db() as c:
-        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known'")}
+        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known' AND word NOT LIKE 'pt:%'")}
     for w, ts in marked.items():
         if IX.kanji.get(w) != "studied":          # a studied kanji is counted once
             ev[day(ts or now)][1] += 1
@@ -1267,7 +1278,7 @@ def known_words_stats():
     """Words you know: marked known, or learned through the 3 weekly checks; plus ones in progress."""
     need = CFG["confirm_needed"]
     with db() as c:
-        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known'")}
+        marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known' AND word NOT LIKE 'pt:%'")}
     learned, growing = {}, {}
     for w, ts in confirms_map().items():
         n = len(counted_confirms(ts))
@@ -1302,12 +1313,12 @@ def summary():
 
     def period(a, b):
         with db() as c:
-            r = c.execute("SELECT COUNT(*), COALESCE(SUM(words),0), COALESCE(SUM(chars),0) FROM reads WHERE ts>=? AND ts<?", (a, b)).fetchone()
-            mix = {x[0]: x[1] for x in c.execute("SELECT COALESCE(level,'-'), COUNT(*) FROM reads WHERE ts>=? AND ts<? GROUP BY 1", (a, b))}
-            known = c.execute("SELECT COUNT(*) FROM words WHERE state='known' AND ts>=? AND ts<?", (a, b)).fetchone()[0]
+            r = c.execute("SELECT COUNT(*), COALESCE(SUM(words),0), COALESCE(SUM(chars),0) FROM reads_ja WHERE ts>=? AND ts<?", (a, b)).fetchone()
+            mix = {x[0]: x[1] for x in c.execute("SELECT COALESCE(level,'-'), COUNT(*) FROM reads_ja WHERE ts>=? AND ts<? GROUP BY 1", (a, b))}
+            known = c.execute("SELECT COUNT(*) FROM words WHERE state='known' AND word NOT LIKE 'pt:%' AND ts>=? AND ts<?", (a, b)).fetchone()[0]
             conf = c.execute("SELECT COUNT(*) FROM confirms WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
             pts = c.execute("SELECT COUNT(DISTINCT point) FROM grammar_seen WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
-            days = c.execute("SELECT COUNT(DISTINCT date(ts - 4*3600, 'unixepoch', 'localtime')) FROM reads WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
+            days = c.execute("SELECT COUNT(DISTINCT date(ts - 4*3600, 'unixepoch', 'localtime')) FROM reads_ja WHERE ts>=? AND ts<?", (a, b)).fetchone()[0]
         mix.pop("-", None)
         return {"sentences": r[0], "words": r[1], "chars": r[2], "level_mix": mix, "marked_known": known,
                 "confirms": conf, "grammar_points": pts, "days": days}
@@ -1315,7 +1326,7 @@ def summary():
         log = []
         for r in c.execute("""SELECT date(r.ts - 4*3600, 'unixepoch', 'localtime') d, r.text_id, r.chapter, t.title, t.kind, t.removed,
                                      COUNT(*) n, COALESCE(SUM(r.chars),0) ch, MAX(r.level) lv
-                              FROM reads r JOIN texts t ON t.id = r.text_id WHERE r.ts >= ?
+                              FROM reads_ja r JOIN texts t ON t.id = r.text_id WHERE r.ts >= ?
                               GROUP BY d, r.text_id, r.chapter ORDER BY d DESC, MAX(r.ts) DESC""", (t_today - 13 * 86400,)):
             ct = None
             if r["kind"] in MULTI:
@@ -1344,7 +1355,7 @@ def daily_series(n=90):
     day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
     with db() as c:
         rows = c.execute(f"SELECT {day} d, COUNT(*) s, COALESCE(SUM(words),0) w, COALESCE(SUM(chars),0) ch "
-                         f"FROM reads WHERE ts > ? GROUP BY d", (time.time() - (n + 2) * 86400,)).fetchall()
+                         f"FROM reads_ja WHERE ts > ? GROUP BY d", (time.time() - (n + 2) * 86400,)).fetchall()
     by = {r["d"]: {"sentences": r["s"], "words": r["w"], "chars": r["ch"]} for r in rows}
     today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
     t0 = time.mktime(time.strptime(today, "%Y-%m-%d"))
@@ -1390,7 +1401,7 @@ def kanji_meet(limit=150):
     in everything you've imported and in what you've already read."""
     with db() as c:
         key = c.execute("SELECT COUNT(*), MAX(updated) FROM texts WHERE removed IS NULL").fetchone()
-        key = (tuple(key), IX.built, c.execute("SELECT COUNT(*) FROM reads").fetchone()[0])
+        key = (tuple(key), IX.built, c.execute("SELECT COUNT(*) FROM reads_ja").fetchone()[0])
         if _KANJI_MEET["key"] != key:
             lib, read = Counter(), Counter()
             bodies = [r[0] for r in c.execute("SELECT body FROM texts WHERE removed IS NULL AND kind NOT IN ('book','manga')")]
@@ -1398,14 +1409,14 @@ def kanji_meet(limit=150):
             for b in bodies:
                 lib.update(ch for ch in b if "\u4e00" <= ch <= "\u9fff")
             # what you've read: sentences marked read (once each)
-            for tid, chap in c.execute("SELECT DISTINCT text_id, chapter FROM reads").fetchall():
+            for tid, chap in c.execute("SELECT DISTINCT text_id, chapter FROM reads_ja").fetchall():
                 t = c.execute("SELECT kind, body FROM texts WHERE id=?", (tid,)).fetchone()
                 if not t:
                     continue
                 body = t["body"] if t["kind"] not in MULTI else (c.execute(
                     "SELECT body FROM chapters WHERE text_id=? AND idx=?", (tid, chap or 0)).fetchone() or [""])[0]
                 sents = split_sentences(body or "")
-                for (idx,) in c.execute("SELECT DISTINCT idx FROM reads WHERE text_id=? AND chapter IS ?", (tid, chap)):
+                for (idx,) in c.execute("SELECT DISTINCT idx FROM reads_ja WHERE text_id=? AND chapter IS ?", (tid, chap)):
                     if 0 <= idx < len(sents):
                         read.update(ch for ch in sents[idx][1] if "\u4e00" <= ch <= "\u9fff")
             _KANJI_MEET.update(key=key, data=(lib, read))
@@ -1463,7 +1474,7 @@ def reading_stats():
     day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
     with db() as c:
         rows = c.execute(f"SELECT {day} d, COUNT(*) s, COALESCE(SUM(words),0) w, COALESCE(SUM(chars),0) ch "
-                         f"FROM reads GROUP BY d ORDER BY d").fetchall()
+                         f"FROM reads_ja GROUP BY d ORDER BY d").fetchall()
     by = {r["d"]: {"sentences": r["s"], "words": r["w"], "chars": r["ch"]} for r in rows}
     today = time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600))
     t0 = time.mktime(time.strptime(today, "%Y-%m-%d"))
@@ -1484,7 +1495,7 @@ def reading_stats():
             break
     with db() as c:
         mix = {r[0]: r[1] for r in c.execute(
-            "SELECT COALESCE(level,'-'), COUNT(*) FROM reads WHERE ts > ? GROUP BY 1", (time.time() - 30 * 86400,))}
+            "SELECT COALESCE(level,'-'), COUNT(*) FROM reads_ja WHERE ts > ? GROUP BY 1", (time.time() - 30 * 86400,))}
     mix.pop("-", None)
     consistent = None
     if sum(mix.values()) >= 50:
@@ -1528,7 +1539,7 @@ def calendar_month(month=None):
     day = "date(ts - 4*3600, 'unixepoch', 'localtime')"
     def totals(c, a, b):
         r = c.execute(f"SELECT COUNT(*), COALESCE(SUM(words),0), COALESCE(SUM(chars),0), COUNT(DISTINCT {day}) "
-                      f"FROM reads WHERE {day} >= ? AND {day} < ?", (a, b)).fetchone()
+                      f"FROM reads_ja WHERE {day} >= ? AND {day} < ?", (a, b)).fetchone()
         f = dict(c.execute(f"SELECT CASE WHEN kind IN ('book','manga') THEN 'chapters' ELSE 'articles' END, COUNT(*) FROM finished "
                            f"WHERE {day} >= ? AND {day} < ? GROUP BY 1", (a, b)).fetchall())
         return {"sentences": r[0], "words": r[1], "chars": r[2], "days": r[3],
@@ -1537,7 +1548,7 @@ def calendar_month(month=None):
         days = {}
         for r in c.execute(f"""SELECT {day} d, r.text_id, r.chapter, t.title, t.kind, t.removed, COUNT(*) n,
                                       COALESCE(SUM(r.words),0) w, COALESCE(SUM(r.chars),0) ch, MAX(r.level) lv
-                               FROM reads r LEFT JOIN texts t ON t.id=r.text_id
+                               FROM reads_ja r LEFT JOIN texts t ON t.id=r.text_id
                                WHERE {day} >= ? AND {day} < ? GROUP BY d, r.text_id, r.chapter ORDER BY MIN(r.ts)""",
                            (first.isoformat(), nxt.isoformat())):
             dd = days.setdefault(r["d"], {"sentences": 0, "words": 0, "chars": 0, "items": [], "articles": 0, "chapters": 0})
@@ -1555,8 +1566,8 @@ def calendar_month(month=None):
                 days[r[0]]["chapters" if r[1] in MULTI else "articles"] += r[2]
         this, before = totals(c, first.isoformat(), nxt.isoformat()), totals(c, prv.isoformat(), first.isoformat())
         alltime = totals(c, "0000", "9999")
-        all_days = {r[0] for r in c.execute(f"SELECT DISTINCT {day} FROM reads")}
-        first_day = c.execute(f"SELECT MIN({day}) FROM reads").fetchone()[0]
+        all_days = {r[0] for r in c.execute(f"SELECT DISTINCT {day} FROM reads_ja")}
+        first_day = c.execute(f"SELECT MIN({day}) FROM reads_ja").fetchone()[0]
     cur_streak, longest = _streaks(all_days)
     return {"month": f"{y:04d}-{m:02d}", "title": first.strftime("%B %Y"), "today": today,
             "prev": prv.strftime("%Y-%m"), "next": nxt.strftime("%Y-%m") if nxt.isoformat() <= today else None,
@@ -1600,7 +1611,7 @@ def confirm_summary():
 
 def manual_words_known():
     try:
-        return [w for w, st in manual_words().items() if st == "known"]
+        return [w for w, st in manual_words().items() if st == "known" and not w.startswith(lang_pt.KEY)]
     except sqlite3.Error:
         return []
 
@@ -1912,15 +1923,23 @@ def text_payload(tid, ch=None):
             sp = sync_payload(c, tid, ch)
             if sp:
                 extra["sync"] = sp
-    manual, conf = manual_words(), confirms_map()
-    mread = {**book_readings(tid), **manual_readings()}
-    nm = names_for(tid)
-    return {"id": tid, "keep_days": CFG["link_keep_days"], "kind": t["kind"], "title": t["title"], "source": t["source"], "status": t["status"], "level": t["level"],
+    lang = (t["lang"] if "lang" in t.keys() else None) or "ja"
+    if lang == "pt":
+        with db() as c:
+            known = lang_pt.known_words(c)
+        toks = lang_pt.render_sentences([s for _, s in sents], known)
+        rendered = [{"i": i, "p": p, "text": s, "reads": read.get(i, 0), "toks": toks[i]} for i, (p, s) in enumerate(sents)]
+    else:
+        manual, conf = manual_words(), confirms_map()
+        mread = {**book_readings(tid), **manual_readings()}
+        nm = names_for(tid)
+        rendered = [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
+                     "toks": render_sentence(s, manual, mread, conf, nm)} for i, (p, s) in enumerate(sents)]
+    return {"id": tid, "lang": lang, "keep_days": CFG["link_keep_days"], "kind": t["kind"], "title": t["title"], "source": t["source"], "status": t["status"], "level": t["level"],
             "position": saved[0] if saved else (t["position"] if same_ch else 0), "offset": saved[1] if saved else 0, "pin": pin[0] if pin else None, "pin_hi": pin[1] if pin else None,
             "rereading": bool(t["reread_from"] and fin[0] and (fin[1] or 0) < t["reread_from"]), "dropped": t["status"] == "dropped",
             "finished_n": fin[0], "finished_at": fin[1], "kept": bool(t["kept"]), "is_link": is_link(t["source"]), "stats": stats, **extra,
-            "sentences": [{"i": i, "p": p, "text": s, "reads": read.get(i, 0),
-                           "toks": render_sentence(s, manual, mread, conf, nm)} for i, (p, s) in enumerate(sents)]}
+            "sentences": rendered}
 
 
 def last_pin(c, tid):
@@ -2575,7 +2594,7 @@ def audio_for(title):
 def known_sig():
     """Changes whenever what counts as known changes (kanji studied, words marked, weekly checks)."""
     with db() as c:
-        marked = c.execute("SELECT COUNT(*), COALESCE(MAX(ts),0) FROM words").fetchone()
+        marked = c.execute("SELECT COUNT(*), COALESCE(MAX(ts),0) FROM words WHERE word NOT LIKE 'pt:%'").fetchone()
         conf = c.execute("SELECT COUNT(*) FROM confirms").fetchone()[0]
     return f"{sum(v == 'studied' for v in IX.kanji.values())}-{marked[0]}-{int(marked[1])}-{conf}"
 
@@ -2611,7 +2630,7 @@ def known_pct_loop():
             with db() as c:
                 todo = [r[0] for r in c.execute(
                     "SELECT t.id FROM texts t LEFT JOIN known_pct k ON k.text_id=t.id WHERE t.removed IS NULL "
-                    "AND t.kind IN ('book','manga') AND (k.sig IS NULL OR k.sig != ?) ORDER BY t.updated DESC", (sig,))]
+                    "AND t.kind IN ('book','manga') AND COALESCE(t.lang,'ja')='ja' AND (k.sig IS NULL OR k.sig != ?) ORDER BY t.updated DESC", (sig,))]
             if todo:
                 manual, confirms = manual_words(), confirms_map()
                 for tid in todo:
@@ -2700,7 +2719,7 @@ def grammar_lib_loop():
                     c.execute("DELETE FROM grammar_lib_ex")
                     c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('grammar_lib_ex_sig', ?)", (sig,))
                 todo = [r[0] for r in c.execute(
-                    "SELECT t.id FROM texts t LEFT JOIN grammar_lib_done d ON d.text_id=t.id WHERE t.removed IS NULL "
+                    "SELECT t.id FROM texts t LEFT JOIN grammar_lib_done d ON d.text_id=t.id WHERE t.removed IS NULL AND COALESCE(t.lang,'ja')='ja' "
                     "AND t.kind IN ('book','manga') AND (d.sig IS NULL OR d.sig != ?) ORDER BY t.updated DESC", (sig,))]
                 ex_n = Counter(r[0] for r in c.execute("SELECT point FROM grammar_lib_ex"))
             for tid in todo:
@@ -3721,16 +3740,22 @@ def import_book(name, data, source):
     chapters = finish_chapters(secs)
     if not chapters:
         raise ValueError("no Japanese text found")
+    sample = "\n".join(b for _, b in chapters[:3])[:20000]
+    lang = "pt" if lang_pt.looks_pt(sample) else "ja"
+    if lang == "pt":
+        found = {}
+        chapters = [(re.sub(r"^第(\d+)章", r"Capítulo \1", t), b) for t, b in chapters]
     now = time.time()
     with db() as c:
         old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (source,)).fetchone()
         if old:
             return {"id": old["id"], "existing": True, "title": title}
-        cur = c.execute("INSERT INTO texts(title, body, source, created, updated, kind, author) VALUES(?,?,?,?,?,?,?)",
-                        (title, "", source, now, now, "book", author))
+        cur = c.execute("INSERT INTO texts(title, body, source, created, updated, kind, author, lang, level) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (title, "", source, now, now, "book", author, lang, "-" if lang != "ja" else None))
         tid = cur.lastrowid
-        c.executemany("INSERT INTO chapters(text_id, idx, title, body, n_sent, chars) VALUES(?,?,?,?,?,?)",
-                      [(tid, i, t, b, len(split_sentences(b)), len(re.sub(r"\s", "", b))) for i, (t, b) in enumerate(chapters)])
+        c.executemany("INSERT INTO chapters(text_id, idx, title, body, n_sent, chars, level) VALUES(?,?,?,?,?,?,?)",
+                      [(tid, i, t, b, len(split_sentences(b)), len(re.sub(r"\s", "", b)), "-" if lang != "ja" else None)
+                       for i, (t, b) in enumerate(chapters)])
         c.executemany("INSERT OR REPLACE INTO book_readings(text_id, surface, reading) VALUES(?,?,?)",
                       [(tid, k, v) for k, v in found.items()])
     threading.Thread(target=ensure_levels, daemon=True).start()
@@ -3743,7 +3768,7 @@ def import_book(name, data, source):
                 c.execute("INSERT OR REPLACE INTO book_meta(text_id, description) VALUES(?,?)", (tid, epub_description(data)))
         except Exception:  # noqa: BLE001
             pass
-    return {"id": tid, "title": title, "chapters": len(chapters), "readings": len(found)}
+    return {"id": tid, "title": title, "chapters": len(chapters), "readings": len(found), "lang": lang}
 
 
 def fetch_url(url):
@@ -4841,6 +4866,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                         st = text_stats(c, r["id"], len(split_sentences(r["body"])))
                         chars, extra = len(re.sub(r"\s", "", r["body"])), {}
                     extra["kept"] = bool(r["kept"])
+                    if (r["lang"] or "ja") != "ja":
+                        extra["lang"] = r["lang"]
                     g = ai_all.get(f"t{r['id']}")
                     if g and g.get("genre"):
                         extra["genre"] = g["genre"]
@@ -5054,10 +5081,12 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                     lvl = (c.execute("SELECT level FROM chapters WHERE text_id=? AND idx=?", (tid, ch)).fetchone() if book
                            else c.execute("SELECT level FROM texts WHERE id=?", (tid,)).fetchone())
                     lvl = lvl[0] if lvl else None
-                    c.executemany("INSERT INTO reads(text_id, chapter, idx, ts, chars, words, level) VALUES(?,?,?,?,?,?,?)",
-                                  [r + (lvl,) for r in rows])
+                    tlang = (c.execute("SELECT lang FROM texts WHERE id=?", (tid,)).fetchone() or ["ja"])[0] or "ja"
+                    c.executemany("INSERT INTO reads(text_id, chapter, idx, ts, chars, words, level, lang) VALUES(?,?,?,?,?,?,?,?)",
+                                  [r + (lvl, None if tlang == "ja" else tlang) for r in rows])
                     items = [(tid, ch, i, sents[i], now) for i in idxs if 0 <= i < len(sents)]
-                    threading.Thread(target=record_grammar_seen, args=(items,), daemon=True).start()
+                    if tlang == "ja":
+                        threading.Thread(target=record_grammar_seen, args=(items,), daemon=True).start()
                     unique = text_stats(c, tid, n_all)["read_unique"]
                     c.execute("UPDATE texts SET status=?, dropped=NULL, updated=? WHERE id=?",
                               ("read" if unique >= n_all else "in_progress", now, tid))
@@ -5300,6 +5329,19 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/grammar/point":
             d = grammar_detail(q["point"])
             return self.send(200 if d else 404, d or {"error": "unknown point"})
+        # ---- 🇧🇷 Portuguese texts
+        if p == "/api/define_pt":
+            return self.send(200, lang_pt.define(DATA / "dict_pt.db", q.get("l", ""), q.get("s", "")))
+        if p == "/api/pt_audio":
+            try:
+                return self.send(200, lang_pt.tts(DATA / "cache" / "tts_pt", q.get("t", ""), q.get("rate")), "audio/mpeg")
+            except RuntimeError as ex:
+                return self.send(503, {"error": str(ex)})
+        if p == "/api/grammar_pt":
+            return self.send(200, {"points": lang_pt.match_grammar(q.get("s", ""))})
+        if p == "/api/grammar_pt/points":
+            return self.send(200, {"points": [{k: x.get(k) for k in ("id", "punto", "nivel", "significado", "explicacion", "contraste",
+                                                                     "ejemplos", "relacionados")} for x in lang_pt.grammar_points()]})
         if p == "/api/define":
             try:
                 return self.send(200, define([q.get("d"), q.get("s"), q.get("w")], q.get("r")))
@@ -5355,6 +5397,11 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             self.end_headers(); self.wfile.write(data)
             return
         if p == "/api/audio":
+            if not lang_pt._JA.search(q.get("text", "")) and re.search(r"[A-Za-zÀ-ú]{2}", q.get("text", "")):
+                try:              # 🇧🇷 a Portuguese sentence: the Brazilian voice
+                    return self.send(200, lang_pt.tts(DATA / "cache" / "tts_pt", q["text"]), "audio/mpeg")
+                except RuntimeError as ex:
+                    return self.send(503, {"error": str(ex)})
             try:
                 return self.send(200, synth(q["text"]), "audio/wav")
             except OSError as ex:

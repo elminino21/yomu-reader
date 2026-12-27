@@ -450,7 +450,7 @@ def checkin(fresh=False):
         scanned = c.execute("SELECT COUNT(*) FROM grammar_lib_done d JOIN texts t ON t.id=d.text_id WHERE t.removed IS NULL").fetchone()[0]
         kept = {r[0] for r in c.execute("SELECT point FROM grammar_decisions WHERE decision='keep' AND until>?", (now,))}
         watch = {r[0] for r in c.execute("SELECT point FROM grammar_reset_watch")}
-        read_books = c.execute("SELECT COUNT(DISTINCT text_id) FROM reads WHERE ts>?", (now - cf["seen_days"] * DAY,)).fetchone()[0]
+        read_books = c.execute("SELECT COUNT(DISTINCT text_id) FROM reads_ja WHERE ts>?", (now - cf["seen_days"] * DAY,)).fetchone()[0]
         cur = c.execute("SELECT id, title FROM texts WHERE removed IS NULL AND kind IN ('book','manga') AND status='in_progress' "
                         "ORDER BY updated DESC LIMIT 1").fetchone()
         cur_pts = [r[0] for r in c.execute("SELECT point FROM grammar_lib WHERE text_id=?", (cur[0],))] if cur else []

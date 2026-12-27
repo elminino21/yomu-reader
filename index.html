@@ -341,6 +341,11 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .plset{display:flex;flex-direction:column;gap:4px;min-width:0}.plit{overflow-wrap:anywhere}
 .plkeep{font-size:11px;padding:0 6px;opacity:.45;margin-left:4px}.plkeep.on{opacity:1;border-color:var(--fg)}
 .text{font:var(--fs,20px)/var(--lh,2.35) "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+/* 🇧🇷 Portuguese: a Latin book face, normal line height, words you don't know yet faintly underlined when "show level" is on */
+.text.lang-pt{font-family:"Iowan Old Style","Palatino","Georgia",serif!important;line-height:1.75;text-align:left}
+.text.lang-pt .w.pt{cursor:pointer;border-radius:3px}.text.lang-pt .w.pt:hover{background:var(--hl,rgba(224,144,95,.15))}
+.text.lang-pt .w.ptu{text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
+.text.lang-pt p.q{text-indent:0}
 .text.font-gothic{font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
 .text.kn-color .w.kw{color:var(--known)}
 .text.kn-underline .w.kw{text-decoration:underline solid color-mix(in srgb,var(--known) 70%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.28em}
@@ -1127,7 +1132,7 @@ let jlLevel = store.get("jlLevel", "N2");
 let textFont = store.get("textFont", "mincho");   // mincho | gothic
 let lineGap = store.get("lineGap", 2.35);
 const LVN = {N5: 5, N4: 4, N3: 3, N2: 2, N1: 1};
-const textCls = () => `${showUk ? "" : " nouk"} kn-${knownStyle} font-${textFont}`;
+const textCls = () => `${showUk ? "" : " nouk"} kn-${knownStyle} font-${textFont}${cur && cur.lang && cur.lang !== "ja" ? " lang-" + cur.lang : ""}`;
 
 // ------------------------------------------------------------ sidebar
 // 📲 in the phone app: "Last synced 5 min ago · 4 books · 3 manga · 1 audiobook · 6.2 GB of 15 GB", downloads, problems
@@ -2344,6 +2349,8 @@ function showNew() {
 
 // ------------------------------------------------------------ reading view
 function wordHTML(t) {
+  if (t.pt) return t.name ? esc(t.s)        // 🇧🇷 Portuguese: plain words, the ones you know dimmed like known Japanese ones
+    : `<span class="w pt${t.known ? " kw" : ""}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;   // a person's name: plain
@@ -2380,13 +2387,13 @@ function chapterNav(d, where) {
   if (d.kind !== "book") return "";
   const ch = d.chapter, n = d.chapters.length;
   return `<div class="chnav">
-    <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""} title="Previous chapter">← 前の章</button>
+    <button data-ch="${ch - 1}" ${ch <= 0 ? "disabled" : ""} title="Previous chapter">← ${cur.lang === "pt" ? "Anterior" : "前の章"}</button>
     <button class="chlist" title="All chapters, with what you've read">☰</button>
     <select class="chsel" aria-label="Chapter">${d.chapters.map(c => `<option value="${c.i}" ${c.i === ch ? "selected" : ""}>${c.read >= c.n && c.n ? "✓ " : ""}${esc(c.title)}</option>`).join("")}</select>
     <span class="sp"></span>
-    ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1" title="Mark this chapter read and open the next one">Read ✓ · 次の章 →</button>` : ""}
+    ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1" title="Mark this chapter read and open the next one">Read ✓ · ${cur.lang === "pt" ? "Siguiente" : "次の章"} →</button>` : ""}
     ${ch >= n - 1 && nextVolume(d) ? `<button class="primary" data-nextvol="${nextVolume(d).id}" title="Open ${esc(nextVolume(d).title)}">次の巻 → ${esc(nextVolume(d).title.slice(0, 24))}</button>`
-      : `<button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">次の章 →</button>`}</div>`;
+      : `<button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">${cur.lang === "pt" ? "Siguiente" : "次の章"} →</button>`}</div>`;
 }
 // 📜 👥 🔑 one side panel for the reading helpers
 function helperPanel(title, html) {
@@ -5756,8 +5763,33 @@ async function refreshAfterWord(t, known) {
     if (x.w && (x.w === t.w || x.s === t.s)) { x.known = known; x.st = known ? "known" : "unknown"; }
   PV.cueI = -2; onTime();
 }
+// 🇧🇷 a Portuguese word: dictionary form, Spanish meaning first (English when Wiktionary has no Spanish one), the
+// Brazilian voice, Mark known
+const PT_POS = {NOUN: "sustantivo", VERB: "verbo", AUX: "verbo auxiliar", ADJ: "adjetivo", ADV: "adverbio", PRON: "pronombre", DET: "determinante",
+  ADP: "preposición", CCONJ: "conjunción", SCONJ: "conjunción", INTJ: "interjección", NUM: "número"};
+function ptPop(wEl, t) {
+  const p = placePop(wEl, `<div class="big">${esc(t.s)}<button class="say" data-say title="Escuchar">${SPK_SVG}</button></div>
+    <div class="rd">${t.d && t.d !== t.s.toLowerCase() ? `${esc(t.d)} · ` : ""}${esc(PT_POS[t.pos] || t.pos || "")}</div>
+    <div class="why ${t.known ? "k" : ""}">${t.known ? "✓ la conoces" : "nueva"}</div>
+    <div class="row">${t.known ? `<button data-a="unknown">😕 Ya no la recuerdo</button>` : `<button data-a="known" class="primary">✓ La conozco</button>`}</div>
+    <div class="defs"><div class="ld sm"><i class="spin"></i></div></div>`);
+  p.querySelector("[data-say]").onclick = e => { e.stopPropagation(); wordAudio?.pause(); wordAudio = new Audio("/api/pt_audio?t=" + encodeURIComponent(t.s)); wordAudio.play().catch(() => {}); };
+  api(`/api/define_pt?l=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}`).then(d => {
+    if (pop !== p) return;
+    p.querySelector(".defs").innerHTML = d.entries.length ? d.entries.map(e => `<div class="ent"><div class="hw">${esc(e.term)} <small>${esc(e.pos || "")}</small></div>
+      <ol>${(e.es.length ? e.es : e.en).map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.es.length && e.en.length ? `<div class="hint">EN: ${esc(e.en.slice(0, 2).join(" · "))}</div>` : ""}</div>`).join("")
+      + `<div class="hint">Wiktionary (CC BY-SA)</div>` : `<div class="empty">${d.missing ? "Diccionario no instalado (tools/import_pt_dict.py)." : "No está en el diccionario."}</div>`;
+  }).catch(e => { p.querySelector(".defs").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  p.querySelectorAll("button[data-a]").forEach(b => b.onclick = async e => {
+    e.stopPropagation(); const a = b.dataset.a;
+    await api("/api/word", {word: t.w, state: a});
+    if (a === "known") sparkle(wEl);
+    closePop(); await refreshAfterWord(t, a === "known"); toast(a === "known" ? `${t.d || t.s} ✓` : `${t.d || t.s}: otra vez nueva`);
+  });
+}
 function wordPop(wEl) {
   const t = tokenFor(wEl);
+  if (t.pt) return ptPop(wEl, t);
   if (t.name) return namePop(wEl, t);
   { const sEl = wEl.closest(".s"), i = sEl ? +sEl.dataset.i : null;      // remember what you look up
     api("/api/lookup", {word: t.w || t.s, surface: t.s, reading: t.r, text_id: cur.id, chapter: cur.chapter || 0, idx: i,
