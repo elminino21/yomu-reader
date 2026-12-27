@@ -590,7 +590,7 @@ a{color:var(--accent)}
 .kwords li.here{background:var(--kn-bg)}
 .kwords .kw{font:600 15px "Hiragino Mincho ProN",serif;white-space:nowrap}.kwords .kr{color:var(--muted);white-space:nowrap}
 .kwords .km{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kwords .kplay{border:none;padding:0 2px;font-size:10px;color:var(--muted)}.kwords .kplay:hover{color:var(--accent)}
+.kwords .say.kplay{width:22px;height:22px;margin:0 2px 0 0;flex:none;align-self:center}.kwords .say.kplay svg{width:12px;height:12px}
 .kmore{font-size:12px}
 .pop.kbig{max-width:min(640px,calc(100vw - 24px));width:640px;padding:18px 20px;max-height:calc(100vh - 32px);overflow:auto}
 .pop.kbig .kchar{font-size:120px;padding:8px 14px}
@@ -1149,6 +1149,17 @@ html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native
 .artrow .atx b{font-size:15px}.artrow .atx small{font-size:12px;color:var(--muted);line-height:1.35}.artrow .ahow{opacity:.85}
 .artrow a.btn{display:inline-block;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;font-size:13px;line-height:24px;background:var(--panel)}
 .artrow .abtns{display:flex;flex-direction:column;gap:6px;flex:none}.artrow .abtns .btn,.artrow .abtns button{min-height:38px;padding:6px 12px;text-align:center;white-space:nowrap}
+
+/* 🔊 sound buttons: a turning ring while the audio is fetched / made, a pulsing speaker while it speaks */
+.snd-load,.snd-speak{position:relative}
+.snd-load svg{opacity:.45}
+.snd-load::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent);animation:sndspin .7s linear infinite;pointer-events:none}
+.snd-speak{animation:sndpulse 1.1s ease-in-out infinite}
+.snd-speak svg path:last-child{animation:sndwave .9s ease-in-out infinite;transform-origin:30% 50%}
+@keyframes sndspin{to{transform:rotate(360deg)}}
+@keyframes sndpulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 0%,transparent)}}
+@keyframes sndwave{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.snd-load::after{animation-duration:2s}.snd-speak,.snd-speak svg path:last-child{animation:none}}
 </style>
 </head>
 <body>
@@ -5458,7 +5469,7 @@ async function ptFillGrammar(i, panel, showHidden) {
     box.hidden = false;
     box.innerHTML = `<div class="ptexp">${d.explicacion}</div>${d.contraste ? `<div class="ptvs"><b>vs. español</b> · ${d.contraste}</div>` : ""}
       ${(d.ejemplos || []).map(x => `<div class="ptex"><button class="say" data-t="${esc(x.pt)}">${SPK_SVG}</button><span>${esc(x.pt).replace(esc(x.marca || "\u0000"), `<mark class="gp">${esc(x.marca || "")}</mark>`)}<br><small>${esc(x.es)}</small></span></div>`).join("")}`;
-    box.querySelectorAll("[data-t]").forEach(b => b.onclick = e => { e.stopPropagation(); gpSay("/api/pt_audio?t=" + encodeURIComponent(b.dataset.t)); });
+    box.querySelectorAll("[data-t]").forEach(b => b.onclick = e => { e.stopPropagation(); gpSay("/api/pt_audio?t=" + encodeURIComponent(b.dataset.t), b); });
   });
 }
 
@@ -5594,7 +5605,7 @@ async function expandGrammar(i) {
     if (exEl) { exEl.innerHTML = d.explain; exEl.querySelectorAll("details").forEach(x => { if (/related/i.test(x.querySelector("summary")?.textContent || "")) x.remove(); }); styleExplain(exEl, d.point); }
     bindWeak(box, () => { delete cache[point]; show(point, alts, fromRel); });
     box.querySelectorAll(".say").forEach(b => b.onclick = () => { const x = ex[+b.dataset.k];
-      gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp)); });
+      gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp), b); });
     box.querySelector(".gxmore")?.addEventListener("click", e => { box.querySelectorAll(".gex.more").forEach(x => x.hidden = false); e.target.remove(); });
     box.querySelectorAll("[data-rp]").forEach(a => a.onclick = e => { e.preventDefault(); trail.push(d.point); show(a.dataset.rp, [], true); box.scrollIntoView({block: "start"}); });
     box.querySelector(".gxbackp")?.addEventListener("click", () => { const prev = trail.pop(); show(prev, [], trail.length > 0); });
@@ -6173,10 +6184,10 @@ const enHL = x => { const t = x.en || ""; if (!x.en_spans || !x.en_spans.length)
 const SPK_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const exJP = x => !x.toks ? markSpans(x)
   : x.toks.map(t => { const h = wordHTML(t); return (x.spans || []).some(([b, e]) => t.b < e && t.e > b) ? `<mark class="gp">${h}</mark>` : h; }).join("");
-function gpSay(url) {
+function gpSay(url, btn) {
   GP.audio?.pause();
-  GP.audio = new Audio(url);
-  GP.audio.play().catch(() => toast("Couldn't play it (Anki or VOICEVOX not reachable?)"));
+  GP.audio = btn ? sndTrack(btn, new Audio(url)) : new Audio(url);
+  GP.audio.play().catch(() => { sndState(btn, null); toast("Couldn't play it (Anki or VOICEVOX not reachable?)"); });
 }
 const mixLine = m => m && m.total ? `last ${m.days} days: Again ${m.again} · Hard ${m.hard} · Good ${m.good} · Easy ${m.easy}` : "no answers in the last 60 days";
 const STATE_TXT = {solid: "solid", struggling: "struggling", neutral: "mixed", few: "too few answers"};
@@ -6256,9 +6267,9 @@ async function showGrammarPage(point) {
   root.querySelector("[data-comf]").onclick = async () => { if (!d.hidden && !confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back any time. Anki doesn't change.)`)) return; await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
   root.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
     const x = ex[+b.dataset.ex];
-    gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp));
+    gpSay(x.sounds && x.sounds.length ? "/api/anki_media/" + encodeURIComponent(x.sounds[0]) : "/api/audio?text=" + encodeURIComponent(x.jp), b);
   });
-  root.querySelectorAll("[data-bk]").forEach(b => b.onclick = () => gpSay("/api/audio?text=" + encodeURIComponent(bk[+b.dataset.bk].jp)));
+  root.querySelectorAll("[data-bk]").forEach(b => b.onclick = () => gpSay("/api/audio?text=" + encodeURIComponent(bk[+b.dataset.bk].jp), b));
   root.querySelectorAll("a[data-goto]").forEach(l => l.onclick = async e => { e.preventDefault();
     await openText(+l.dataset.goto, false, +l.dataset.ch); setTimeout(() => $("#s" + l.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
   root.querySelectorAll("a[data-nid]").forEach(l => l.onclick = e => { e.preventDefault(); api("/api/open_note?nid=" + l.dataset.nid).then(() => toast("Opened in Anki's browser")).catch(err => toast(err.message)); });
@@ -6582,19 +6593,36 @@ async function kanjiHistory(box, k) {
     <div class="hint">${ja ? "出典" : "Sources"}: ${(d.sources || []).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split("/wiki/")[1] || u))}</a>`).join(", ")} (Wiktionary)</div>`;
 }
 
+// 🔊 every pronounce button shows what it's doing: a turning ring while the sound is fetched / made (VOICEVOX, Anki),
+// then the speaker pulses while it's speaking; one at a time
+let sndCur = null;
+function sndState(btn, st) {
+  if (!btn) return;
+  btn.classList.toggle("snd-load", st === "load"); btn.classList.toggle("snd-speak", st === "speak");
+  btn.setAttribute("aria-busy", st === "load" ? "true" : "false");
+}
+function sndTrack(btn, audio) {
+  if (sndCur && sndCur.btn !== btn) sndState(sndCur.btn, null);
+  sndCur = {btn, audio};
+  sndState(btn, "load");
+  audio.addEventListener("playing", () => { if (sndCur?.audio === audio) sndState(btn, "speak"); });
+  ["ended", "pause", "error"].forEach(ev => audio.addEventListener(ev, () => { if (sndCur?.audio === audio) sndState(btn, null); }));
+  return audio;
+}
 // 🔊 word pronunciation: native recording (JapanesePod101, like Yomitan) or VOICEVOX
 let wordAudio = null;
 async function sayWord(btn, word, reading) {
   wordAudio?.pause();
-  btn.classList.add("busy");
+  if (sndCur && sndCur.btn !== btn) { sndCur.audio?.pause?.(); sndState(sndCur.btn, null); }
+  sndCur = {btn, audio: null}; sndState(btn, "load");
   try {
     const r = await fetch(`/api/word_audio?w=${encodeURIComponent(word)}${reading ? "&r=" + encodeURIComponent(reading) : ""}`);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     btn.title = "Pronounce · " + (r.headers.get("X-Audio-Source") || "");
-    wordAudio = new Audio(URL.createObjectURL(await r.blob()));
+    if (sndCur?.btn !== btn) return;                      // another button was pressed meanwhile
+    wordAudio = sndTrack(btn, new Audio(URL.createObjectURL(await r.blob())));
     await wordAudio.play();
-  } catch (e) { toast("No audio: " + e.message); }
-  btn.classList.remove("busy");
+  } catch (e) { sndState(btn, null); toast("No audio: " + e.message); }
 }
 const sayBtn = `<button class="say" data-say title="Pronounce (dictionary form)">${SPK_SVG}</button>`;
 const wordLv = t => t.lv ? lvBadge(t.lv, true) : `<span class="lvb none" title="This word isn't on the JLPT word lists">no JLPT level</span>`;
@@ -6638,7 +6666,7 @@ function ptPop(wEl, t) {
     <div class="why ${t.known ? "k" : ""}">${t.known ? "✓ la conoces" : "nueva"}</div>
     <div class="row">${t.known ? `<button data-a="unknown">😕 Ya no la recuerdo</button>` : `<button data-a="known" class="primary">✓ La conozco</button>`}</div>
     <div class="defs"><div class="ld sm"><i class="spin"></i></div></div>`);
-  p.querySelector("[data-say]").onclick = e => { e.stopPropagation(); wordAudio?.pause(); wordAudio = new Audio("/api/pt_audio?t=" + encodeURIComponent(t.s)); wordAudio.play().catch(() => {}); };
+  p.querySelector("[data-say]").onclick = e => { e.stopPropagation(); wordAudio?.pause(); wordAudio = sndTrack(e.currentTarget, new Audio("/api/pt_audio?t=" + encodeURIComponent(t.s))); wordAudio.play().catch(() => sndState(e.currentTarget, null)); };
   api(`/api/define_pt?l=${encodeURIComponent(t.d || "")}&s=${encodeURIComponent(t.s)}`).then(d => {
     if (pop !== p) return;
     p.querySelector(".defs").innerHTML = d.entries.length ? d.entries.map(e => `<div class="ent"><div class="hw">${esc(e.term)} <small>${esc(e.pos || "")}</small></div>
@@ -6787,7 +6815,7 @@ function renderKanji(p, d, kEl) {
     ${(d.mnemonics || []).slice(0, kanjiBig ? 4 : 2).map(m => `<div class="mn ${m.mine ? "mine" : ""}">${esc(m.text)}<br><small>${m.mine ? "your story" : esc(m.author ? "Koohii · " + m.author : "Koohii")}</small></div>`).join("") || (d.status !== "missing" ? `<div class="empty">No mnemonic on this card yet.</div>` : "")}
     ${words.length ? `<div class="ksec">Words on your card${inText.size ? ` <span class="hint">· ◆ = in this text</span>` : ""}</div>
       <ul class="kwords">${words.slice(0, kanjiBig ? 16 : 4).map(w => `<li class="${inText.has(w.w) ? "here" : ""}">
-        <button class="kplay" data-say="${esc(w.w)}" title="Listen">▶</button>
+        <button class="say kplay" data-kw="${esc(w.w)}" data-kr="${esc(w.r || "")}" title="Listen" aria-label="Listen to ${esc(w.w)}">${SPK_SVG}</button>
         <span class="kw">${inText.has(w.w) ? "◆ " : ""}${esc(w.w)}</span><span class="kr">${esc(w.r)}</span>
         ${w.lv ? `<span class="lvb${LVN[w.lv] >= 3 ? " easy" : ""}">${esc(w.lv)}</span>` : ""}<span class="km">${esc(w.m)}</span></li>`).join("")}</ul>
       ${!kanjiBig && words.length > 4 ? `<a href="#" class="kmore">+${words.length - 4} more words…</a>` : ""}` : ""}
@@ -6802,7 +6830,7 @@ function renderKanji(p, d, kEl) {
   const kh = p.querySelector(".khist");
   kh.addEventListener("toggle", () => { if (kh.open && !kh.dataset.done) { kh.dataset.done = 1; kanjiHistory(kh.querySelector(".khbox"), d.k); } });
   p.querySelector(".kmore")?.addEventListener("click", toggle);
-  p.querySelectorAll(".kplay").forEach(b => b.onclick = () => new Audio("/api/audio?text=" + encodeURIComponent(b.dataset.say)).play().catch(() => toast("VOICEVOX not reachable")));
+  p.querySelectorAll(".kplay").forEach(b => b.onclick = e => { e.stopPropagation(); sayWord(b, b.dataset.kw, b.dataset.kr); });
   p.querySelector("button[data-nid]")?.addEventListener("click", () => api("/api/open_note?nid=" + d.nid).then(() => toast("Opened in Anki's browser")));
   p.querySelector("#kadd")?.addEventListener("click", async e => {
     e.stopPropagation();
@@ -6890,6 +6918,9 @@ document.addEventListener("click", e => {
   const ctl = e.target.closest(".ctl .b");
   if (ctl) { const i = +ctl.parentElement.dataset.i; return ctl.parentElement.classList.contains("menuon") ? closePop() : sentenceMenu(i, ctl); }
   if (e.target.closest(".pop")) return;
+  // a grammar / AI panel is open and you tapped somewhere else: just close it (that tap does nothing else)
+  if (!e.target.closest(".gpanel, #dock, .bcard-back, .cp-back, #aiBack, #player, #np, #fsui, aside, button, a, input, select, textarea")
+      && [...document.querySelectorAll(".gpanel")].some(g => !g.closest("#dock"))) { closePop(); closeGrammar(); return; }
   const kj = e.target.closest(".kj");
   if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
   const w = e.target.closest(".w");
