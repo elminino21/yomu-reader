@@ -3876,6 +3876,31 @@ def import_book(name, data, source):
     return {"id": tid, "title": title, "chapters": len(chapters), "readings": len(found), "lang": lang}
 
 
+WEB_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+
+def _web_novel(url, t, found):
+    """📖 Web-novel chapters (小説家になろう / カクヨム): the chapter's own lines, which are short (dialogue), so the
+    generic "paragraphs with 15+ kana" rule would throw them away. Returns (title, lines) or None for other pages."""
+    if re.match(r"^https?://ncode\.syosetu\.com/n\w+/\d+", url):
+        lines = re.findall(r'<p id="L\d+"[^>]*>(.*?)</p>', t, re.S)
+        tt = re.search(r"<title>(.*?)</title>", t, re.S)           # 「作品名 - 話のタイトル」
+        parts = html.unescape(tt.group(1)).split(" - ", 1) if tt else []
+        novel = re.match(r"(.*)", parts[0]) if parts else None
+        sub = re.match(r"(.*)", parts[1]) if len(parts) > 1 else None
+    elif re.match(r"^https?://kakuyomu\.jp/works/\d+/episodes/\d+", url):
+        m = re.search(r'class="widget-episodeBody[^"]*"[^>]*>(.*?)</div>', t, re.S)
+        lines = re.findall(r"<p[^>]*>(.*?)</p>", m.group(1), re.S) if m else []
+        novel = re.search(r'id="contentMain-header-workTitle"[^>]*>(.*?)</', t, re.S) or re.search(r'class="[^"]*workTitle[^"]*"[^>]*>(.*?)</', t, re.S)
+        sub = re.search(r'class="widget-episodeTitle[^"]*"[^>]*>(.*?)</', t, re.S)
+    else:
+        return None
+    clean = lambda x: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", _ruby_runs(x, found)))).strip()
+    out = [c for c in (clean(x) for x in lines) if c]
+    name = " · ".join(clean(x.group(1)) for x in (novel, sub) if x and clean(x.group(1)))
+    return name, out
+
+
 def fetch_url(url):
     """Simple pages only: fetch, keep <p> text with Japanese in it. Pages built by JavaScript
     (NHK) come back nearly empty -> the page tells you to use the bookmarklet instead."""
@@ -3885,7 +3910,7 @@ def fetch_url(url):
         return 422, {"error": "NHK loads its articles with JavaScript, so a link only gives part of the text. "
                               "Open the article in your browser and click the 📥 読む bookmark instead.", "use_bookmarklet": True}
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ja"})
+        req = urllib.request.Request(url, headers={"User-Agent": WEB_UA, "Accept-Language": "ja", "Accept": "text/html"})
         raw = urllib.request.urlopen(req, timeout=20).read(5_000_000)
     except Exception as ex:  # noqa: BLE001
         return 502, {"error": f"Couldn't open the page: {ex}", "use_bookmarklet": True}
@@ -3894,6 +3919,12 @@ def fetch_url(url):
     title = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]+)"', t) or re.search(r"<title>(.*?)</title>", t, re.S)
     title = html.unescape(title.group(1)).strip() if title else ""
     found = {}
+    wn = _web_novel(url, t, found)
+    if wn is not None:
+        title, paras = wn[0] or title, wn[1]
+        if sum(len(x) for x in paras) < 200:
+            return 422, {"error": "Couldn't find the chapter text on that page. Use a chapter link (…/n1234ab/1/ or …/episodes/…)."}
+        return _save_link(url, title, paras, found)
     t = re.sub(r"<(script|style|nav|header|footer|aside)\b.*?</\1>", "", t, flags=re.S | re.I)
     t = _ruby_runs(t, found)
     paras = []
@@ -3905,6 +3936,11 @@ def fetch_url(url):
     if len(body) < 500 or sum(len(x) < 40 for x in paras) > len(paras) / 2:
         return 422, {"error": "This page builds its article with JavaScript, so it can't be read from the link. "
                               "Open it in your browser and click the 📥 読む bookmark instead.", "use_bookmarklet": True}
+    return _save_link(url, title, paras, found)
+
+
+def _save_link(url, title, paras, found):
+    body = "\n".join(paras)
     now = time.time()
     with db() as c:
         old = c.execute("SELECT id FROM texts WHERE source=? AND removed IS NULL", (url,)).fetchone()

@@ -1139,6 +1139,16 @@ body.sidenow #listenModeBtn{display:none!important}
 html.native .pinmk,html.native #pinFab,html.native #pinChip{display:none!important}
 #pinHere{display:none}html.native #pinHere{display:inline-block}
 html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native #rbar #pinHere{order:-1}
+
+/* 📰 Articles pop-up */
+.artcard{max-width:620px}@media (max-width:760px){.artcard{padding:16px 14px}.artrow{padding:8px 10px;gap:10px}}.artcard h3{margin:0 0 12px}
+.artcard .linkrow{display:flex;gap:8px}.artcard .linkrow input{flex:1;min-width:0}
+.artlist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.artrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.artrow .aic{font-size:24px;flex:none}.artrow .atx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.artrow .atx b{font-size:15px}.artrow .atx small{font-size:12px;color:var(--muted);line-height:1.35}.artrow .ahow{opacity:.85}
+.artrow a.btn{display:inline-block;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;font-size:13px;line-height:24px;background:var(--panel)}
+.artrow .abtns{display:flex;flex-direction:column;gap:6px;flex:none}.artrow .abtns .btn,.artrow .abtns button{min-height:38px;padding:6px 12px;text-align:center;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1154,7 +1164,7 @@ html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native
     <nav class="sidenav">
       <button id="gramBtn" title="📈 The N1/N2 grammar you actually meet in your books: how often, how you feel about it"><span class="ic">📈</span>Grammar</button>
       <button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click"><span class="ic">🎬</span>Watch</button>
-      <button id="nhkBtn" title="Current NHK News articles"><span class="ic">📰</span>NHK News</button>
+      <button id="nhkBtn" title="Articles: NHK, web novels (なろう / カクヨム), manga and anime news, or paste a link"><span class="ic">📰</span>Articles</button>
       <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
       <button id="statsBtn" title="Stats dashboard"><span class="ic">📊</span>Stats</button>
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
@@ -4989,6 +4999,49 @@ function abMiniUpdate() {
 }
 new MutationObserver(() => abMiniUpdate()).observe(document.getElementById("view") || document.body, {childList: true});
 
+// ------------------------------------------------------------ 📰 Articles: where to find things to read, and a link box
+// Web novels (なろう / カクヨム) and simple pages come in straight from a link; NHK, NHK Easy and Natalie build their
+// pages with JavaScript (or block the Mac), so those go through the 📥 読む bookmark (laptop) or Share → yomu (phone).
+const ART_SITES = [
+  {ic: "📰", name: "NHK News", note: "Today's headlines · N2–N1", url: "https://www3.nhk.or.jp/news/", inApp: true, how: "bm"},
+  {ic: "🌱", name: "NHK やさしいことばニュース", note: "Easy news, furigana · N4–N3", url: "https://news.web.nhk/news/easy/", how: "bm"},
+  {ic: "📖", name: "小説家になろう", note: "Free web novels · isekai, fantasy (Re:Zero)", url: "https://yomou.syosetu.com/rank/genretop/", how: "link", novel: true},
+  {ic: "📗", name: "カクヨム", note: "Kadokawa web novels · more variety", url: "https://kakuyomu.jp/rankings/all/weekly", how: "link", novel: true},
+  {ic: "💬", name: "コミックナタリー", note: "Manga news", url: "https://natalie.mu/comic", how: "bm"},
+  {ic: "🎬", name: "アニメ!アニメ!", note: "Anime news, interviews", url: "https://animeanime.jp/", how: "link"},
+];
+function showArticles() {
+  document.querySelector("#artBack")?.remove();
+  const phone = !!window.YomuNative || matchMedia("(max-width:760px)").matches;
+  const bmHow = phone ? "📋 copy the text → ＋ New text" : "📥 読む bookmark";
+  const back = document.createElement("div"); back.className = "bcard-back"; back.id = "artBack";
+  back.innerHTML = `<div class="bcard artcard"><button class="x" title="Close (Esc)">✕</button><div style="flex:1;min-width:0">
+    <h3>📰 Articles</h3>
+    <div class="linkrow"><input id="artUrl" placeholder="Paste a link: a なろう / カクヨム chapter or a simple article" inputmode="url"><button id="artAdd" class="primary">Add</button></div>
+    <p class="hint" id="artMsg"></p>
+    <div class="artlist">${ART_SITES.map((x, i) => `<div class="artrow"><span class="aic">${x.ic}</span>
+      <span class="atx"><b>${esc(x.name)}</b><small>${esc(x.note)}</small><small class="ahow">${x.how === "link" ? `🔗 paste ${x.novel ? "a chapter" : "an article"} link above` : esc(bmHow)}</small></span>
+      <span class="abtns">${x.inApp ? `<button data-in="${i}" class="primary">In yomu</button>` : ""}<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Open ↗</a></span></div>`).join("")}</div>
+    ${phone ? "" : `<p class="hint">The 📥 読む bookmark: set it up under ＋ New text.</p>`}</div></div>`;
+  document.body.appendChild(back);
+  const close = () => back.remove();
+  back.onclick = e => { if (e.target === back || e.target.closest(".x")) close(); };
+  back.querySelector('[data-in="0"]')?.addEventListener("click", () => { close(); showNHK(); });
+  const add = async () => {
+    const url = $("#artUrl").value.trim(); if (!url) return;
+    const msg = $("#artMsg"); msg.textContent = "Opening the page…"; $("#artAdd").disabled = true;
+    try {
+      const r = await fetch("/api/fetch_url", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({url})});
+      const d = await r.json().catch(() => ({error: "The Mac didn't answer"}));
+      if (!r.ok) { msg.textContent = d.error || "Couldn't add it"; return; }
+      close(); toast(d.existing ? "Already in your library" : `📰 Added: ${d.title || ""}`); await openText(d.id);
+    } catch { msg.textContent = window.YomuNative && !macReachable() ? "📴 Adding a link needs the Mac, which can't be reached right now." : "Couldn't reach the Mac"; }
+    finally { const b = $("#artAdd"); if (b) b.disabled = false; }
+  };
+  $("#artAdd").onclick = add;
+  $("#artUrl").addEventListener("keydown", e => { if (e.key === "Enter") add(); if (e.key === "Escape") close(); });
+}
+
 // ------------------------------------------------------------ 📱 the phone app's full-screen player (Spotify style)
 // Pressing ▶ in the app opens it: big cover, title / chapter, big controls, speed, sleep, chapters. ⌄ (or Back) shrinks it
 // without stopping; the ☰ "Now playing" card or the mini bar opens it again. When there's text to read with the audio
@@ -6238,7 +6291,12 @@ async function showCheckin(fresh) {
   leaveViews(); GP.point = null;
   $("#view").innerHTML = `<div class="gck"><h2 class="title">📅 Grammar check-in</h2>${loadingHTML("Looking at your reading and your Anki answers…")}</div>`;
   let d;
-  try { d = await api("/api/grammar/checkin" + (fresh ? "?fresh=1" : "")); } catch (e) { const r = $(".gck"); if (r) r.innerHTML += `<p class="empty">Couldn't build it: ${esc(e.message)}</p>`; return; }
+  try { d = await api("/api/grammar/checkin" + (fresh ? "?fresh=1" : "")); } catch (e) { d = {error: e.message}; }
+  if (!Array.isArray(d?.rows)) {           // offline / the Mac didn't answer: no endless spinner
+    if (!$(".gck")) return;
+    if (window.YomuNative) { $("#view").innerHTML = offlineHTML("The weekly check-in looks at your reading and your Anki answers on the Mac, which can't be reached right now."); return offlineWire(() => showCheckin(fresh)); }
+    $(".gck").innerHTML = `<h2 class="title">📅 Grammar check-in</h2><p class="empty">Couldn't build it: ${esc(d?.error || "no answer from the Mac")}</p>`; return;
+  }
   const root = $(".gck"); if (!root) return;
   GCK.d = d; GCK.pick = Object.fromEntries(d.rows.map(r => [r.point, r.action]));
   const ex2 = r => (r.examples || []).map(x => `<div class="ex">${markSpans(x)}<small>${esc(x.title)}</small></div>`).join("");
@@ -6448,9 +6506,10 @@ function placePop(el, html) {
   return pop;
 }
 
-function tokenFor(wEl) {
-  const i = +wEl.closest(".s").dataset.i, b = +wEl.dataset.b;
-  return cur.sentences[i].toks.find(t => t.b === b);
+function tokenFor(wEl) {          // null for a word outside a sentence of the open text (e.g. ⚙ Settings' sample line)
+  const sEl = wEl.closest(".s"); if (!sEl || !cur?.sentences) return null;
+  const i = +sEl.dataset.i, b = +wEl.dataset.b;
+  return cur.sentences[i]?.toks?.find(t => t.b === b) || null;
 }
 
 const dots = (n, need) => `<span class="dots">${"●".repeat(n)}${"○".repeat(Math.max(0, need - n))}</span>`;
@@ -6594,7 +6653,7 @@ function ptPop(wEl, t) {
   });
 }
 function wordPop(wEl) {
-  const t = tokenFor(wEl);
+  const t = tokenFor(wEl); if (!t) return;
   if (t.pt) return ptPop(wEl, t);
   if (t.name) return namePop(wEl, t);
   { const sEl = wEl.closest(".s"), i = sEl ? +sEl.dataset.i : null;      // remember what you look up
@@ -6873,7 +6932,7 @@ document.addEventListener("keydown", e => {
 })();
 if (window.YomuNative) { document.documentElement.classList.add("native"); setTimeout(() => sideOn && loadSideAudio(), 0); }   // the phone app: no Mac drop-folder card
 $("#newBtn").onclick = showNew;
-$("#nhkBtn").onclick = () => showNHK();
+$("#nhkBtn").onclick = () => showArticles();
 $("#gramBtn").onclick = () => showGrammarMeet();
 $("#statsBtn").onclick = () => { location.href = "/stats"; };   // same tab: the Stats page has the ☰ menu to come back
 $("#savedBtn").onclick = () => showSaved();
