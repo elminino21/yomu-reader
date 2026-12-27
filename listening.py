@@ -24,12 +24,13 @@ import time
 
 S = None
 DAY = "date(ts - 4*3600, 'unixepoch', 'localtime')"
-KINDS = ("readalong", "shadow")          # what the page may post; audiobook rows are made here only
+KINDS = ("readalong", "shadow", "spotify")   # what the page / phone may post; audiobook rows are made here only
+MAX_SPOTIFY_S = 3600                     # one Spotify stretch (the phone splits longer ones)
 MAX_SENTENCE_S = 300                     # one sentence longer than this is a bad item
 JA = "ja"
 COLS = (("kind", "TEXT"), ("text_id", "INTEGER"), ("ab_id", "INTEGER"), ("chapter", "INTEGER"), ("idx", "INTEGER"),
         ("lang", "TEXT"), ("seconds", "REAL"), ("chars", "INTEGER"), ("ts", "REAL"), ("device", "TEXT"),
-        ("src", "TEXT"), ("uid", "TEXT"))
+        ("src", "TEXT"), ("uid", "TEXT"), ("title", "TEXT"))
 
 
 def setup(server_module):
@@ -82,6 +83,19 @@ def add_items(items, device="mac", now=None):
                 kind = str(it.get("kind") or "readalong")
                 if kind not in KINDS:
                     raise ValueError(f"unknown kind {kind!r}")
+                if kind == "spotify":
+                    # 🎵 the phone app times Spotify (used only for Japanese) while it plays; counted as Japanese listening
+                    secs = float(it.get("seconds") or 0)
+                    if not 0 < secs <= MAX_SPOTIFY_S:
+                        raise ValueError("bad seconds")
+                    ts = min(float(it.get("ts") or now), time.time() + 5)
+                    uid = str(it["uid"])[:80] if it.get("uid") else None
+                    title = (str(it.get("title") or "")[:200]) or None
+                    cur = c.execute("INSERT OR IGNORE INTO listens(kind, lang, seconds, chars, ts, device, src, uid, title) "
+                                    "VALUES('spotify',?,?,0,?,?,'spotify',?,?)", (JA, round(secs, 1), ts, device, uid, title))
+                    added += 1 if cur.rowcount else 0
+                    skipped += 0 if cur.rowcount else 1
+                    continue
                 tid, ch, idx = int(it["text_id"]), int(it.get("chapter") or 0), int(it["idx"])
                 secs = float(it.get("seconds") or 0)
                 if not 0 < secs <= MAX_SENTENCE_S:
@@ -168,7 +182,7 @@ def _add(b, kind, lang, secs, chars, n):
     b["ja_seconds" if lang == JA else "other_seconds"] += secs
     b["by_lang"][lang] = b["by_lang"].get(lang, 0) + secs
     b["by_kind"][kind] = b["by_kind"].get(kind, 0) + secs
-    if kind != "audiobook":
+    if kind not in ("audiobook", "spotify"):
         b["chars"] += chars
         b["sentences"] += n
 
@@ -207,6 +221,8 @@ def stats(n=30, now=None):
                 if t and t["kind"] in getattr(S, "MULTI", ("book", "manga")):
                     x = c.execute("SELECT title FROM chapters WHERE text_id=? AND idx=?", (r["text_id"], r["chapter"])).fetchone()
                     ct = x[0] if x else None
+            elif r["kind"] == "spotify":
+                title = "Spotify"
             elif r["ab_id"] is not None:
                 try:
                     t = c.execute("SELECT title FROM audiobooks WHERE id=?", (r["ab_id"],)).fetchone()
@@ -215,12 +231,13 @@ def stats(n=30, now=None):
                 title = t[0] if t else None
             log.append({"d": r["d"], "kind": r["kind"], "text_id": r["text_id"], "ab_id": r["ab_id"], "lang": r["lang"],
                         "title": title or "(removed)", "chapter_title": ct, "seconds": round(r["s"] or 0),
-                        "chars": r["ch"] if r["kind"] != "audiobook" else 0, "sentences": r["n"] if r["kind"] != "audiobook" else 0})
+                        "chars": r["ch"] if r["kind"] not in ("audiobook", "spotify") else 0,
+                        "sentences": r["n"] if r["kind"] not in ("audiobook", "spotify") else 0})
     for r in rows:
         d, kind, lang, secs, ch, cnt = r["d"], r["kind"], r["lang"], r["s"] or 0, r["ch"] or 0, r["n"]
         day = by_day.setdefault(d, {"ja": 0.0, "other": 0.0, "chars": 0})
         day["ja" if lang == JA else "other"] += secs
-        if kind != "audiobook":
+        if kind not in ("audiobook", "spotify"):
             day["chars"] += ch
         targets = [out["total"]] + ([out["today"]] if d == today else []) + ([out["week"]] if d in week else []) \
             + ([out["last_week"]] if d in prev else [])

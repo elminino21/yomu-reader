@@ -385,10 +385,10 @@ function detailListening(el) {
   const delta = (x, y) => !y ? (x ? `<span class="up">new</span>` : "") : (p => `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`)(Math.round((x - y) / y * 100));
   const langs = [...new Set([...Object.keys(L.week.by_lang), ...Object.keys(L.total.by_lang)])].sort((a, b) => (L.total.by_lang[b] || 0) - (L.total.by_lang[a] || 0));
   const top = Math.max(1, ...langs.map(c => L.total.by_lang[c] || 0));
-  const KIND = {readalong: "🎧 Read-along", shadow: "🗣 Shadowing", audiobook: "🎧 Audiobooks"};
+  const KIND = {readalong: "🎧 Read-along", shadow: "🗣 Shadowing", audiobook: "🎧 Audiobooks", spotify: "🎵 Spotify (Japanese)"};
   const byDay = {}; (L.log || []).forEach(r => (byDay[r.d] ||= []).push(r));
   el.innerHTML = `<h2>🎧 Listening</h2>
-    <p class="hint">Read-along sentences heard, 🗣 shadowing and audiobooks in any language. Kept apart from 📖 Reading: none of it counts toward reading totals, your goal or streak.</p>
+    <p class="hint">Read-along sentences heard, 🗣 shadowing, audiobooks in any language and 🎵 Spotify on the phone (counted as Japanese). Kept apart from 📖 Reading: none of it counts toward reading totals, your goal or streak.</p>
     <div class="kpis">${kpi("Today", L.today.seconds, split(L.today))}${kpi("This week", L.week.seconds, `${delta(L.week.seconds, L.last_week.seconds)} last week ${fmtMin(L.last_week.seconds)}`)}
       ${kpi("🇯🇵 Japanese · week", L.week.ja_seconds, "read-along + Japanese audiobooks")}${kpi("Other languages · week", L.week.other_seconds, Object.entries(L.week.by_lang).filter(([c]) => c !== "ja").map(([c, v]) => `${esc(c)} ${fmtMin(v)}`).join(" · "))}
       <div class="kpi"><div class="k">字 heard · week</div><div class="v">${n(L.week.chars)}</div><div class="d">${n(L.week.sentences)} sentences (read-along + shadowing)</div></div>
