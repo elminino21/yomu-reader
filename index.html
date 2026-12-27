@@ -1160,6 +1160,11 @@ html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native
 @keyframes sndpulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 0%,transparent)}}
 @keyframes sndwave{0%,100%{opacity:1}50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.snd-load::after{animation-duration:2s}.snd-speak,.snd-speak svg path:last-child{animation:none}}
+
+#sideNow .npcard .npbar{display:block;height:3px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}#sideNow .npcard .npbar i{display:block;height:100%;background:var(--accent)}
+/* 📚 Library in the phone's ☰: bigger and centred, easy to find */
+html.native aside .side-lib,html.native .side-lib{justify-content:center;gap:12px;min-height:58px;padding:12px 16px;margin:12px 0 6px;font-size:18px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
+html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);padding:2px 9px;border-radius:999px;background:var(--panel)}
 </style>
 </head>
 <body>
@@ -1925,13 +1930,18 @@ async function loadSideAudio() {
   ].sort((a, b) => b.ts - a.ts);
   const top = recent.find(x => !(npOk() && AB.d && x.ab === AB.id && npKind() === "ab")), at = x => x.ab ? `data-ab="${x.ab}"` : `data-tid="${x.tid}"`;
   box.hidden = false;
+  // ONE listening card, in the 聴 Listen button's place: what's playing / paused now, else the most recent thing to
+  // continue (with its cover), else just the 聴 Listen button
   const nowCard = npSideCard(), slot = $("#sideNow");
-  if (slot) { slot.innerHTML = nowCard ? nowCard.replace('class="npcard"', 'class="npcard big"') + `<button class="npall" data-lm="1">聴 Everything to listen to ›</button>` : ""; slot.hidden = !nowCard; }
-  document.body.classList.toggle("sidenow", !!nowCard);
-  box.innerHTML = (top && !nowCard ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
-      <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
-      <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
-    + "";       // everything else you can listen to: the 聴 Listen button (listening mode)
+  const contCard = !nowCard && top ? `<button class="npcard big cont" ${at(top)}>
+      <img src="${top.ab ? abCover(top.ab) : "/api/cover/" + top.tid}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph'}))">
+      <span class="tx"><small>Continue listening</small><b>${esc(top.title)}</b>
+        <span class="sub">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span><span class="npbar"><i style="width:${top.pct}%"></i></span></span>
+      <span class="pp" aria-label="Continue">▶</span></button>` : "";
+  const card = nowCard ? nowCard.replace('class="npcard"', 'class="npcard big"') : contCard;
+  if (slot) { slot.innerHTML = card ? card + `<button class="npall" data-lm="1">聴 Everything to listen to ›</button>` : ""; slot.hidden = !card; }
+  document.body.classList.toggle("sidenow", !!card);
+  box.innerHTML = ""; box.hidden = true;
   const go = () => { if (sideOn) toggleSide(); };
   slot?.querySelector(".npall")?.addEventListener("click", () => { go(); showListen(); });
   slot?.querySelector(".npcard")?.addEventListener("click", e => {
@@ -1943,8 +1953,8 @@ async function loadSideAudio() {
     }
     go(); npOpen(kind);
   });
-  box.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => { go(); showAudiobook(+b.dataset.ab, true); });
-  box.querySelectorAll("[data-tid]").forEach(b => b.onclick = async () => { go(); await openText(+b.dataset.tid); setTimeout(() => $("#listenBtn")?.click(), 300); });
+  slot?.querySelectorAll(".cont[data-ab]").forEach(b => b.onclick = () => { go(); showAudiobook(+b.dataset.ab, true); });
+  slot?.querySelectorAll(".cont[data-tid]").forEach(b => b.onclick = async () => { go(); await openText(+b.dataset.tid); setTimeout(() => $("#listenBtn")?.click(), 300); });
   box.querySelectorAll(".saall").forEach(b => b.onclick = () => { go(); LIB.kind = b.dataset.k; LIB.genre = ""; LIB.len = ""; LIB.q = ""; LIB.tab = "all"; LIB.series = null;
     store.set("libKind", LIB.kind); showLibrary(); });
 }
