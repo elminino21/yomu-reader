@@ -1122,13 +1122,19 @@ body.npon{overflow:hidden}
 /* the book read-along (⛶ lyrics view) in the phone app: ♪ back to the player; tap empty space = hide / show the controls */
 #fsui [data-f="player"]{display:none}html.native #fsui [data-f="player"]{display:inline-flex;align-items:center;width:auto;padding:0 14px;font-size:14px;font-weight:700;white-space:nowrap}
 body.fsbare #fsui .fstop,body.fsbare #fsui .fsbot{opacity:0;pointer-events:none;transition:opacity .25s}
-/* the side panel's "Now playing" card (reopens the full-screen player) */
-#sideAudio .npcard{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--fg);text-align:left;margin-bottom:8px}
-#sideAudio .npcard img,#sideAudio .npcard .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:var(--faint)}
-#sideAudio .npcard .tx{flex:1;min-width:0}#sideAudio .npcard small{display:block;font-size:11px;color:var(--accent);font-weight:700}
-#sideAudio .npcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-#sideAudio .npcard .sub{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#sideAudio .npcard .pp{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#1a1a1a;display:grid;place-items:center;font-size:16px;flex:0 0 auto}
+/* the side panel's "Now playing" card (reopens the full-screen player): it takes the 聴 Listen button's place while something plays */
+body.sidenow #listenModeBtn{display:none!important}
+#sideNow{margin:10px 0 12px}
+#sideNow .npcard.big{min-height:82px;padding:12px;border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));margin-bottom:6px}
+#sideNow .npcard.big img,#sideNow .npcard.big .ph{width:58px;height:58px}
+#sideNow .npcard.big .pp{width:50px;height:50px;font-size:18px}
+#sideNow .npall{display:block;width:100%;text-align:center;background:none;border:none;color:var(--muted);font-size:13px;padding:8px;min-height:36px}
+:is(#sideAudio,#sideNow) .npcard{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--fg);text-align:left;margin-bottom:8px}
+:is(#sideAudio,#sideNow) .npcard img,:is(#sideAudio,#sideNow) .npcard .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:var(--faint)}
+:is(#sideAudio,#sideNow) .npcard .tx{flex:1;min-width:0}:is(#sideAudio,#sideNow) .npcard small{display:block;font-size:11px;color:var(--accent);font-weight:700}
+:is(#sideAudio,#sideNow) .npcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+:is(#sideAudio,#sideNow) .npcard .sub{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#sideAudio,#sideNow) .npcard .pp{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#1a1a1a;display:grid;place-items:center;font-size:16px;flex:0 0 auto}
 /* 📍 phone app: no pin marks over the text; 📍 Pin here / Go to pin live in the reader's button row */
 html.native .pinmk,html.native #pinFab,html.native #pinChip{display:none!important}
 #pinHere{display:none}html.native #pinHere{display:inline-block}
@@ -1154,6 +1160,7 @@ html.native #rbar #topBtn{order:-3}html.native #rbar #pinGo{order:-2}html.native
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
     </nav>
+    <div id="sideNow" hidden></div>
     <button id="listenModeBtn" class="listenbig" title="聴 Listening: everything you can listen to, play it right here"><span class="lk">聴</span><span class="lplay">▶</span><span class="ll">Listen</span></button>
     <div id="syncCard" class="synccard" hidden></div>
     <input type="file" id="fileIn" accept=".epub,.txt" hidden>
@@ -1897,12 +1904,16 @@ async function loadSideAudio() {
   ].sort((a, b) => b.ts - a.ts);
   const top = recent.find(x => !(npOk() && AB.d && x.ab === AB.id && npKind() === "ab")), at = x => x.ab ? `data-ab="${x.ab}"` : `data-tid="${x.tid}"`;
   box.hidden = false;
-  box.innerHTML = npSideCard() + (top ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
+  const nowCard = npSideCard(), slot = $("#sideNow");
+  if (slot) { slot.innerHTML = nowCard ? nowCard.replace('class="npcard"', 'class="npcard big"') + `<button class="npall" data-lm="1">聴 Everything to listen to ›</button>` : ""; slot.hidden = !nowCard; }
+  document.body.classList.toggle("sidenow", !!nowCard);
+  box.innerHTML = (top && !nowCard ? `<button class="sacont" ${at(top)}><span class="saplay">▶</span>
       <span class="sat"><span class="sal">Continue listening</span><b>${esc(top.title)}</b>
       <span class="sabar"><i style="width:${top.pct}%"></i></span><span class="sam">${top.tag ? esc(top.tag) + " · " : ""}${top.pct}%</span></span></button>` : "")
     + "";       // everything else you can listen to: the 聴 Listen button (listening mode)
   const go = () => { if (sideOn) toggleSide(); };
-  box.querySelector(".npcard")?.addEventListener("click", e => {
+  slot?.querySelector(".npall")?.addEventListener("click", () => { go(); showListen(); });
+  slot?.querySelector(".npcard")?.addEventListener("click", e => {
     const kind = e.currentTarget.dataset.np;
     if (e.target.closest("[data-npt]")) {           // ▶ / ⏸ right there, the panel stays open
       e.stopPropagation();
@@ -3832,7 +3843,7 @@ function plBar() {
       <button data-p="auto" title="Go on to the next sentence by itself (this time; the default is in ⚙ Settings)">⇥ Auto</button>
       <button data-p="blind" title="🙈 Blind listening: the text is blurred, it stops after each sentence; guess what was said, then 👁 Show">🙈 Blind</button>
       <button data-p="reveal" class="blo primary" title="Show the sentence you just heard (then ▶ / ⏭ for the next)">👁 Show</button>
-      <button data-p="sleep" class="bko" title="Sleep timer: stop the audiobook after 15 / 30 / 60 minutes or at the end of this chapter">⏾</button>
+      <button data-p="sleep" class="bko" title="Sleep timer: stop the audiobook after 15 / 30 / 60 minutes or at the end of this chapter">🌙</button>
       <button data-p="follow" class="bko" title="Follow along: keep the sentence being read on screen">⇣ Follow</button>
       <button data-p="fs" class="bko" title="Full-screen read-along (Esc to leave)">⛶</button>
       <select data-p="rate" title="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
@@ -3881,7 +3892,7 @@ function plUpdate() {
   if (!playing && !player.loading && LT.q.length && !(player.auto && a?.ended)) { ltTick(); ltFlush(); }     // 🎧 stopped: send what was heard (Auto going on: the 20 s batch)
   const sl = b.querySelector('[data-p="sleep"]');
   sl.classList.toggle("on", !!BK.sleep);
-  sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ end of ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
+  sl.textContent = !BK.sleep ? "🌙" : BK.sleep === "ch" ? "🌙 end of ch." : `🌙 ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
   if (FS.on) fsUpdate();
 }
 // replay one word as it was spoken in its sentence (click a word while the player is open)
@@ -3999,18 +4010,18 @@ function blindReveal() {
   const i = BL.pausedFor ?? player.i; const el = $("#s" + i);
   if (el) { el.classList.add("shown"); sparkle?.(el); }
 }
-// ⏾ sleep timer: off → 15 → 30 → 60 min → end of this chapter → off
+// 🌙 sleep timer: off → 15 → 30 → 60 min → end of this chapter → off
 function bookSleepCycle() {
   const order = [null, 15, 30, 60, "ch"];
   const now = BK.sleepStep ?? 0, nx = (now + 1) % order.length; BK.sleepStep = nx;
   const v = order[nx];
   BK.sleep = v === null ? null : v === "ch" ? "ch" : Date.now() + v * 60000;
-  toast(v === null ? "⏾ Sleep timer off" : v === "ch" ? "⏾ Stops at the end of this chapter" : `⏾ Stops in ${v} minutes`);
+  toast(v === null ? "🌙 Sleep timer off" : v === "ch" ? "🌙 Stops at the end of this chapter" : `🌙 Stops in ${v} minutes`);
 }
 function bookSleepCheck(chapterEnded) {
   if (!BK.sleep) return false;
   if ((BK.sleep === "ch" && chapterEnded) || (BK.sleep !== "ch" && Date.now() >= BK.sleep)) {
-    BK.audio?.pause(); BK.sleep = null; BK.sleepStep = 0; plUpdate(); toast("⏾ Sleep timer: stopped"); return true;
+    BK.audio?.pause(); BK.sleep = null; BK.sleepStep = 0; plUpdate(); toast("🌙 Sleep timer: stopped"); return true;
   }
   return false;
 }
@@ -4216,7 +4227,7 @@ function fsEnter() {
       <div class="fsinfo"><span class="fsch"></span><span class="fsn"></span></div>
       <button data-f="player" title="The player: cover and big controls" aria-label="Show the player">♪ Player</button>
       <button data-f="zout" class="fsz" title="Smaller text (− key)">A−</button><button data-f="zin" class="fsz" title="Bigger text (+ key)">A+</button>
-      <button data-f="sleep" title="Sleep timer: 15 / 30 / 60 minutes or the end of this chapter">⏾</button>
+      <button data-f="sleep" title="Sleep timer: 15 / 30 / 60 minutes or the end of this chapter">🌙</button>
       <div class="fsprog" title="How far into this chapter's narration"><i></i></div>
     </div>
     <button data-f="back" class="fsback" title="Back to the sentence being read">◎ Back to the narration</button>
@@ -4308,7 +4319,7 @@ function fsUpdate() {
   ui.querySelector("select").value = String(player.rate);
   const sl = ui.querySelector('[data-f="sleep"]');
   sl.classList.toggle("on", !!BK.sleep);
-  sl.textContent = !BK.sleep ? "⏾" : BK.sleep === "ch" ? "⏾ ch." : `⏾ ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
+  sl.textContent = !BK.sleep ? "🌙" : BK.sleep === "ch" ? "🌙 ch." : `🌙 ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
   ui.querySelector(".fsprog i").style.width = (ks.length ? Math.max(0, j + 1) / ks.length * 100 : 0) + "%";
   fsAwake(playing);
 }
