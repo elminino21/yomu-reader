@@ -765,6 +765,13 @@ def bg_worker_main():
     for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop):
         threading.Thread(target=f, daemon=True).start()
     print("yomu background worker running (grammar library, known %, grammar seen)", flush=True)
+    parent = os.getppid()
+    def orphan_watch():          # the server was killed (launchctl kickstart -k, a crash): don't linger as an orphan
+        while True:
+            time.sleep(5)
+            if os.getppid() != parent:
+                os._exit(0)
+    threading.Thread(target=orphan_watch, daemon=True).start()
     while True:
         time.sleep(600)
         try:
