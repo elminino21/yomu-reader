@@ -664,6 +664,37 @@ body.busy{cursor:progress}
 @keyframes tk-scratch{from{transform:translateY(0)}to{transform:translateY(-3px) rotate(-6deg)}}
 @keyframes tk-turnmap{0%,40%,100%{transform:rotate(0)}55%,85%{transform:rotate(180deg)}}
 @keyframes tk-float{0%,100%{transform:translateY(0);opacity:.6}50%{transform:translateY(-5px);opacity:1}}
+/* 🦝 the sitting tanuki: one 7 s story, every part on the same clock */
+.tk2-floor{fill:color-mix(in srgb,var(--tk-ink) 22%,transparent)}
+.tk2-brow{fill:none;stroke:var(--tk-ink);stroke-width:2.4;stroke-linecap:round;opacity:0}
+.tk2-sweat{fill:#8ecae6;stroke:var(--tk-ink);stroke-width:1.2;opacity:0}
+.tk2-m-o,.tk2-m-grin,.tk2-q1,.tk2-q1b,.tk2-ex,.tk2-q2{opacity:0}
+.tanuki.lost .tk2-hop{animation:tk2-hop 7s ease-in-out infinite}
+.tanuki.lost .tk2-head{transform-origin:80px 88px;animation:tk2-head 7s ease-in-out infinite}
+.tanuki.lost .tk2-pupil{animation:tk2-pupil 7s ease-in-out infinite}
+.tanuki.lost .tk2-eyeL{transform-origin:68px 55px;animation:tk2-wide 7s ease-in-out infinite}
+.tanuki.lost .tk2-eyeR{transform-origin:92px 55px;animation:tk2-wide 7s ease-in-out infinite}
+.tanuki.lost .tk2-puz{animation:tk2-puz 7s infinite}.tanuki.lost .tk2-up{animation:tk2-ex 7s infinite}
+.tanuki.lost .tk2-m-read{animation:tk2-mread 7s infinite}.tanuki.lost .tk2-m-o{animation:tk2-puz 7s infinite}
+.tanuki.lost .tk2-m-grin{animation:tk2-ex 7s infinite}.tanuki.lost .tk2-sweat{animation:tk2-sweat 7s ease-in infinite}
+.tanuki.lost .tk2-paw{animation:tk2-paw 7s ease-in-out infinite}
+.tanuki.lost .tk2-q1{transform-origin:124px 16px;animation:tk2-pop1 7s ease-out infinite}
+.tanuki.lost .tk2-q1b{transform-origin:140px 6px;animation:tk2-pop1 7s ease-out .15s infinite}
+.tanuki.lost .tk2-ex{transform-origin:34px 16px;animation:tk2-pop2 7s ease-out infinite}
+.tanuki.lost .tk2-q2{transform-origin:128px 24px;animation:tk2-pop3 7s ease-out infinite}
+@keyframes tk2-head{0%,26%{transform:translateY(4px) rotate(0)}31%,46%{transform:translateY(-1px) rotate(-8deg)}50%,59%{transform:translateY(4px) rotate(0)}
+  63%{transform:translateY(-5px) rotate(3deg)}67%,76%{transform:translateY(-2px) rotate(2deg)}80%,91%{transform:translateY(0) rotate(7deg)}96%,100%{transform:translateY(4px) rotate(0)}}
+@keyframes tk2-pupil{0%,26%,50%,59%,96%,100%{transform:translate(0,2.4px)}31%,46%,63%,76%{transform:translate(0,-2.4px)}80%,91%{transform:translate(2.2px,-.5px)}}
+@keyframes tk2-wide{0%,60%,78%,100%{transform:scale(1)}63%,76%{transform:scale(1.32)}}
+@keyframes tk2-hop{0%,60%,70%,100%{transform:translateY(0)}63%{transform:translateY(-5px)}66%{transform:translateY(0)}68%{transform:translateY(-1.5px)}}
+@keyframes tk2-puz{0%,29%,47%,78%,93%,100%{opacity:0}31%,46%,80%,91%{opacity:1}}
+@keyframes tk2-ex{0%,61%,77%,100%{opacity:0}63%,76%{opacity:1}}
+@keyframes tk2-mread{0%,28%,48%,60%,95%,100%{opacity:1}31%,46%,62%,92%{opacity:0}}
+@keyframes tk2-sweat{0%,80%,94%,100%{opacity:0;transform:translateY(0)}83%{opacity:1;transform:translateY(0)}93%{opacity:.8;transform:translateY(7px)}}
+@keyframes tk2-paw{0%,31%,47%,100%{transform:translate(0,0)}35%,44%{transform:translate(-8px,-78px) rotate(0)}37%,41%{transform:translate(-6px,-81px)}39%,43%{transform:translate(-10px,-78px)}}
+@keyframes tk2-pop1{0%,30%,47%,100%{opacity:0;transform:scale(.3)}33%{opacity:1;transform:scale(1.25)}36%,44%{opacity:1;transform:scale(1) translateY(-2px)}}
+@keyframes tk2-pop2{0%,61%,77%,100%{opacity:0;transform:scale(.3)}64%{opacity:1;transform:scale(1.35) rotate(-8deg)}67%,75%{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes tk2-pop3{0%,80%,93%,100%{opacity:0;transform:scale(.3)}83%{opacity:1;transform:scale(1.2)}86%,91%{opacity:1;transform:scale(1) translateY(-2px)}}
 @media (prefers-reduced-motion:reduce){.tanuki *{animation:none!important}}
 .spin{display:inline-block;width:34px;height:34px;border-radius:50%;border:3px solid color-mix(in srgb,var(--fg,#ddd) 14%,transparent);border-top-color:var(--accent);animation:spin .75s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -1103,13 +1134,39 @@ function tanukiSVG(kind) {
       <ellipse cx="51" cy="110" rx="8" ry="7" class="tk-fur tk-ln"/><ellipse cx="109" cy="110" rx="8" ry="7" class="tk-fur tk-ln"/>`;
     return `<svg class="tanuki read" viewBox="0 0 160 142" role="img" aria-label="Tanuki reading">${tail}${body}${head}${book}</svg>`;
   }
-  const map = `<g class="tk-map"><path d="M96 92 L126 86 L130 116 L100 122 Z" class="tk-page"/>
-    <path d="M104 112 C108 104 114 110 118 100 C120 95 124 96 125 92" class="tk-route"/>
-    <path d="M119 95 l5 5 m0 -5 l-5 5" class="tk-x"/></g>
-    <ellipse cx="102" cy="108" rx="8" ry="7" class="tk-fur tk-ln"/>
-    <g class="tk-scratch"><ellipse cx="49" cy="46" rx="8" ry="7" class="tk-fur tk-ln"/></g>
-    <g class="tk-q"><text x="122" y="20" class="tk-qm">?</text><text x="138" y="8" class="tk-qm sm">?</text></g>`;
-  return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Lost tanuki">${tail}${body}${head}${map}</svg>`;
+  // 🦝 sitting on the floor with a book between his legs, looking for the answer: reads ↓, looks up ? (scratches his head),
+  // reads again, jumps up ! with a big grin, then a sideways ? with a sweat drop. One 7 s loop (CSS .tk2-*).
+  const fw = (x, r) => `<g transform="translate(${x} 129) rotate(${r})"><ellipse rx="14" ry="7.5" class="tk-fur tk-ln"/><ellipse cx="${r < 0 ? -6 : 6}" rx="4" ry="3.2" class="tk-dark"/></g>`;
+  const brow = (d, cls) => `<path d="${d}" class="tk2-brow ${cls}"/>`;
+  const sit = `<ellipse cx="80" cy="138" rx="60" ry="4" class="tk2-floor"/>
+    <g class="tk2-hop">${tail}
+    <ellipse cx="80" cy="106" rx="36" ry="29" class="tk-fur tk-ln"/><ellipse cx="80" cy="111" rx="24" ry="19" class="tk-belly"/>
+    ${fw(42, -18)}${fw(118, 18)}
+    <g class="tk2-head">${ear(56, -1)}${ear(104, 1)}
+      <circle cx="80" cy="56" r="31" class="tk-fur tk-ln"/>
+      <path d="M52 58 C52 44 64 42 74 50 C78 53 82 53 86 50 C96 42 108 44 108 58 C108 66 98 68 90 63 C84 60 76 60 70 63 C62 68 52 66 52 58 Z" class="tk-dark"/>
+      <g class="tk-eyes"><g class="tk2-eyeL"><circle cx="68" cy="55" r="5.6" fill="#fff"/><circle cx="68" cy="55" r="3" class="tk-ink tk2-pupil"/></g>
+        <g class="tk2-eyeR"><circle cx="92" cy="55" r="5.6" fill="#fff"/><circle cx="92" cy="55" r="3" class="tk-ink tk2-pupil"/></g></g>
+      ${brow("M60 46 L73 40", "tk2-puz")}${brow("M87 44 L100 46", "tk2-puz")}
+      ${brow("M61 42 Q67 36 74 41", "tk2-up")}${brow("M86 41 Q93 36 99 42", "tk2-up")}
+      <ellipse cx="80" cy="71" rx="11" ry="8" class="tk-belly"/><ellipse cx="80" cy="67" rx="3.6" ry="2.6" class="tk-ink"/>
+      <path d="M75 73 Q77.5 76 80 73 Q82.5 76 85 73" class="tk-mouth tk2-m-read"/>
+      <ellipse cx="80" cy="76.5" rx="2.4" ry="3" class="tk-ink tk2-m-o"/>
+      <g class="tk2-m-grin"><path d="M72.5 72 Q80 84 87.5 72 Z" class="tk-ink"/><ellipse cx="80" cy="77.5" rx="3.4" ry="2" fill="#e8838b"/></g>
+      <g class="tk-hat"><ellipse cx="80" cy="31" rx="41" ry="8.5" class="tk-straw"/>
+        <path d="M60 30 C62 18 70 12 80 12 C90 12 98 18 100 30 Z" class="tk-straw"/>
+        <path d="M48 31 Q80 37 112 31 M66 18 L62 30 M80 12 L80 30 M94 18 L98 30" class="tk-weave"/></g>
+      <g transform="translate(0 -13)"><path d="M80 26 C70 22 66 12 72 6 C80 8 84 16 80 26 Z" class="tk-leaf"/><path d="M80 26 L74 10" class="tk-leafvein"/></g>
+      <path d="M113 44 C110 49 110 53 113 54 C116 53 116 49 113 44 Z" class="tk2-sweat"/></g>
+    <g class="tk2-book"><path d="M80 119 L53 114 L49 133 L80 137 Z" class="tk-page"/><path d="M80 119 L107 114 L111 133 L80 137 Z" class="tk-page"/>
+      ${[0, 1, 2].map(i => `<path d="M${57 - i} ${119 + i * 4.5} L${76} ${123 + i * 4.5}" class="tk-text"/><path d="M84 ${123 + i * 4.5} L${103 + i} ${119 + i * 4.5}" class="tk-text"/>`).join("")}
+      <path d="M80 119 L80 137" class="tk-ln" fill="none"/></g>
+    <ellipse cx="106" cy="119" rx="8" ry="7" class="tk-fur tk-ln"/>
+    <g class="tk2-paw"><ellipse cx="55" cy="119" rx="8" ry="7" class="tk-fur tk-ln"/></g></g>
+    <text x="118" y="24" class="tk-qm tk2-q1">?</text><text x="136" y="12" class="tk-qm sm tk2-q1b">?</text>
+    <text x="28" y="26" class="tk-qm tk2-ex">!</text><text x="40" y="12" class="tk-qm sm tk2-ex">!</text>
+    <text x="124" y="30" class="tk-qm sm tk2-q2">?</text>`;
+  return `<svg class="tanuki lost" viewBox="0 0 160 142" role="img" aria-label="Tanuki looking for the answer in a book">${sit}</svg>`;
 }
 // ✓ "I know this kanji" in any kanji list: marked known, removed from the list (Anki untouched)
 document.addEventListener("click", async e => {
