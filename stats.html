@@ -151,6 +151,7 @@ body{padding-left:0}main,.wrap{scroll-margin-top:0}header h1{margin-left:44px}
 .eplan{margin:14px 0}.eplan .eh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.eplan .eh .sp{flex:1}
 .ebar{position:relative;height:10px;background:var(--line);border-radius:5px;margin:6px 0 4px}.ebar i{display:block;height:100%;background:var(--accent);border-radius:5px}
 .ebar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);border-radius:1px}
+.ebooks td:first-child{max-width:0;width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .emonth tr.cur td{color:var(--accent);font-weight:600}
 .eform label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .eform input,.eform select{font:inherit;font-size:13px;padding:3px 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px}
@@ -412,6 +413,11 @@ function detailExam(el) {
       <div class="kpi"><div class="k">字 read so far</div><div class="v">${n(R.chars)}</div><div class="d">goal ≈ ${n(E.months[E.months.length - 1].chars)}字 (${E.chars_per_sentence} 字 per sentence)</div></div>
       <div class="kpi"><div class="k">Sentences so far</div><div class="v">${n(R.done)}</div><div class="d">plan by tonight ${n(R.expected)}</div></div>
       <div class="kpi"><div class="k">Listening so far</div><div class="v">${fmtH(L.done_min)}</div><div class="d">plan by tonight ${fmtH(L.expected_min)}</div></div></div>
+    <h3>What you're reading</h3>
+    ${E.books.length ? `<table class="ebooks"><tr><th></th><th>Today</th><th>Since ${fmtD(P.start)}</th></tr>${E.books.map(b => `<tr>
+      <td>${{manga: "🗯", book: "📕"}[b.kind] || "📄"} <a href="/#t${b.text_id}">${esc(b.title)}</a></td><td>${b.today ? n(b.today) : `<span class="hint">—</span>`}</td><td>${n(b.total)}</td></tr>`).join("")}</table>`
+      : `<p class="empty">Nothing read since the plan started.</p>`}
+    <p class="hint">Sentences per book and manga. The day-by-day list is on the 📖 Reading card.</p>
     <h3>Where you should be</h3>
     <table class="emonth"><tr><th>By the end of</th><th>Sentences</th><th>字 (about)</th><th>Listening</th></tr>
       ${E.months.map(m => `<tr class="${m.label === now ? "cur" : ""}"><td>${m.label === E.months[E.months.length - 1].label ? "🎯 exam day" : new Date(m.label + "-15").toLocaleDateString([], {month: "short", year: "numeric"})}</td>

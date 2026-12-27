@@ -1397,6 +1397,11 @@ def exam_plan():
         ls = c.execute("SELECT COALESCE(SUM(seconds),0) FROM listens WHERE ts >= ? AND (lang IS NULL OR lang='ja')",
                        (t0,)).fetchone()[0]
         allr = c.execute("SELECT COUNT(*), COALESCE(SUM(chars),0) FROM reads_ja").fetchone()
+        today0 = time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(time.time() - 4 * 3600)), "%Y-%m-%d")) + 4 * 3600
+        books = [dict(x) for x in c.execute(
+            "SELECT r.text_id, t.title, t.kind, COUNT(*) total, SUM(r.ts >= ?) today, MAX(r.ts) last "
+            "FROM reads_ja r JOIN texts t ON t.id = r.text_id WHERE r.ts >= ? GROUP BY r.text_id ORDER BY last DESC LIMIT 12",
+            (today0, t0))]
     now = time.time()
     total_days = max(1, round((t1 - t0) / 86400))
     elapsed = min(total_days, max(1, int((now - t0) // 86400) + 1))       # today counts as a plan day
@@ -1419,7 +1424,7 @@ def exam_plan():
                         "need_per_day": max(0, round((goal_s - done_s) / left)) if left else 0},
             "listening": {"done_min": round(done_m), "goal_min": goal_m, "expected_min": plan["listen_min"] * elapsed,
                           "need_per_day": max(0, round((goal_m - done_m) / left)) if left else 0},
-            "anki": anki_extra(plan["start"]),
+            "anki": anki_extra(plan["start"]), "books": books,
             "chars_per_sentence": round(cps, 1), "months": months}
 
 
