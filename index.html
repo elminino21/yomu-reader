@@ -346,6 +346,7 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .text.lang-pt .w.pt{cursor:pointer;border-radius:3px}.text.lang-pt .w.pt:hover{background:var(--hl,rgba(224,144,95,.15))}
 .text.lang-pt .w.ptu{text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
 .text.lang-pt p.q{text-indent:0}
+.llang{display:inline-flex;gap:4px;margin:0 8px}.llang button{padding:4px 10px;border-radius:999px;font-size:13px}.llang button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
 .text.font-gothic{font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
 .text.kn-color .w.kw{color:var(--known)}
 .text.kn-underline .w.kw{text-decoration:underline solid color-mix(in srgb,var(--known) 70%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.28em}
@@ -1367,12 +1368,17 @@ async function showLibrary(series) {
   renderLibrary();
   loadLib();
 }
-const libAll = () => [...libItems, ...(LIB.media || []), ...(LIB.ab || [])];
+// 🇯🇵 / 🇧🇷 the library shows one language at a time (Japanese unless you switch); audiobooks in other languages stay
+// with Japanese except Brazilian Portuguese ones, which go with 🇧🇷
+LIB.lang = store.get("libLang", "ja");
+const isPt = i => i.lang === "pt" || (i.kind === "audiobook" && /^pt/.test(i.lang || ""));
+const libAllLangs = () => [...libItems, ...(LIB.media || []), ...(LIB.ab || [])];
+const libAll = () => libAllLangs().filter(i => LIB.lang === "pt" ? isPt(i) : !isPt(i));
 function renderLibrary() {
   const kindF = (LIB_KINDS.find(k => k[0] === LIB.kind) || LIB_KINDS[0])[2];
   const count = f => libAll().filter(i => kindF(i) && f(i)).length;
   $("#view").innerHTML = `<div class="libview"><div class="libtop" id="libTop">
-    <div class="lhead"><h2>📚 Library</h2><input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
+    <div class="lhead"><h2>📚 Library</h2>${libAllLangs().some(isPt) ? `<span class="llang">${[["ja", "🇯🇵 日本語"], ["pt", "🇧🇷 Português"]].map(([k, l]) => `<button data-lang="${k}" class="${LIB.lang === k ? "on" : ""}">${l}</button>`).join("")}</span>` : ""}<input id="libQ" placeholder="Search title or author…" value="${esc(LIB.q)}">
       <select id="libSort" title="Order">${[["fav", "😊 Favorites first"], ["known", "📖 Easiest for you (words you know)"], ["recent", "Recently opened"], ["title", "Title"], ["progress", "Progress"]].map(([k, l]) => `<option value="${k}"${LIB.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${LIB.series ? `<button class="libback" id="libBack">← All ${LIB_TABS.find(t => t[0] === LIB.tab)?.[1] || ""}</button> <b>📚 ${esc(LIB.series)}</b>` : `
     <div class="ltabs" id="libTabs">${LIB_TABS.map(([k, l, f]) => `<button data-tab="${k}" class="${LIB.tab === k ? "on" : ""}">${l}<span class="cnt">${k === "picks" ? (LIB.picks || []).length : count(f)}</span></button>`).join("")}</div>`}
@@ -1393,6 +1399,7 @@ function renderLibrary() {
   // the chosen tab/filter is always in view (on a phone the chip rows scroll sideways and a selected "In progress" could hide off-screen)
   $("#view").querySelectorAll(".ltabs button.on").forEach(b => { const row = b.parentElement; row.scrollLeft = b.offsetLeft - row.offsetLeft - 8; });
   $("#view").querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { LIB.kind = b.dataset.kind; store.set("libKind", LIB.kind); renderLibrary(); });
+  $("#view").querySelectorAll(".llang [data-lang]").forEach(b => b.onclick = () => { LIB.lang = b.dataset.lang; store.set("libLang", LIB.lang); LIB.kind = "all"; LIB.genre = ""; renderLibrary(); });
   $("#view").querySelectorAll("[data-genre]").forEach(b => b.onclick = () => { LIB.genre = LIB.genre === b.dataset.genre ? "" : b.dataset.genre; store.set("libGenre", LIB.genre); renderLibrary(); });
   $("#view").querySelectorAll("[data-len]").forEach(b => b.onclick = () => { LIB.len = LIB.len === b.dataset.len ? "" : b.dataset.len; store.set("libLen", LIB.len); renderLibrary(); });
 }
