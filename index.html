@@ -346,6 +346,8 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .text.lang-pt .w.pt{cursor:pointer;border-radius:3px}.text.lang-pt .w.pt:hover{background:var(--hl,rgba(224,144,95,.15))}
 .text.lang-pt .w.ptu{text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
 .text.lang-pt p.q{text-indent:0}
+.ptexp{font-size:14px;line-height:1.6;margin:6px 0}.ptvs{font-size:13px;border-left:3px solid var(--accent);padding:6px 10px;margin:8px 0;background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:6px}
+.ptex{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:15px}.ptex small{color:var(--muted)}
 .llang{display:inline-flex;gap:4px;margin:0 8px}.llang button{padding:4px 10px;border-radius:999px;font-size:13px}.llang button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
 .text.font-gothic{font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
 .text.kn-color .w.kw{color:var(--known)}
@@ -4623,7 +4625,38 @@ async function hideGrammar(point, op) {
   toast(op === "hide" ? `🙈 ${point}: hidden from the grammar view` : `${point}: showing again`);
 }
 
+// 🇧🇷 Portuguese sentence: the compact deck's points (only what differs from Spanish), explained in Spanish, one
+// at a time; 🙈 drops a point everywhere (you know it), ↺ brings it back
+async function ptFillGrammar(i, panel, showHidden) {
+  const s = cur.sentences[i];
+  const {points, hidden_here: hid = []} = await api("/api/grammar_pt?s=" + encodeURIComponent(s.text));
+  if (gOpen !== i) return;
+  highlightSentence(i, points, -1);
+  panel.innerHTML = `<div class="head"><b>Gramática</b><span class="hint">lo que cambia respecto al español</span><span class="sp"></span><button class="x">Cerrar</button></div>
+    ${points.map((m, mi) => `<div class="gm" data-mi="${mi}"><span class="lv">${m.level}</span><span class="pt">${esc(m.point)}</span><span class="mn">${esc(m.meaning)}</span>
+      <button class="hidept" data-id="${esc(m.id)}" title="Ya lo sé: no lo marques más (en ningún libro)">🙈</button></div>`).join("")
+      || `<div class="empty">${hid.length ? "Nada nuevo: lo que coincide lo marcaste como sabido." : "Nada especial para un hispanohablante en esta frase."}</div>`}
+    ${hid.length ? (showHidden ? `<div class="ghidden"><span class="hint">Ocultos:</span>${hid.map(x => `<button data-show="${esc(x)}">${esc(x)} ↺</button>`).join("")}</div>`
+      : `<div class="ghidden"><a href="#" class="showhid">${hid.length} oculto${hid.length > 1 ? "s" : ""} aquí</a></div>`) : ""}
+    <div class="detail" hidden></div>`;
+  panel.querySelector(".x").onclick = closeGrammar;
+  panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => { e.stopPropagation(); await api("/api/grammar/hide", {point: "pt:" + b.dataset.id, op: "hide"}); toast("🙈 Oculto"); ptFillGrammar(i, panel); });
+  panel.querySelector(".showhid")?.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); ptFillGrammar(i, panel, true); });
+  panel.querySelectorAll("[data-show]").forEach(b => b.onclick = async e => { e.stopPropagation(); await api("/api/grammar/hide", {point: "pt:" + b.dataset.show, op: "show"}); ptFillGrammar(i, panel, true); });
+  panel.querySelectorAll(".gm").forEach(g => g.onclick = async () => {
+    const mi = +g.dataset.mi, m = points[mi];
+    panel.querySelectorAll(".gm").forEach(x => x.classList.toggle("on", x === g));
+    highlightSentence(i, points, mi);
+    const d = await api("/api/grammar_pt/point?id=" + encodeURIComponent(m.id)), box = panel.querySelector(".detail");
+    box.hidden = false;
+    box.innerHTML = `<div class="ptexp">${d.explicacion}</div>${d.contraste ? `<div class="ptvs"><b>vs. español</b> · ${d.contraste}</div>` : ""}
+      ${(d.ejemplos || []).map(x => `<div class="ptex"><button class="say" data-t="${esc(x.pt)}">${SPK_SVG}</button><span>${esc(x.pt).replace(esc(x.marca || "\u0000"), `<mark class="gp">${esc(x.marca || "")}</mark>`)}<br><small>${esc(x.es)}</small></span></div>`).join("")}`;
+    box.querySelectorAll("[data-t]").forEach(b => b.onclick = e => { e.stopPropagation(); gpSay("/api/pt_audio?t=" + encodeURIComponent(b.dataset.t)); });
+  });
+}
+
 async function fillGrammar(i, panel, showHidden) {
+  if (cur.lang === "pt") return ptFillGrammar(i, panel, showHidden);
   const s = cur.sentences[i];
   const [{matches, hidden_here: hiddenHere = []}, ws] = await Promise.all([api("/api/grammar?text=" + encodeURIComponent(s.text)), api("/api/weak").catch(() => ({points: {}}))]);
   weakNow = ws.points || {};

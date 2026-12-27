@@ -165,8 +165,10 @@ def grammar_points():
     return _gram["points"]
 
 
-def match_grammar(sentence):
-    """-> [{"id", "point", "level", "meaning", "spans": [[b, e], …]}] for the points found in one sentence."""
+def match_grammar(sentence, hidden=(), all_points=False):
+    """-> [{"id", "point", "level", "meaning", "spans": [[b, e], …]}] for the points found in one sentence.
+    Only the compact deck's points ("core": the ones that differ from Spanish) unless all_points; ids in `hidden`
+    (dropped with 🙈) are left out."""
     pts = grammar_points()
     if not pts:
         return []
@@ -183,7 +185,13 @@ def match_grammar(sentence):
     out = []
     for pid, sp in spans.items():
         p = by_id.get(pid)
-        if p:
+        if p and p.get("no_tras_pronombre"):
+            # "de ele se tornar": a reflexive se after a subject pronoun, not "if"
+            sp = [x for x in sp if not re.search(r"\b(eu|ele|ela|eles|elas|nós|você|vocês|gente)\s+$", sentence[:x[0]], re.I)
+                  or not re.match(r"se\b", sentence[x[0]:], re.I)]
+            if not sp:
+                continue
+        if p and (all_points or (p.get("core") and p.get("resaltar", True))) and pid not in hidden:
             out.append({"id": pid, "point": p["punto"], "level": p["nivel"], "meaning": p.get("significado", ""),
                         "spans": sorted({tuple(x) for x in sp})})
     order = {"A1": 0, "A2": 1, "B1": 2, "B2": 3}

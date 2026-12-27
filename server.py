@@ -5338,7 +5338,14 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             except RuntimeError as ex:
                 return self.send(503, {"error": str(ex)})
         if p == "/api/grammar_pt":
-            return self.send(200, {"points": lang_pt.match_grammar(q.get("s", ""))})
+            with db() as c:
+                hidden = {r[0][3:] for r in c.execute("SELECT point FROM hidden_grammar WHERE point LIKE 'pt:%'")}
+            pts = lang_pt.match_grammar(q.get("s", ""))
+            return self.send(200, {"points": [x for x in pts if x["id"] not in hidden],
+                                   "hidden_here": [x["id"] for x in pts if x["id"] in hidden]})
+        if p == "/api/grammar_pt/point":
+            x = next((x for x in lang_pt.grammar_points() if x["id"] == q.get("id")), None)
+            return self.send(200 if x else 404, x or {"error": "unknown point"})
         if p == "/api/grammar_pt/points":
             return self.send(200, {"points": [{k: x.get(k) for k in ("id", "punto", "nivel", "significado", "explicacion", "contraste",
                                                                      "ejemplos", "relacionados")} for x in lang_pt.grammar_points()]})
