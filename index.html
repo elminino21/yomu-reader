@@ -1344,7 +1344,7 @@ const JP=/[\\u3040-\\u30ff\\u4e00-\\u9fff]/g, n=s=>(s.match(JP)||[]).length, rd=
 const clean=el=>{const c=el.cloneNode(true);c.querySelectorAll('ruby').forEach(r=>{const rt=[...r.querySelectorAll('rt')].map(x=>x.textContent).join('');r.querySelectorAll('rt,rp').forEach(x=>x.remove());const b=r.textContent;if(b.length>1&&rt)rd[b]=rt;});c.querySelectorAll('script,style,button,nav').forEach(x=>x.remove());return c.textContent.replace(/\\s+/g,' ').trim();};
 let body='';const sel=getSelection();
 if(sel&&String(sel).trim().length>20){body=String(sel).trim();}else{
-const ps=[...document.querySelectorAll('p')].filter(p=>n(p.textContent)>=10);const tot=ps.reduce((a,p)=>a+n(p.textContent),0);
+const ps=[...document.querySelectorAll('p')].filter(p=>n(p.textContent)>=10&&!p.closest('a,nav,aside,footer,header,[role=dialog],dialog'));const tot=ps.reduce((a,p)=>a+n(p.textContent),0);
 let best=document.body,size=1e12;document.querySelectorAll('article,main,section,div').forEach(el=>{const own=ps.filter(p=>el.contains(p));const t=own.reduce((a,p)=>a+n(p.textContent),0);const L=el.textContent.length;if(t>=tot*0.6&&L<size){best=el;size=L;}});
 body=ps.filter(p=>best.contains(p)).map(clean).filter(Boolean).join('\\n');}
 const h=document.querySelector('h1');const title=h?clean(h):document.title;
