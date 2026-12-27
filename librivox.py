@@ -229,6 +229,9 @@ def fold(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).lower()
 
 
+NOT_FUN = re.compile(r"b[íi]bli|almeida version|bible|evangelh|salmos|hinos|catecismo|sermõ|sermo", re.I)
+
+
 def rank(books, modern=True, browse=False):
     """📖+🎧 syncable first, then the featured authors, then the most modern author (birth year). Modern first:
     authors born before 1860 are hidden when browsing (unless featured) and sink to the bottom of a search."""
@@ -236,6 +239,8 @@ def rank(books, modern=True, browse=False):
         return modern and b.get("dob") is not None and b["dob"] < MODERN and not b.get("featured")
     if modern and browse:
         books = [b for b in books if not old(b)]
+    if browse:                     # entertainment first: no scripture / hymnals in the browse list (search still finds them)
+        books = [b for b in books if not NOT_FUN.search(b["title"] + " " + b["author"])]
     return sorted(books, key=lambda b: (old(b), not b.get("syncable"), not b.get("featured"), -(b.get("dob") or 1850), -int(b["id"])))
 
 
