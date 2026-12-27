@@ -1014,6 +1014,8 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 #fsui .fsz{font-size:14px;min-width:44px;padding:0 8px}
 @media (max-width:480px){#fsui .fstop{gap:6px}#fsui .fsbot{gap:6px}#fsui button,#fsui select{min-width:46px;padding:0 8px}#fsui .fsz{display:none}#fsui .fsplay{width:64px;height:64px}}
 @media (max-width:360px){#fsui .fsbot{gap:3px}#fsui button,#fsui select{min-width:42px;padding:0 6px}}
+/* 聴 Listen is a phone feature: the app, or a phone-sized browser; not on the Mac */
+#listenModeBtn{display:none}html.native #listenModeBtn{display:flex}@media (max-width:760px){#listenModeBtn{display:flex}}
 .listenbig{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:82px;margin:10px 0 12px;border-radius:12px;font-size:17px;font-weight:600;
   background:color-mix(in srgb,var(--accent) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--fg)}
 .listenbig .lk{font:600 30px/1 "Hiragino Mincho ProN",serif}
