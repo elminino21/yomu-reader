@@ -6851,6 +6851,7 @@ function renderKanji(p, d, kEl) {
       </div>
       <button class="kexp" title="${kanjiBig ? "Smaller" : "Expand"}">${kanjiBig ? "⤡" : "⤢"}</button>
     </div>
+    ${d.anki_slow ? `<div class="hint">⏳ Anki didn't answer in time (macOS may have it napping in the background): dictionary info for now. Open the kanji again in a moment for your card.</div>` : ""}
     ${(d.parts || []).length ? `<div class="kparts">${d.parts.map(x => `<span><b>${esc(x.c)}</b> ${esc(x.gloss || "")}</span>`).join("<i>+</i>")}</div>` : ""}
     <div class="ksec">Mnemonic</div>
     ${(d.mnemonics || []).slice(0, kanjiBig ? 4 : 2).map(m => `<div class="mn ${m.mine ? "mine" : ""}">${esc(m.text)}<br><small>${m.mine ? "your story" : esc(m.author ? "Koohii · " + m.author : "Koohii")}</small></div>`).join("") || (d.status !== "missing" ? `<div class="empty">No mnemonic on this card yet.</div>` : "")}

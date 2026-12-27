@@ -428,12 +428,12 @@ def safe_html(s):
 
 # ---------------------------------------------------------------- Anki (read-only)
 
-def anki(action, **params):
+def anki(action, _timeout=60, **params):
     if action not in ANKI_ALLOWED:
         raise PermissionError(f"AnkiConnect action not allowed (read-only): {action}")
     req = urllib.request.Request(CFG["anki_url"], json.dumps(
         {"action": action, "version": 6, "params": params}).encode())
-    r = json.load(urllib.request.urlopen(req, timeout=60))
+    r = json.load(urllib.request.urlopen(req, timeout=_timeout))
     if r.get("error"):
         raise RuntimeError(f"{action}: {r['error']}")
     ankisync.changed(action)        # a write → AnkiWeb sync shortly after (no-op for reads)
@@ -1359,7 +1359,7 @@ EXAM_DEFAULT = {"level": "N2", "date": "2027-07-04", "start": "2026-12-26", "sen
 def sentence_decks(deck):
     """The sentence deck and its subdecks (::N1 … ::N5, ::Other: reviews come N1 first)."""
     try:
-        return [n for n in anki("deckNames") if n == deck or n.startswith(deck + "::")] or [deck]
+        return [n for n in anki("deckNames", _timeout=20) if n == deck or n.startswith(deck + "::")] or [deck]
     except Exception:  # noqa: BLE001
         return [deck]
 
@@ -1378,17 +1378,25 @@ _anki_sent = {"at": 0}
 
 def anki_sentence_days():
     """🃏 Sentence cards reviewed per day ({day: n}, each card once a day; days start at 4:00), from the sentence
-    deck. Kept in settings so the numbers survive Anki being closed; refreshed from AnkiConnect at most once a minute."""
+    deck. Kept in settings so the numbers survive Anki being closed. Answers straight from the stored numbers and
+    refreshes from AnkiConnect in the background (at most once a minute): when macOS has Anki napping, a call can
+    take a minute or more per subdeck, and the Stats page must not wait for that."""
     with db() as c:
         r = c.execute("SELECT value FROM settings WHERE key='anki_sent'").fetchone()
     st = json.loads(r["value"]) if r else {"last": int(time.mktime(time.strptime(EXAM_DEFAULT["start"], "%Y-%m-%d")) + 4 * 3600) * 1000,
                                            "days": {}, "day": "", "ids": []}
     deck = CFG.get("sentence_deck")
-    if deck and time.time() - _anki_sent["at"] > 60:
-        _anki_sent["at"] = time.time()
+    if deck and time.time() - _anki_sent["at"] > 60 and not _anki_sent.get("busy"):
+        _anki_sent["at"] = time.time(); _anki_sent["busy"] = True
+        threading.Thread(target=_anki_sent_refresh, args=(deck, st), daemon=True).start()
+    return st["days"]
+
+
+def _anki_sent_refresh(deck, st):
+    try:
         try:
-            revs = sorted(r for d in sentence_decks(deck) for r in anki("cardReviews", deck=d, startID=st["last"] + 1))
-        except Exception:  # noqa: BLE001 — Anki closed: keep the stored numbers
+            revs = sorted(r for d in sentence_decks(deck) for r in anki("cardReviews", _timeout=20, deck=d, startID=st["last"] + 1))
+        except Exception:  # noqa: BLE001 — Anki closed / asleep: keep the stored numbers
             revs = []
         if revs:
             seen = set(st["ids"])
@@ -1401,7 +1409,8 @@ def anki_sentence_days():
             st["last"], st["ids"] = revs[-1][0], sorted(seen)
             with db() as c:
                 c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('anki_sent', ?)", (json.dumps(st),))
-    return st["days"]
+    finally:
+        _anki_sent["busy"] = False
 
 
 def exam_plan():
@@ -4480,11 +4489,36 @@ def grammar_detail(point, info=None, ctx=None):
 
 # ---------------------------------------------------------------- kanji mnemonic
 
-def kanji_detail(k):
-    ids = anki("findNotes", query=f'"note:{CFG["kanji_note_type"]}" "{CFG["kanji_field"]}:{k}"')
+_KDET = {}            # kanji → (time, card details): Anki can take up to a minute to answer when macOS has it napping
+_KDET_TTL = 30 * 60
+
+
+def kanji_detail(k, fresh=False):
+    """The kanji pop-up. Asks Anki for the card (4 s at most); remembers it for 30 min. If Anki doesn't answer in
+    time, the last copy (however old) or the dictionary's own info, so the pop-up never hangs."""
+    hit = _KDET.get(k)
+    if hit and not fresh and time.time() - hit[0] < _KDET_TTL:
+        return {**hit[1], "status": IX.kanji.get(k, hit[1].get("status", "missing"))}
+    try:
+        d = _kanji_card(k)
+    except (OSError, TimeoutError) as ex:           # Anki asleep / busy / closed
+        print("kanji pop-up: Anki didn't answer:", ex)
+        if hit:
+            return {**hit[1], "status": IX.kanji.get(k, hit[1].get("status", "missing")), "stale": True}
+        try:
+            dk = dict_kanji(k)
+        except Exception:  # noqa: BLE001
+            dk = {}
+        return {"k": k, "status": IX.kanji.get(k, "missing"), **dk, "anki_slow": True}
+    _KDET[k] = (time.time(), d)
+    return d
+
+
+def _kanji_card(k):
+    ids = anki("findNotes", _timeout=4, query=f'"note:{CFG["kanji_note_type"]}" "{CFG["kanji_field"]}:{k}"')
     if not ids:
         return {"k": k, "status": "missing", **dict_kanji(k)}
-    f = {a: b["value"] for a, b in notes_info(ids[:1])[0]["fields"].items()}
+    f = {a: b["value"] for a, b in anki("notesInfo", _timeout=4, notes=ids[:1])[0]["fields"].items()}
     mn, readings, parts = [], {}, []
     try:
         st = json.loads(f.get("Structured") or "{}")
@@ -5430,7 +5464,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/fetch_url" and method == "POST":
             return self.send(*fetch_url(self.body().get("url", "")))
         if p == "/api/kanji/known" and method == "POST":
-            return self.send(200, kanji_known(self.body().get("k", "")))
+            kk = self.body().get("k", ""); _KDET.pop(kk, None)
+            return self.send(200, kanji_known(kk))
         if p == "/api/word" and method == "POST":
             b = self.body()
             with db() as c:
@@ -5575,7 +5610,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 return self.send(502, {"error": str(ex)})
         if p == "/api/kanji/add" and method == "POST":
             try:
-                return self.send(200, kanji_add(self.body()["k"]))
+                kk = self.body()["k"]; _KDET.pop(kk, None)
+                return self.send(200, kanji_add(kk))
             except Exception as ex:  # noqa: BLE001
                 return self.send(502, {"error": f"Anki: {ex}"})
         if p == "/api/kanji":
