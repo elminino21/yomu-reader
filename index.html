@@ -1909,16 +1909,14 @@ function drawShelf() {
   const books = libItems.filter(i => i.kind === "book" || i.kind === "manga");
   const cont = books.filter(i => i.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
   // one card per series: a favorite series (or a few favorite volumes of one) mustn't fill the whole row. The card is
-  // the volume you're on (most recently opened in progress), else the first unread one, else the first.
+  // the series' first book.
   const favs = [], favSeen = new Map();
   for (const i of libAll().filter(i => isFav(i))) {
     const k = (i.kind === "book" || i.kind === "manga") && libSeriesKey(i);
     if (!k) { favs.push(i); continue; }
     if (favSeen.has(k)) continue;
     const vols = libAll().filter(x => libSeriesKey(x) === k && isFav(x));
-    const pick = vols.filter(x => x.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0))[0]
-      || vols.filter(x => x.status === "unread").sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0]
-      || vols.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0] || i;
+    const pick = vols.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0] || i;
     favSeen.set(k, 1); favs.push(pick);
   }
   favs.splice(10);

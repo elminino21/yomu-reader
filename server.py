@@ -3035,33 +3035,27 @@ def chapter_grammar_marks(tid, ch):
 
 
 def gmarks_todo():
-    """Books whose 文 N2/N1 marks are worked out ahead: favourites (whole series), books in progress, then the first
-    volume of every series. Returns [(text_id, chapters, urgent)]; urgent ones run even on battery (a few minutes)."""
+    """Books whose 文 N2/N1 marks are worked out ahead (for now): the first book of each favourite series, and each
+    favourite book that isn't part of a series. Returns [(text_id, chapters)]."""
     with db() as c:
         favs = [r[0] for r in c.execute("SELECT key FROM favorites")]
-        rows = c.execute("SELECT t.id, t.title, t.status, (SELECT COUNT(*) FROM chapters ch WHERE ch.text_id=t.id) n FROM texts t "
-                         "WHERE t.removed IS NULL AND t.kind='book' AND COALESCE(t.lang,'ja')='ja' ORDER BY t.updated DESC").fetchall()
-    fav_ids = {int(k[2:]) for k in favs if k.startswith("t:") and k[2:].isdigit()}
-    fav_series = [k[2:] for k in favs if k.startswith("s:")]
+        rows = c.execute("SELECT t.id, t.title, (SELECT COUNT(*) FROM chapters ch WHERE ch.text_id=t.id) n FROM texts t "
+                         "WHERE t.removed IS NULL AND t.kind='book' AND COALESCE(t.lang,'ja')='ja'").fetchall()
     title = {r[0]: r[1] or "" for r in rows}
-    for tid in list(fav_ids):            # a favourite volume brings its series along
-        m = re.match(r"(.+?)[\s\u3000]*[0-9０-９]", title.get(tid, ""))
-        if m and len(m.group(1)) >= 2:
-            fav_series.append(m.group(1).strip())
-    vol = lambda t: int(unicodedata.normalize("NFKC", m.group(1))) if (m := re.search(r"[\s\u3000]*([0-9０-９]+)", t)) else 0
-    out, seen = [], set()
-    def add(r, urgent):
-        if r[0] not in seen and r[3]:
-            seen.add(r[0]); out.append((r[0], r[3], urgent))
-    for r in sorted(rows, key=lambda r: vol(r[1])):
-        if r[0] in fav_ids or any(r[1].startswith(sname) for sname in fav_series):
-            add(r, True)
-    for r in rows:
-        if r[2] == "in_progress":
-            add(r, True)
-    for r in rows:
-        if vol(r[1]) in (0, 1):
-            add(r, False)
+    series = lambda t: (m.group(1).strip() if (m := re.match(r"(.+?)[\s\u3000]*[0-9０-９]", t)) and len(m.group(1).strip()) >= 2 else None)
+    vol = lambda t: int(unicodedata.normalize("NFKC", m.group(1))) if (m := re.search(r"([0-9０-９]+)", t)) else 0
+    names, singles = set(), set()
+    for k in favs:
+        if k.startswith("s:"):
+            names.add(k[2:])
+        elif k.startswith("t:") and k[2:].isdigit() and int(k[2:]) in title:
+            sname = series(title[int(k[2:])])
+            names.add(sname) if sname else singles.add(int(k[2:]))
+    out = [(r[0], r[2]) for r in rows if r[0] in singles and r[2]]
+    for sname in names:
+        vols = sorted((r for r in rows if r[1].startswith(sname) and r[2]), key=lambda r: vol(r[1][len(sname):]))
+        if vols:
+            out.append((vols[0][0], vols[0][2]))
     return out
 
 
@@ -3069,10 +3063,8 @@ def gmarks_warm_loop():
     time.sleep(120)
     while True:
         try:
-            for tid, n, urgent in gmarks_todo():
+            for tid, n in gmarks_todo():
                 for ch in range(n):
-                    if not urgent:
-                        wait_for_power()
                     try:
                         chapter_grammar_marks(tid, ch)     # cached on disk: done chapters return at once
                     except Exception as ex:                # noqa: BLE001
