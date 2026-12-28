@@ -25,21 +25,21 @@
   --accent:#a8502a;--listen:#2f6fb5;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
   --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
   --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
-  --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;--g-n2:#7c3aed;--g-n1:#dc2626;      /* Japanese in AI answers: the colours of the Anki grammar cards */
+  --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;--g-n2:#7c3aed;--g-n1:#dc2626;--g-n3:#1d6fd8;--g-n4:#0f8a5f;      /* Japanese in AI answers: the colours of the Anki grammar cards */
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
-  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;--g-n3:#6fb2ff;--g-n4:#5fd3a0;
 }}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
-  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;--g-n3:#6fb2ff;--g-n4:#5fd3a0;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
@@ -459,6 +459,10 @@ body.shadowing .ctl:has(+ .s.playing) .b.menu::before{color:var(--accent)}
 #shmk{position:absolute;z-index:44;display:flex;gap:4px;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:var(--shadow);transition:top .2s}
 #shmk button{font-size:13px;padding:3px 9px;white-space:nowrap}#shmk button.on{border-color:var(--accent);color:var(--accent)}
 #shmk.dockb{position:fixed;left:50%;bottom:14px;transform:translateX(-50%)}
+#shcfg{position:absolute;z-index:45;width:270px;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+#shcfg .shnext{font-size:14px}#shcfg .shnext b{color:var(--accent);font-variant-numeric:tabular-nums}
+#shcfg label{display:flex;flex-direction:column;gap:4px;color:var(--muted)}#shcfg label.shchk{flex-direction:row;align-items:center;gap:6px;color:var(--fg)}
+#shcfg label.shchk input{width:auto;margin:0}#shcfg select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px}
 #shpv{position:absolute;z-index:43;display:flex;flex-direction:column;gap:4px;transition:top .2s}
 #shpv .shpr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;text-align:left;padding:5px 8px;font-size:12.5px;line-height:1.35;border-left:3px solid var(--g-n2)}
 #shpv .shpr.g1{border-left-color:var(--g-n1)}#shpv .shpr b{font:600 14px "Hiragino Mincho ProN",serif}#shpv .glv{font-size:10px;color:var(--muted)}
@@ -1218,6 +1222,12 @@ html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);pad
 .text .gm2,.text .gm2 .kj{color:var(--g-n2)!important}.text .gm1,.text .gm1 .kj{color:var(--g-n1)!important}
 .text .gm2{background:color-mix(in srgb,var(--g-n2) 13%,transparent)}.text .gm1{background:color-mix(in srgb,var(--g-n1) 13%,transparent)}
 .text .gm1,.text .gm2{border-radius:3px;cursor:pointer}
+.text .gm3,.text .gm3 .kj{color:var(--g-n3)!important}.text .gm4,.text .gm4 .kj{color:var(--g-n4)!important}
+.text .gm3{background:color-mix(in srgb,var(--g-n3) 11%,transparent)}.text .gm4{background:color-mix(in srgb,var(--g-n4) 10%,transparent)}
+.text .gm3,.text .gm4{border-radius:3px;cursor:pointer}
+.gmsw button.g3.on{background:var(--g-n3);border-color:var(--g-n3)}.gmsw button.g4.on{background:var(--g-n4);border-color:var(--g-n4)}
+.gprow.g3 .gsw input:checked+i{background:var(--g-n3)}.gprow.g4 .gsw input:checked+i{background:var(--g-n4)}
+#shpv .shpr.g3{border-left-color:var(--g-n3)}#shpv .shpr.g4{border-left-color:var(--g-n4)}
 .gprow{border-left:3px solid var(--g-n2);padding:4px 0 6px 9px;margin:0 0 8px}.gprow.g1{border-color:var(--g-n1)}
 .gprow .glv{font-size:11px;font-weight:800;color:#fff;background:var(--g-n2);border-radius:5px;padding:1px 6px;margin-right:6px}.gprow.g1 .glv{background:var(--g-n1)}
 .gprow b{font:600 16px "Hiragino Mincho ProN",serif}.gprow .gmn{display:block;color:var(--muted);font-size:13px;margin:2px 0 4px}
@@ -1424,6 +1434,10 @@ let showUk = store.get("showUk", true);
 let showJL = store.get("showJL", true);
 let showN2 = store.get("showN2", store.get("showGram", true));   // 文 N2 grammar coloured purple in the text (a point you switch off stops)
 let showN1 = store.get("showN1", store.get("showGram", true));   // 文 N1 grammar coloured red
+let showN3 = store.get("showN3", true);                            // 文 N3 blue
+let showN4 = store.get("showN4", true);                            // 文 N4 green (the ones you paused as known in Anki stay plain)
+const lvOn = lv => ({N1: showN1, N2: showN2, N3: showN3, N4: showN4})[lv] || false;
+const lvCls = lv => "g" + (lv || "N2").slice(1);                   // N1 → g1 …
 let showPat = store.get("showPat", true);     // 📌 patterns (not in your deck) listed in the sentence's grammar   // dotted underline: words you don't know yet, up to jlLevel
 let jlLevel = store.get("jlLevel", "N2");
 let textFont = store.get("textFont", "mincho");   // mincho | gothic
@@ -2499,6 +2513,9 @@ const DISPLAY = [
   {key: "showN2", label: "Highlight N2 grammar", opts: [[true, "Purple"], [false, "Off"]],
    hint: "Like your Anki grammar deck. Tap a coloured word → its switch turns off just that point."},
   {key: "showN1", label: "Highlight N1 grammar", opts: [[true, "Red"], [false, "Off"]]},
+  {key: "showN3", label: "Highlight N3 grammar", opts: [[true, "Blue"], [false, "Off"]]},
+  {key: "showN4", label: "Highlight N4 grammar", opts: [[true, "Green"], [false, "Off"]],
+   hint: "Points you paused as known in Anki (grammar pause) are never coloured; tap 文 on a sentence to still see them."},
   {key: "showPat", label: "📌 Patterns (not in deck)", opts: [[true, "Show"], [false, "Hide"]],
    hint: "Common chains like 〜てはいるが that no JLPT list names, found in your books or saved from Ask AI. Never in Anki or the N2 stats."},
   {key: "showJL", label: "Underline unknown JLPT words", opts: [[true, "On"], [false, "Off"]]},
@@ -2511,12 +2528,12 @@ const DISPLAY = [
   {key: "plAutoNext", label: "After ▶ reads a sentence", opts: [[false, "Stop"], [true, "Go on to the next"]],
    hint: "“Go on” keeps reading sentence after sentence. ⇥ Auto in the player changes it just for that time."},
 ];
-const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, showN2, showN1, showPat, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
+const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, showN2, showN1, showN3, showN4, showPat, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
   plAutoNext: store.get("plAutoNext", false)})[k];
 function setDisp(k, v) {
   store.set(k, v);
   if (k === "furi") furi = v; else if (k === "knownStyle") knownStyle = v; else if (k === "showCand") showCand = v;
-  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "showN2" || k === "showN1") { if (k === "showN2") showN2 = v; else showN1 = v; applyGrammarMarks(); }
+  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (/^showN[1-4]$/.test(k)) { if (k === "showN2") showN2 = v; else if (k === "showN1") showN1 = v; else if (k === "showN3") showN3 = v; else showN4 = v; applyGrammarMarks(); }
   else if (k === "showPat") showPat = v; else if (k === "jlLevel") jlLevel = v;
   else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
   else if (k === "fs") { fs = v; applyZoom(); }
@@ -2899,7 +2916,11 @@ async function showSaved(filter = "all") {
 // ▶ on every sentence jumps there (earlier or later); the marker beside the active sentence has ⏸ Pause / ▶ Resume and
 // ■ Stop; grammar highlights come on, and a compact preview of the active sentence's grammar sits to its right
 // (tap a point for the full pop-up). Started from the read-aloud player (🗣 Shadow); Esc stops.
-let shadow = null, shPv = store.get("shPv", true);
+let shadow = null, shPv = store.get("shPv", true), shGapMode = store.get("shGap", "x1.1");
+// the pause after each sentence (your time to repeat it): its length × k, or a fixed number of seconds
+const SH_GAPS = [["x1", "As long as the sentence"], ["x1.1", "Sentence + 10% (default)"], ["x1.5", "Sentence × 1.5"], ["x2", "Sentence × 2"],
+  ["f1", "1 second"], ["f2", "2 seconds"], ["f3", "3 seconds"], ["f5", "5 seconds"], ["f8", "8 seconds"]];
+const shGap = dur => shGapMode[0] === "f" ? +shGapMode.slice(1) * 1000 : Math.max(1000, dur * +shGapMode.slice(1) * 1000);
 function stopShadow() {
   if (!shadow) return;
   const s = shadow; shadow = null;
@@ -2907,7 +2928,8 @@ function stopShadow() {
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
   document.body.classList.remove("shadowing");
   $("#shmk")?.remove(); $("#shpv")?.remove();
-  if (s.gram && (showN2 !== s.gram[0] || showN1 !== s.gram[1])) { showN2 = s.gram[0]; showN1 = s.gram[1]; applyGrammarMarks(); }
+  if (s.gram && s.gram.join() !== [showN1, showN2, showN3, showN4].join()) { [showN1, showN2, showN3, showN4] = s.gram; applyGrammarMarks(); }
+  $("#shcfg")?.remove(); clearInterval(s.cd);
   ltFlush();
 }
 function startShadow(from) {
@@ -2915,9 +2937,9 @@ function startShadow(from) {
   plClose();
   let i = from;
   if (i == null || i < 0) { const first = [...document.querySelectorAll(".s")].find(el => el.getBoundingClientRect().bottom > 80); i = first ? +first.dataset.i : 0; }
-  shadow = {i, paused: false, gram: [showN2, showN1]};
+  shadow = {i, paused: false, gram: [showN1, showN2, showN3, showN4]};
   document.body.classList.add("shadowing");
-  if (cur && (cur.lang || "ja") === "ja" && (!showN2 || !showN1)) { showN2 = showN1 = true; }      // this session only; your switches come back on Stop
+  if (cur && (cur.lang || "ja") === "ja") { showN1 = showN2 = showN3 = showN4 = true; }      // this session only; your switches come back on Stop
   applyGrammarMarks().then(() => shPlace());
   toast("🗣 Shadowing: listen, then repeat in the pause · ▶ on any sentence jumps there · Esc stops");
   shStep();
@@ -2931,13 +2953,13 @@ function shStep() {
   el?.classList.add("playing");
   if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
   const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
-  shadow.audio = a; shadow.paused = false; follow(a, i);
+  shadow.audio = a; shadow.paused = false; shadow.nextAt = null; follow(a, i);
   a.onplay = a.onpause = () => shMarker();
   a.onended = () => {
     if (!shadow || shadow.audio !== a) return;
     if (cur && a.duration > 0) ltPush({kind: "shadow", text_id: cur.id, chapter: cur.chapter || 0, idx: i, seconds: +a.duration.toFixed(2), src: "voicevox"});
-    shadow.i = i + 1; shadow.gap = Math.max(1500, a.duration * 1100);
-    shadow.timer = setTimeout(shStep, shadow.gap);
+    shadow.i = i + 1; shadow.dur = a.duration; shadow.endedAt = Date.now(); shadow.nextAt = Date.now() + shGap(a.duration);
+    shadow.timer = setTimeout(shStep, shadow.nextAt - Date.now());
     shMarker();
   };
   a.onerror = () => { if (shadow?.audio === a) { toast("VOICEVOX not reachable"); stopShadow(); } };
@@ -2968,29 +2990,61 @@ function shMarker() {
   let m = $("#shmk");
   if (!m) { m = document.createElement("div"); m.id = "shmk"; document.body.appendChild(m); }
   m.innerHTML = `<button data-sh="toggle" class="primary">${shadow.paused ? "▶ Resume" : "⏸ Pause"}</button><button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
-    <button data-sh="pv" class="${shPv ? "on" : ""}" title="Grammar preview beside the sentence">文</button>`;
+    <button data-sh="cfg" class="${$("#shcfg") ? "on" : ""}" title="Shadowing settings: time to the next sentence, pause length, grammar preview">⋯</button>`;
   const r = el.getClientRects()[0] || el.getBoundingClientRect(), t = box.getBoundingClientRect();
   m.classList.toggle("dockb", t.left < m.offsetWidth + 24);          // no room on the left (phone): a bar at the bottom
   if (!m.classList.contains("dockb")) { m.style.left = (scrollX + t.left - m.offsetWidth - 14) + "px"; m.style.top = (scrollY + r.top - 4) + "px"; }
   else m.style.left = m.style.top = "";
+  shCfgPlace();
+}
+// ⋯ settings, under the marker; closed unless you open it, so a stray click can't change anything
+function shCfgToggle() {
+  if ($("#shcfg")) { $("#shcfg").remove(); clearInterval(shadow?.cd); return shMarker(); }
+  const c = document.createElement("div"); c.id = "shcfg";
+  c.innerHTML = `<div class="shnext" title="Time left before the next sentence plays"></div>
+    <label>Pause after each sentence<select data-shgap>${SH_GAPS.map(([v, l]) => `<option value="${v}"${v === shGapMode ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="shchk"><input type="checkbox" data-shpv${shPv ? " checked" : ""}> 文 Grammar preview beside the sentence</label>`;
+  document.body.appendChild(c);
+  c.addEventListener("click", e => e.stopPropagation());
+  c.querySelector("[data-shgap]").onchange = e => {
+    shGapMode = e.target.value; store.set("shGap", shGapMode);
+    if (shadow?.nextAt && !shadow.paused) {          // waiting right now: the new length counts from the end of the sentence
+      clearTimeout(shadow.timer); shadow.nextAt = shadow.endedAt + shGap(shadow.dur);
+      shadow.timer = setTimeout(shStep, Math.max(0, shadow.nextAt - Date.now()));
+    }
+  };
+  c.querySelector("[data-shpv]").onchange = e => { shPv = e.target.checked; store.set("shPv", shPv); shPreview(); };
+  clearInterval(shadow.cd); shadow.cd = setInterval(shCfgTick, 100); shCfgTick();
+  shMarker();
+}
+function shCfgTick() {
+  const n = $("#shcfg .shnext"); if (!n || !shadow) return;
+  const a = shadow.audio;
+  n.innerHTML = shadow.paused ? "⏸ Paused" : shadow.nextAt ? `Next sentence in <b>${Math.max(0, (shadow.nextAt - Date.now()) / 1000).toFixed(1)} s</b> · your turn to repeat`
+    : a && a.duration ? `▶ Playing · ${Math.max(0, a.duration - a.currentTime).toFixed(1)} s left, then a ${(shGap(a.duration) / 1000).toFixed(1)} s pause` : "▶ Playing…";
+}
+function shCfgPlace() {
+  const c = $("#shcfg"), m = $("#shmk"); if (!c || !m) return;
+  const r = m.getBoundingClientRect();
+  if (m.classList.contains("dockb")) { c.style.position = "fixed"; c.style.left = Math.max(8, r.left) + "px"; c.style.top = ""; c.style.bottom = (innerHeight - r.top + 6) + "px"; }
+  else { c.style.position = "absolute"; c.style.left = (scrollX + r.right - c.offsetWidth) + "px"; c.style.top = (scrollY + r.bottom + 6) + "px"; c.style.bottom = ""; }
 }
 function shPreview() {
   const el = shSent(), box = $("#text"); let p = $("#shpv");
   if (!el || !box || !shPv || !GMK.d) { p?.remove(); return; }
-  const i = +el.dataset.i, known = new Set(GMK.d.known || []);
-  const ms = (GMK.d.marks?.[i] || []).filter(m => !known.has(m.p) && (m.lv === "N1" ? showN1 : showN2));
+  const i = +el.dataset.i, known = new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]);
+  const ms = (GMK.d.marks?.[i] || []).filter(m => !known.has(m.p) && lvOn(m.lv)).sort((a, b) => a.lv.localeCompare(b.lv));
   const t = box.getBoundingClientRect(), room = innerWidth - t.right - 28;
   if (!ms.length || room < 170) { p?.remove(); return; }
   if (!p) { p = document.createElement("div"); p.id = "shpv"; document.body.appendChild(p); }
-  p.innerHTML = [...new Map(ms.map(m => [m.p, m])).values()].map(m => `<button class="shpr${m.lv === "N1" ? " g1" : ""}" data-shp="${esc(m.p)}" title="Full explanation"><span class="glv">${esc(m.lv)}</span><b>${esc(m.p)}</b><span class="gmn">${esc(m.m || "")}</span></button>`).join("");
+  p.innerHTML = [...new Map(ms.map(m => [m.p, m])).values()].map(m => `<button class="shpr ${lvCls(m.lv)}" data-shp="${esc(m.p)}" title="Full explanation"><span class="glv">${esc(m.lv)}</span><b>${esc(m.p)}</b><span class="gmn">${esc(m.m || "")}</span></button>`).join("");
   const r = el.getClientRects()[0] || el.getBoundingClientRect();
   p.style.left = (scrollX + t.right + 14) + "px"; p.style.top = (scrollY + r.top - 4) + "px"; p.style.width = Math.min(320, room) + "px";
 }
 document.addEventListener("click", e => {
   const sh = e.target.closest("[data-sh]");
   if (sh) { e.stopPropagation(); const k = sh.dataset.sh;
-    if (k === "toggle") shToggle(); else if (k === "stop") stopShadow();
-    else { shPv = !shPv; store.set("shPv", shPv); shPlace(); toast(shPv ? "文 Grammar preview on" : "文 Grammar preview off"); }
+    if (k === "toggle") shToggle(); else if (k === "stop") stopShadow(); else if (k === "cfg") shCfgToggle();
     return; }
   const gp = e.target.closest("[data-shp]");
   if (gp) {                                   // the full explanation: the same pop-up as tapping the coloured word
@@ -3423,7 +3477,7 @@ function renderText() {
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
-      ${(d.lang || "ja") === "ja" ? `<span class="gmsw">文<button id="gramN2" class="${showN2 ? "on" : ""}" title="Colour N2 grammar purple in the text (tap a coloured word to switch off one point)">N2</button><button id="gramN1" class="g1${showN1 ? " on" : ""}" title="Colour N1 grammar red in the text">N1</button></span>` : ""}
+      ${(d.lang || "ja") === "ja" ? `<span class="gmsw">文<button id="gramN2" class="${showN2 ? "on" : ""}" title="Colour N2 grammar purple in the text (tap a coloured word to switch off one point)">N2</button><button id="gramN1" class="g1${showN1 ? " on" : ""}" title="Colour N1 grammar red in the text">N1</button><button id="gramN3" class="g3${showN3 ? " on" : ""}" title="Colour N3 grammar blue in the text">N3</button><button id="gramN4" class="g4${showN4 ? " on" : ""}" title="Colour N4 grammar green in the text (points you paused as known in Anki stay plain)">N4</button></span>` : ""}
       ${["book", "text"].includes(d.kind || "text") ? `<button id="pinHere" title="📍 Count what you've read up to the last sentence on screen and leave your pin there">📍 Pin here</button>` : ""}
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>
@@ -3446,8 +3500,8 @@ function renderText() {
   $("#view").querySelectorAll("[data-nextvol]").forEach(b => b.onclick = async () => { await markRead(); openText(+b.dataset.nextvol, false, 0); });
   $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
   $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
-  for (const lv of ["N2", "N1"]) { const b = $("#gram" + lv); if (b) b.onclick = () => {
-    const on = !(lv === "N2" ? showN2 : showN1); setDisp("show" + lv, on); b.classList.toggle("on", on);
+  for (const lv of ["N2", "N1", "N3", "N4"]) { const b = $("#gram" + lv); if (b) b.onclick = () => {
+    const on = !lvOn(lv); setDisp("show" + lv, on); b.classList.toggle("on", on);
     toast(`文 ${lv} highlights ${on ? "on" : "off"}`); }; }
   $("#readBtn").onclick = markRead;
   bindEndRead();
@@ -5878,7 +5932,7 @@ async function fillGrammar(i, panel, showHidden) {
       ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
       ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag" title="You marked this weak: Anki shows 2 of its cards every day">🛑 weak</span>` : ""}
       ${m.pattern ? `<span class="xtag pattag" title="📌 A common pattern no JLPT list names (found in your books or saved from Ask AI). Not in Anki, not in your N2 stats">pattern</span>` : m.extra ? `<span class="xtag" title="Not in your Anki deck: from Hanabira's free N1/N2 list. Shown so you notice it; nothing changes in Anki">not in deck</span>` : ""}
-      <span class="mn">${esc(m.meaning)}</span>${m.level === "N1" || m.level === "N2" ? gswHTML(m.point, !knownSet.has(m.point)) : ""}
+      <span class="mn">${esc(m.meaning)}</span>${["N1", "N2", "N3", "N4"].includes(m.level) ? gswHTML(m.point, !knownSet.has(m.point)) : ""}
       ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}" title="Same words can be this point too: click to see it">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
       <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't really in this sentence. Hides it for this sentence only (no change in Anki)">✗</button>
       <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: hide this point everywhere in the reader. Bring it back from the &quot;hidden points&quot; link (no change in Anki)">🙈</button></div>`; }).join("");
@@ -6677,7 +6731,7 @@ async function showGrammarPage(point) {
   styleExplain(exEl, d.point);
   const reload = () => { GP.point = null; showGrammarPage(point); };
   bindWeak(root, reload);
-  if (d.level === "N1" || d.level === "N2") {
+  if (["N1", "N2", "N3", "N4"].includes(d.level)) {
     d.hl_known = ((await api("/api/grammar/known").catch(() => ({}))).known || []).includes(point);
     root.querySelector("[data-comf]")?.insertAdjacentHTML("beforebegin", gswHTML(point, !d.hl_known) + " ");
     bindGsw(root);
@@ -7106,8 +7160,8 @@ const GMK = {key: null, d: null};
 async function applyGrammarMarks() {
   const box = $("#text");
   if (!box || !cur || cur.kind === "manga" || (cur.lang || "ja") !== "ja") return;
-  box.querySelectorAll(".gm1, .gm2").forEach(e => { e.classList.remove("gm1", "gm2"); delete e.dataset.gp; });
-  if (!showN2 && !showN1) return;
+  box.querySelectorAll(".gm1, .gm2, .gm3, .gm4").forEach(e => { e.classList.remove("gm1", "gm2", "gm3", "gm4"); delete e.dataset.gp; });
+  if (!showN1 && !showN2 && !showN3 && !showN4) return;
   const key = cur.id + ":" + (cur.chapter || 0);
   if (GMK.key !== key) { GMK.key = key; GMK.d = null; }
   if (!GMK.d) {
@@ -7116,15 +7170,16 @@ async function applyGrammarMarks() {
     GMK.d = d;
   }
   const box2 = $("#text"); if (!box2 || GMK.key !== cur.id + ":" + (cur.chapter || 0)) return;
-  const known = new Set(GMK.d.known || []);
+  const known = new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]);     // switched off here, or paused as known in Anki
   for (const [i, ms] of Object.entries(GMK.d.marks || {})) {
     const sEl = box2.querySelector(`#s${i}`); if (!sEl) continue;
     const toks = [...sEl.querySelectorAll("[data-b]")];
     for (const m of ms) {
-      if (known.has(m.p) || !(m.lv === "N1" ? showN1 : showN2)) continue;
+      if (known.has(m.p) || !lvOn(m.lv)) continue;
       for (const [b, e] of m.sp) for (const t of toks) {
         if (!(+t.dataset.b < e && +t.dataset.e > b)) continue;
-        if (!(t.classList.contains("gm1") && m.lv !== "N1")) { t.classList.remove("gm1", "gm2"); t.classList.add(m.lv === "N1" ? "gm1" : "gm2"); }
+        const rank = +m.lv.slice(1), had = [1, 2, 3, 4].find(n => t.classList.contains("gm" + n));    // the harder level wins
+        if (!had || rank < had) { t.classList.remove("gm1", "gm2", "gm3", "gm4"); t.classList.add("gm" + rank); }
         const ps = new Set((t.dataset.gp || "").split("\u241e").filter(Boolean)); ps.add(m.p);
         t.dataset.gp = [...ps].join("\u241e");
       }
@@ -7137,12 +7192,12 @@ function gramFind(p) {
 }
 async function setGramKnown(p, on) {
   const r = await api("/api/grammar/known", {point: p, known: on});
-  if (GMK.d) GMK.d.known = r.known;
+  if (GMK.d) { GMK.d.known = r.known; GMK.d.paused = r.paused || GMK.d.paused; }
   applyGrammarMarks();
 }
 function gramRows(wEl) {
   const ps = (wEl?.dataset.gp || "").split("\u241e").filter(Boolean);
-  return ps.map(p => { const m = gramFind(p); return `<div class="gprow${m.lv === "N1" ? " g1" : ""}"><span class="glv">${esc(m.lv)}</span><b>${esc(p)}</b>
+  return ps.map(p => { const m = gramFind(p); return `<div class="gprow ${lvCls(m.lv)}"><span class="glv">${esc(m.lv)}</span><b>${esc(p)}</b>
     <span class="gmn">${esc(m.m || "")}</span><div class="row">${gswHTML(p, true)}
     <button data-gopen="${esc(p)}" title="The full grammar card: explanation, examples, your books">文 Details</button></div></div>`; }).join("");
 }

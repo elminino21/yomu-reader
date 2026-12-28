@@ -3370,11 +3370,11 @@ def grammar_known():
 
 
 def chapter_grammar_marks(tid, ch):
-    """文 every N1/N2 point in a chapter with where it sits in each sentence, for highlighting in the text. Matching a
+    """文 every N1–N4 point in a chapter with where it sits in each sentence, for highlighting in the text. Matching a
     chapter takes ~1 s, so results are kept (memory + disk) until the chapter text or the grammar deck changes."""
     with db() as c:
         sents = chapter_sentences(c, tid, ch)
-    key = grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
+    key = "n1-4:" + grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
     hit = _GMARKS.get((tid, ch))
     if not hit or hit[0] != key:
         f = DATA / "cache" / "gmarks" / f"{tid}_{ch}.json"
@@ -3389,7 +3389,7 @@ def chapter_grammar_marks(tid, ch):
             marks = {}
             for i, x in enumerate(sents):
                 ms = [{"p": m["point"], "lv": m["level"], "sp": m["spans"], "m": m["meaning"]}
-                      for m in match_grammar(x) if m["level"] in ("N1", "N2")]
+                      for m in match_grammar(x) if m["level"] in ("N1", "N2", "N3", "N4")]
                 if ms:
                     marks[str(i)] = ms
             try:
@@ -3409,7 +3409,17 @@ def chapter_grammar_marks(tid, ch):
         keep = [m for m in ms if m["p"] not in hidden and (m["p"], x) not in wrong]
         if keep:
             out[i] = keep
-    return {"marks": out, "known": sorted(grammar_known())}
+    return {"marks": out, "known": sorted(grammar_known()), "paused": sorted(anki_paused())}
+
+
+def anki_paused():
+    """Points you paused as known in Anki (grammar-pause add-on, exported every 30 s): not highlighted in the text."""
+    try:
+        d = json.loads((EXCHANGE / "weak_points.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    ps = set(d.get("paused") or [])
+    return ps | {p.split(" · ")[0] for p in ps}       # the add-on stores split points as 'で · With, By'
 
 
 def gmarks_todo():
@@ -6126,7 +6136,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if mgm:
             return self.send(200, chapter_grammar_marks(int(mgm.group(1)), int(q.get("ch") or 0)))
         if p == "/api/grammar/known" and method == "GET":
-            return self.send(200, {"known": sorted(grammar_known())})
+            return self.send(200, {"known": sorted(grammar_known()), "paused": sorted(anki_paused())})
         if p == "/api/grammar/known" and method == "POST":
             b = self.body()
             if not b.get("point"):
@@ -6136,7 +6146,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                     c.execute("INSERT OR REPLACE INTO grammar_known(point, ts) VALUES(?, ?)", (b["point"], time.time()))
                 else:
                     c.execute("DELETE FROM grammar_known WHERE point=?", (b["point"],))
-            return self.send(200, {"known": sorted(grammar_known())})
+            return self.send(200, {"known": sorted(grammar_known()), "paused": sorted(anki_paused())})
         mcg = re.fullmatch(r"/api/chapter_grammar/(\d+)", p)
         if mcg:
             return self.send(200, chapter_grammar(int(mcg.group(1)), int(q.get("ch") or 0)))
