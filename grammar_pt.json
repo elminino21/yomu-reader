@@ -22646,5 +22646,641 @@
    "b2-concessivas-subj"
   ],
   "core": false
+ },
+ {
+  "id": "a1-tambem-nao",
+  "punto": "Também não / nem eu (tampoco)",
+  "nivel": "A1",
+  "significado": "Tampoco: 'yo tampoco', 'él tampoco vino'.",
+  "explicacion": "<b>também não</b> = tampoco: 'Eu <b>também não</b> sei' (yo tampoco sé). Respuesta corta: '<b>Eu também não.</b>' o '<b>Nem eu.</b>' (ni yo / yo tampoco). Con verbo: 'Ele não veio e ela <b>também não</b>.'",
+  "contraste": "Trampa: <i>tampouco</i> existe, pero casi no se usa en el habla de Brasil (suena muy formal). 'Yo también' = <i>eu também</i>; 'yo tampoco' = <i>eu também não</i> o <i>nem eu</i>.",
+  "ejemplos": [
+   {
+    "pt": "— Não gosto de jiló. — Eu também não.",
+    "es": "— No me gusta el jiló. — Yo tampoco.",
+    "marca": "também não"
+   },
+   {
+    "pt": "— Não entendi nada. — Nem eu.",
+    "es": "— No entendí nada. — Ni yo.",
+    "marca": "Nem eu"
+   },
+   {
+    "pt": "Ele não veio, e a irmã dele também não.",
+    "es": "Él no vino, y su hermana tampoco.",
+    "marca": "também não"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": "também"
+    },
+    {
+     "LOWER": "não"
+    }
+   ],
+   [
+    {
+     "LOWER": "nem"
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "eu",
+       "ele",
+       "ela",
+       "eles",
+       "elas",
+       "nós",
+       "você",
+       "vocês"
+      ]
+     }
+    },
+    {
+     "IS_PUNCT": true
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Eu também não sei.",
+   "— Não vou. — Nem eu.",
+   "Ela também não gostou do filme.",
+   "A gente também não tem dinheiro.",
+   "Meu irmão também não come carne."
+  ],
+  "pruebas_no": [
+   "Eu também quero.",
+   "Não vou, nem quero.",
+   "Ela também vai.",
+   "Não sei nada.",
+   "Nem eu sabia disso tudo antes"
+  ],
+  "relacionados": [
+   "a1-negacion-nao",
+   "b2-nem-sequer"
+  ],
+  "core": true
+ },
+ {
+  "id": "a2-sera-que",
+  "punto": "Será que…? (¿será que…? / me pregunto si…)",
+  "nivel": "A2",
+  "significado": "Pregunta de duda o suposición: '¿será que…?', 'me pregunto si…', '¿tú crees que…?'.",
+  "explicacion": "<b>Será que</b> + frase normal (indicativo) = pregunta abierta, pensando en voz alta: '<b>Será que</b> vai chover?' (¿lloverá?). Sirve también para pedir algo con suavidad: '<b>Será que</b> você pode me ajudar?' (¿podrías ayudarme?). Respuesta típica: '<b>Será?</b>' (¿tú crees?).",
+  "contraste": "En español existe '¿será que…?', pero en Brasil es mucho más frecuente: es la forma normal del futuro de probabilidad ('¿dónde estará?' = <i>Onde será que ele tá?</i>). Lleva indicativo, no subjuntivo.",
+  "ejemplos": [
+   {
+    "pt": "Será que vai chover hoje?",
+    "es": "¿Lloverá hoy?",
+    "marca": "Será que"
+   },
+   {
+    "pt": "Onde será que eu deixei a chave?",
+    "es": "¿Dónde habré dejado la llave?",
+    "marca": "será que"
+   },
+   {
+    "pt": "Será que você pode me dar uma carona?",
+    "es": "¿Me podrías llevar en tu carro?",
+    "marca": "Será que"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": "será"
+    },
+    {
+     "LOWER": "que"
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Será que ele vem?",
+   "Onde será que tá o meu celular?",
+   "Será que dá tempo?",
+   "Quem será que ligou?",
+   "Será que ela gostou?"
+  ],
+  "pruebas_no": [
+   "A festa será amanhã.",
+   "Acho que será difícil.",
+   "Será um prazer.",
+   "O que será, será.",
+   "Ele disse que será rápido."
+  ],
+  "relacionados": [
+   "b1-achar-que"
+  ],
+  "core": true
+ },
+ {
+  "id": "a2-pois-e-pois-nao",
+  "punto": "Pois é / pois não (así es / ¡claro!, ¿en qué le ayudo?)",
+  "nivel": "A2",
+  "significado": "'Pois é' = así es / pues sí; 'pois não' = sí, claro / ¿en qué puedo ayudarle?",
+  "explicacion": "<b>Pois é</b>: para dar la razón o llenar una pausa: '— Tá caro, né? — <b>Pois é.</b>' (pues sí / así es). <b>Pois não</b>: cortesía de tiendas y servicios = 'sí, claro, con gusto' o '¿en qué le puedo ayudar?': '— Posso entrar? — <b>Pois não!</b>' Con tono de pregunta, '<b>Pois não?</b>' = ¿dígame?",
+  "contraste": "¡Trampa! <i>pois não</i> NO es una negación: significa 'sí, claro'. 'Pues no' es simplemente <i>não</i> o <i>claro que não</i>. Y <i>pois sim</i> es irónico ('¡sí, claro!', o sea que no). En textos formales <i>pois</i> solo = porque.",
+  "ejemplos": [
+   {
+    "pt": "— Esse trânsito tá horrível. — Pois é.",
+    "es": "— Este tráfico está horrible. — Pues sí.",
+    "marca": "Pois é"
+   },
+   {
+    "pt": "Pois não, senhora, em que posso ajudar?",
+    "es": "Dígame, señora, ¿en qué puedo ayudarle?",
+    "marca": "Pois não"
+   },
+   {
+    "pt": "— Pode fechar a janela? — Pois não!",
+    "es": "— ¿Puede cerrar la ventana? — ¡Claro!",
+    "marca": "Pois não"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": "pois"
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "é",
+       "não"
+      ]
+     }
+    },
+    {
+     "IS_PUNCT": true
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Pois é, né?",
+   "— Pode me ajudar? — Pois não!",
+   "Pois não, o que o senhor deseja?",
+   "— Que calor! — Pois é.",
+   "Pois não? Em que posso ajudar?"
+  ],
+  "pruebas_no": [
+   "Não fui, pois não tinha dinheiro.",
+   "Leve o casaco, pois é inverno.",
+   "Ele saiu cedo, pois estava cansado.",
+   "Eu não sei.",
+   "É isso mesmo."
+  ],
+  "relacionados": [
+   "a2-conectores-coloquiais",
+   "b2-marcadores-discurso"
+  ],
+  "core": true
+ },
+ {
+  "id": "a1-ir-chegar-preposicion",
+  "punto": "Ir pra / ir de / chegar em (movimiento)",
+  "nivel": "A1",
+  "significado": "Preposiciones de movimiento: ir a un lugar (pra/pro), ir en un transporte (de), llegar a (chegar em).",
+  "explicacion": "Con verbos de movimiento, en el habla se usa <b>pra / pro</b> (para + a/o): '<b>Vou pra</b> praia', '<b>Fui pro</b> trabalho'. <b>ir a / ao / à</b> es más formal o para visitas cortas: 'Vou <b>ao</b> médico'. Llegar: <b>chegar em</b> en el habla ('<b>Cheguei em</b> casa'), <b>chegar a</b> en lo formal. Transporte: <b>ir de</b> ônibus / de carro / de metrô, pero <b>a pé</b>.",
+  "contraste": "Trampa: el español dice 'llegar a casa' y 'voy a la playa'; en Brasil lo natural es <i>chegar em casa</i> y <i>vou pra praia</i>. 'Ir en autobús' = <i>ir de ônibus</i> (no 'em ônibus'). 'Ir a pie' = <i>ir a pé</i>.",
+  "ejemplos": [
+   {
+    "pt": "Amanhã a gente vai pra praia.",
+    "es": "Mañana vamos a la playa.",
+    "marca": "vai pra"
+   },
+   {
+    "pt": "Cheguei em casa muito tarde.",
+    "es": "Llegué a casa muy tarde.",
+    "marca": "Cheguei em"
+   },
+   {
+    "pt": "Vou de metrô pro trabalho.",
+    "es": "Voy en metro al trabajo.",
+    "marca": "Vou de metrô"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "vou",
+       "vai",
+       "vamos",
+       "vão",
+       "fui",
+       "foi",
+       "fomos",
+       "foram",
+       "ia",
+       "iam",
+       "íamos",
+       "ir",
+       "indo",
+       "vá",
+       "volto",
+       "volta",
+       "voltamos",
+       "voltam",
+       "voltei",
+       "voltou",
+       "voltaram",
+       "voltar",
+       "venho",
+       "vem",
+       "vêm",
+       "vim",
+       "veio",
+       "viemos",
+       "vieram",
+       "vir"
+      ]
+     }
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "pra",
+       "pro",
+       "pras",
+       "pros"
+      ]
+     }
+    }
+   ],
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "vou",
+       "vai",
+       "vamos",
+       "vão",
+       "fui",
+       "foi",
+       "fomos",
+       "foram",
+       "ia",
+       "iam",
+       "íamos",
+       "ir",
+       "indo",
+       "vá",
+       "volto",
+       "volta",
+       "voltamos",
+       "voltam",
+       "voltei",
+       "voltou",
+       "voltaram",
+       "voltar",
+       "venho",
+       "vem",
+       "vêm",
+       "vim",
+       "veio",
+       "viemos",
+       "vieram",
+       "vir"
+      ]
+     }
+    },
+    {
+     "LOWER": "de"
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "ônibus",
+       "carro",
+       "metrô",
+       "trem",
+       "avião",
+       "táxi",
+       "uber",
+       "bicicleta",
+       "moto",
+       "barco"
+      ]
+     }
+    }
+   ],
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "chego",
+       "chega",
+       "chegamos",
+       "chegam",
+       "cheguei",
+       "chegou",
+       "chegaram",
+       "chegar",
+       "chegando",
+       "chegava",
+       "chegaste"
+      ]
+     }
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "em",
+       "no",
+       "na",
+       "nos",
+       "nas"
+      ]
+     }
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Vou pra casa agora.",
+   "Ela chegou no aeroporto cedo.",
+   "Fomos de ônibus.",
+   "Quando você volta pro Brasil?",
+   "Ele chegou em São Paulo ontem."
+  ],
+  "pruebas_no": [
+   "Isso é pra você.",
+   "Cheguei a pensar nisso.",
+   "Ele vai trabalhar amanhã.",
+   "Comprei um presente pro meu pai.",
+   "Ela vai ao médico."
+  ],
+  "relacionados": [
+   "a1-contracciones",
+   "a2-para-por",
+   "b1-verbos-preposicao"
+  ],
+  "core": true
+ },
+ {
+  "id": "a1-genero-distinto",
+  "punto": "Género distinto del español (o leite, a viagem, a cor)",
+  "nivel": "A1",
+  "significado": "Palabras con género contrario al español.",
+  "explicacion": "Masculinas en portugués (femeninas en español): <b>o leite</b> (la leche), <b>o sangue</b> (la sangre), <b>o nariz</b> (la nariz), <b>o mel</b> (la miel), <b>o sal</b> (la sal), <b>o costume</b> (la costumbre), <b>o legume</b> (la legumbre). Femeninas en portugués (masculinas en español): <b>a viagem</b> (el viaje), <b>a cor</b> (el color), <b>a dor</b> (el dolor), <b>a árvore</b> (el árbol), <b>a ponte</b> (el puente), <b>a origem</b> (el origen), <b>a equipe</b> (el equipo), <b>a mensagem</b> (el mensaje), <b>a garagem</b> (el garaje). Regla útil: las palabras en <b>-agem</b> son femeninas.",
+  "contraste": "Trampa: artículos y adjetivos siguen el género portugués: <i>o leite quente</i>, <i>uma viagem longa</i>, <i>a dor é forte</i>. Pensar en el español aquí lleva al error.",
+  "ejemplos": [
+   {
+    "pt": "O leite tá quente demais.",
+    "es": "La leche está demasiado caliente.",
+    "marca": "O leite"
+   },
+   {
+    "pt": "A viagem foi incrível.",
+    "es": "El viaje fue increíble.",
+    "marca": "A viagem"
+   },
+   {
+    "pt": "Tô com uma dor de cabeça forte.",
+    "es": "Tengo un dolor de cabeza fuerte.",
+    "marca": "uma dor"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "o",
+       "os",
+       "um",
+       "uns",
+       "do",
+       "dos",
+       "no",
+       "nos",
+       "ao",
+       "pelo",
+       "este",
+       "esse",
+       "aquele",
+       "meu",
+       "seu",
+       "nosso",
+       "teu"
+      ]
+     }
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "leite",
+       "sangue",
+       "nariz",
+       "mel",
+       "sal",
+       "costume",
+       "costumes",
+       "legume",
+       "legumes"
+      ]
+     }
+    }
+   ],
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "a",
+       "as",
+       "uma",
+       "umas",
+       "da",
+       "das",
+       "na",
+       "nas",
+       "à",
+       "pela",
+       "esta",
+       "essa",
+       "aquela",
+       "minha",
+       "sua",
+       "nossa",
+       "tua"
+      ]
+     }
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "viagem",
+       "viagens",
+       "cor",
+       "cores",
+       "dor",
+       "dores",
+       "árvore",
+       "árvores",
+       "ponte",
+       "pontes",
+       "origem",
+       "equipe",
+       "mensagem",
+       "mensagens",
+       "garagem",
+       "paisagem"
+      ]
+     }
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Comprei o leite.",
+   "A ponte é bonita.",
+   "Mandei uma mensagem pra ela.",
+   "Qual é a sua cor favorita?",
+   "Ele tem o nariz grande."
+  ],
+  "pruebas_no": [
+   "Ele gosta de leite.",
+   "Que cor você quer?",
+   "O carro é novo.",
+   "Sinto dor nas costas.",
+   "Ela adora viajar."
+  ],
+  "relacionados": [
+   "a1-genero-numero",
+   "a1-articulos"
+  ],
+  "core": true
+ },
+ {
+  "id": "a2-acordar-lembrar",
+  "punto": "Acordar, lembrar, esquecer, sentar (verbos que engañan)",
+  "nivel": "A2",
+  "significado": "'Acordar' = despertar(se); 'lembrar (de)' = acordarse de; muchos reflexivos sin 'se' en el habla.",
+  "explicacion": "<b>acordar</b> = despertar(se): 'Acordei às sete' (me desperté). A otra persona: '<b>Me acorda</b> às seis' (despiértame). <b>lembrar (de)</b> = acordarse de / recordar: 'Você <b>lembra de</b> mim?' (¿te acuerdas de mí?); formal <i>lembrar-se de</i>. <b>esquecer (de)</b> = olvidar(se de): 'Esqueci a chave' / '<b>Esqueci de</b> ligar'. En el habla, muchos reflexivos pierden el 'se': '<b>Sentei</b>' (me senté), '<b>Casaram</b>' (se casaron), '<b>Ele mudou</b> pra São Paulo' (se mudó).",
+  "contraste": "¡Trampa! <i>acordar</i> NO es 'acordarse': es despertar. 'Me acuerdo' = <i>eu lembro</i> / <i>eu me lembro</i>. Y no hace falta el 'me' de 'me senté' o 'me olvidé': <i>sentei</i>, <i>esqueci</i>.",
+  "ejemplos": [
+   {
+    "pt": "Hoje eu acordei muito cedo.",
+    "es": "Hoy me desperté muy temprano.",
+    "marca": "acordei"
+   },
+   {
+    "pt": "Você lembra do nome dele?",
+    "es": "¿Te acuerdas de su nombre?",
+    "marca": "lembra do"
+   },
+   {
+    "pt": "Esqueci de trazer o guarda-chuva.",
+    "es": "Se me olvidó traer el paraguas.",
+    "marca": "Esqueci de"
+   }
+  ],
+  "patrones": [
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "acordei",
+       "acordou",
+       "acordamos",
+       "acordaram",
+       "acorda",
+       "acordam",
+       "acordar",
+       "acordando",
+       "acordava",
+       "acordavam",
+       "acorde",
+       "acordei"
+      ]
+     }
+    }
+   ],
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "eu",
+       "me",
+       "te",
+       "a"
+      ]
+     }
+    },
+    {
+     "LOWER": "acordo"
+    }
+   ],
+   [
+    {
+     "LOWER": {
+      "IN": [
+       "lembro",
+       "lembra",
+       "lembramos",
+       "lembram",
+       "lembrei",
+       "lembrou",
+       "lembraram",
+       "lembrar",
+       "lembrando",
+       "lembrava",
+       "esqueço",
+       "esquece",
+       "esquecemos",
+       "esquecem",
+       "esqueci",
+       "esqueceu",
+       "esqueceram",
+       "esquecer",
+       "esquecendo",
+       "esquecia"
+      ]
+     }
+    },
+    {
+     "LOWER": {
+      "IN": [
+       "de",
+       "do",
+       "da",
+       "dos",
+       "das",
+       "dele",
+       "dela",
+       "disso",
+       "daquilo"
+      ]
+     }
+    }
+   ]
+  ],
+  "regex": "",
+  "pruebas_si": [
+   "Acordei tarde hoje.",
+   "Ela não lembra de nada.",
+   "Esqueci do aniversário dele.",
+   "A gente acorda cedo todo dia.",
+   "Você se lembra disso?"
+  ],
+  "pruebas_no": [
+   "O acordo foi assinado ontem.",
+   "Ele esqueceu a senha.",
+   "Eu lembro tudo.",
+   "Fizemos um acordo.",
+   "Ela sentou na cadeira."
+  ],
+  "relacionados": [
+   "a2-reflexivos",
+   "b1-verbos-preposicao"
+  ],
+  "core": true
  }
 ]
