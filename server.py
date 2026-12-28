@@ -711,6 +711,7 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS hidden_grammar(point TEXT PRIMARY KEY, ts REAL)")
         # a grammar match you said is wrong in one sentence
         c.execute("CREATE TABLE IF NOT EXISTS grammar_wrong(point TEXT, sent TEXT, ts REAL, PRIMARY KEY(point, sent))")
+        c.execute("CREATE TABLE IF NOT EXISTS grammar_known(point TEXT PRIMARY KEY, ts REAL)")   # N1/N2 points no longer highlighted
         # words you clicked while reading (the ones you keep looking up are worth a card)
         c.execute("CREATE TABLE IF NOT EXISTS lookups(word TEXT, surface TEXT, reading TEXT, text_id INTEGER, chapter INTEGER, "
                   "idx INTEGER, sentence TEXT, ts REAL)")
@@ -762,7 +763,7 @@ def bg_worker_main():
         pass
     init_db()
     IX.load()
-    for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop):
+    for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop, gmarks_warm_loop):
         threading.Thread(target=f, daemon=True).start()
     print("yomu background worker running (grammar library, known %, grammar seen)", flush=True)
     parent = os.getppid()
@@ -2980,6 +2981,106 @@ def grammar_library(levels):
                     "notes": len(e["notes"]), "reviewed": e["reviewed"]})
     out.sort(key=lambda x: (-x["books"], -x["lib"], x["point"]))
     return {"points": out, "scanned": done, "total": total}
+
+
+_GMARKS = {}
+
+
+def grammar_known():
+    with db() as c:
+        return {r[0] for r in c.execute("SELECT point FROM grammar_known")}
+
+
+def chapter_grammar_marks(tid, ch):
+    """文 every N1/N2 point in a chapter with where it sits in each sentence, for highlighting in the text. Matching a
+    chapter takes ~1 s, so results are kept (memory + disk) until the chapter text or the grammar deck changes."""
+    with db() as c:
+        sents = chapter_sentences(c, tid, ch)
+    key = grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
+    hit = _GMARKS.get((tid, ch))
+    if not hit or hit[0] != key:
+        f = DATA / "cache" / "gmarks" / f"{tid}_{ch}.json"
+        marks = None
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            if d.get("key") == key:
+                marks = d["marks"]
+        except (OSError, ValueError):
+            pass
+        if marks is None:
+            marks = {}
+            for i, x in enumerate(sents):
+                ms = [{"p": m["point"], "lv": m["level"], "sp": m["spans"], "m": m["meaning"]}
+                      for m in match_grammar(x) if m["level"] in ("N1", "N2")]
+                if ms:
+                    marks[str(i)] = ms
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps({"key": key, "marks": marks}, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
+        if len(_GMARKS) > 40:
+            _GMARKS.clear()
+        _GMARKS[(tid, ch)] = hit = (key, marks)
+    hidden = hidden_grammar()
+    with db() as c:
+        wrong = {(r[0], r[1]) for r in c.execute("SELECT point, sent FROM grammar_wrong")}
+    out = {}
+    for i, ms in hit[1].items():
+        x = sents[int(i)].strip() if int(i) < len(sents) else ""
+        keep = [m for m in ms if m["p"] not in hidden and (m["p"], x) not in wrong]
+        if keep:
+            out[i] = keep
+    return {"marks": out, "known": sorted(grammar_known())}
+
+
+def gmarks_todo():
+    """Books whose 文 N2/N1 marks are worked out ahead: favourites (whole series), books in progress, then the first
+    volume of every series. Returns [(text_id, chapters, urgent)]; urgent ones run even on battery (a few minutes)."""
+    with db() as c:
+        favs = [r[0] for r in c.execute("SELECT key FROM favorites")]
+        rows = c.execute("SELECT t.id, t.title, t.status, (SELECT COUNT(*) FROM chapters ch WHERE ch.text_id=t.id) n FROM texts t "
+                         "WHERE t.removed IS NULL AND t.kind='book' AND COALESCE(t.lang,'ja')='ja' ORDER BY t.updated DESC").fetchall()
+    fav_ids = {int(k[2:]) for k in favs if k.startswith("t:") and k[2:].isdigit()}
+    fav_series = [k[2:] for k in favs if k.startswith("s:")]
+    title = {r[0]: r[1] or "" for r in rows}
+    for tid in list(fav_ids):            # a favourite volume brings its series along
+        m = re.match(r"(.+?)[\s\u3000]*[0-9０-９]", title.get(tid, ""))
+        if m and len(m.group(1)) >= 2:
+            fav_series.append(m.group(1).strip())
+    vol = lambda t: int(unicodedata.normalize("NFKC", m.group(1))) if (m := re.search(r"[\s\u3000]*([0-9０-９]+)", t)) else 0
+    out, seen = [], set()
+    def add(r, urgent):
+        if r[0] not in seen and r[3]:
+            seen.add(r[0]); out.append((r[0], r[3], urgent))
+    for r in sorted(rows, key=lambda r: vol(r[1])):
+        if r[0] in fav_ids or any(r[1].startswith(sname) for sname in fav_series):
+            add(r, True)
+    for r in rows:
+        if r[2] == "in_progress":
+            add(r, True)
+    for r in rows:
+        if vol(r[1]) in (0, 1):
+            add(r, False)
+    return out
+
+
+def gmarks_warm_loop():
+    time.sleep(120)
+    while True:
+        try:
+            for tid, n, urgent in gmarks_todo():
+                for ch in range(n):
+                    if not urgent:
+                        wait_for_power()
+                    try:
+                        chapter_grammar_marks(tid, ch)     # cached on disk: done chapters return at once
+                    except Exception as ex:                # noqa: BLE001
+                        print("grammar marks", tid, ch, ex)
+                    time.sleep(0.05)
+        except Exception as ex:      # noqa: BLE001
+            print("grammar marks loop:", ex)
+        time.sleep(1800)
 
 
 _CH_GRAMMAR = {}
@@ -5620,6 +5721,21 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/grammar/library":
             lv = [x for x in (q.get("levels") or "N1,N2").split(",") if x]
             return self.send(200, grammar_library(set(lv)))
+        mgm = re.fullmatch(r"/api/grammar_marks/(\d+)", p)
+        if mgm:
+            return self.send(200, chapter_grammar_marks(int(mgm.group(1)), int(q.get("ch") or 0)))
+        if p == "/api/grammar/known" and method == "GET":
+            return self.send(200, {"known": sorted(grammar_known())})
+        if p == "/api/grammar/known" and method == "POST":
+            b = self.body()
+            if not b.get("point"):
+                return self.send(400, {"error": "point needed"})
+            with db() as c:
+                if b.get("known", True):
+                    c.execute("INSERT OR REPLACE INTO grammar_known(point, ts) VALUES(?, ?)", (b["point"], time.time()))
+                else:
+                    c.execute("DELETE FROM grammar_known WHERE point=?", (b["point"],))
+            return self.send(200, {"known": sorted(grammar_known())})
         mcg = re.fullmatch(r"/api/chapter_grammar/(\d+)", p)
         if mcg:
             return self.send(200, chapter_grammar(int(mcg.group(1)), int(q.get("ch") or 0)))

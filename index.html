@@ -25,21 +25,21 @@
   --accent:#a8502a;--listen:#2f6fb5;--uk:rgba(214,140,40,.16);--uk-line:rgba(190,120,30,.55);--hl:rgba(70,120,220,.16);
   --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
   --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
-  --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;      /* Japanese in AI answers: the colours of the Anki grammar cards */
+  --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;--g-n2:#7c3aed;--g-n1:#dc2626;      /* Japanese in AI answers: the colours of the Anki grammar cards */
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
-  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;
 }}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
   --accent:#e0905f;--listen:#5a86d8;--uk:rgba(230,170,80,.14);--uk-line:rgba(230,170,80,.5);--hl:rgba(110,160,255,.16);
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
-  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;
+  --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
@@ -1170,6 +1170,13 @@ html.native aside .side-lib,html.native .side-lib{justify-content:center;gap:12p
 html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);padding:2px 9px;border-radius:999px;background:var(--panel)}
 
 /* Japanese inside AI answers, coloured like the Anki grammar cards: the term in **bold** = blue chip, the rest = amber */
+/* 文 N2 (purple) / N1 (red) grammar in the text: the Anki grammar deck's level colours */
+.text .gm2,.text .gm2 .kj{color:var(--g-n2)!important}.text .gm1,.text .gm1 .kj{color:var(--g-n1)!important}
+.text .gm2{background:color-mix(in srgb,var(--g-n2) 13%,transparent)}.text .gm1{background:color-mix(in srgb,var(--g-n1) 13%,transparent)}
+.text .gm1,.text .gm2{border-radius:3px;cursor:pointer}
+.gprow{border-left:3px solid var(--g-n2);padding:4px 0 6px 9px;margin:0 0 8px}.gprow.g1{border-color:var(--g-n1)}
+.gprow .glv{font-size:11px;font-weight:800;color:#fff;background:var(--g-n2);border-radius:5px;padding:1px 6px;margin-right:6px}.gprow.g1 .glv{background:var(--g-n1)}
+.gprow b{font:600 16px "Hiragino Mincho ProN",serif}.gprow .gmn{display:block;color:var(--muted);font-size:13px;margin:2px 0 4px}
 .msg.ai .jpt.main{color:var(--jp-main);background:var(--jp-main-bg);border-radius:5px;padding:0 4px;font-weight:800}
 .msg.ai .jpt.other{color:var(--jp-other);font-weight:700}
 .msg.ai b:has(> .jpt.main:only-child){font-weight:inherit}
@@ -1369,7 +1376,8 @@ let furi = store.get("furi", "smart");
 let knownStyle = store.get("knownStyle", "plain");   // plain | color | underline
 let showCand = store.get("showCand", true);          // highlight words whose kanji you've all studied
 let showUk = store.get("showUk", true);
-let showJL = store.get("showJL", true);   // dotted underline: words you don't know yet, up to jlLevel
+let showJL = store.get("showJL", true);
+let showGram = store.get("showGram", true);   // 文 N2/N1 grammar highlighted in the text (points you mark ✓ stop)   // dotted underline: words you don't know yet, up to jlLevel
 let jlLevel = store.get("jlLevel", "N2");
 let textFont = store.get("textFont", "mincho");   // mincho | gothic
 let lineGap = store.get("lineGap", 2.35);
@@ -1900,7 +1908,20 @@ function drawShelf() {
   if (LIB.series || LIB.tab !== "all" || LIB.q.trim() || LIB.genre || LIB.len || LIB.kind !== "all") { box.innerHTML = ""; return; }
   const books = libItems.filter(i => i.kind === "book" || i.kind === "manga");
   const cont = books.filter(i => i.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
-  const favs = libAll().filter(i => isFav(i)).slice(0, 10);
+  // one card per series: a favorite series (or a few favorite volumes of one) mustn't fill the whole row. The card is
+  // the volume you're on (most recently opened in progress), else the first unread one, else the first.
+  const favs = [], favSeen = new Map();
+  for (const i of libAll().filter(i => isFav(i))) {
+    const k = (i.kind === "book" || i.kind === "manga") && libSeriesKey(i);
+    if (!k) { favs.push(i); continue; }
+    if (favSeen.has(k)) continue;
+    const vols = libAll().filter(x => libSeriesKey(x) === k && isFav(x));
+    const pick = vols.filter(x => x.status === "in_progress").sort((a, b) => (b.updated || 0) - (a.updated || 0))[0]
+      || vols.filter(x => x.status === "unread").sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0]
+      || vols.sort((a, b) => (libVol(a.title) || 1e9) - (libVol(b.title) || 1e9))[0] || i;
+    favSeen.set(k, 1); favs.push(pick);
+  }
+  favs.splice(10);
   const seen = new Set(), next = [];
   for (const i of books.filter(i => i.status === "unread" && i.kind === "book" && i.known_pct != null)
                        .sort((a, b) => (b.known_pct - a.known_pct) || (isFav(b) - isFav(a)))) {
@@ -2399,6 +2420,8 @@ const DISPLAY = [
   {key: "showCand", label: "Words from studied kanji", opts: [[true, "Highlight"], [false, "Off"]],
    hint: "Teal: every kanji in the word is studied, but you haven't confirmed the word yet."},
   {key: "showUk", label: "Kanji you haven't studied", opts: [[true, "Tint"], [false, "Off"]]},
+  {key: "showGram", label: "Highlight N2 / N1 grammar", opts: [[true, "On"], [false, "Off"]],
+   hint: "Purple = N2, red = N1, like your Anki grammar deck. Tap one → “✓ I know this point” stops highlighting it."},
   {key: "showJL", label: "Underline unknown JLPT words", opts: [[true, "On"], [false, "Off"]]},
   {key: "jlLevel", label: "…up to level", opts: [["N5", "N5"], ["N4", "N4"], ["N3", "N3"], ["N2", "N2"], ["N1", "N1"]],
    hint: "N2 = underline unknown words from N5 through N2."},
@@ -2409,12 +2432,12 @@ const DISPLAY = [
   {key: "plAutoNext", label: "After ▶ reads a sentence", opts: [[false, "Stop"], [true, "Go on to the next"]],
    hint: "“Go on” keeps reading sentence after sentence. ⇥ Auto in the player changes it just for that time."},
 ];
-const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
+const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, showGram, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
   plAutoNext: store.get("plAutoNext", false)})[k];
 function setDisp(k, v) {
   store.set(k, v);
   if (k === "furi") furi = v; else if (k === "knownStyle") knownStyle = v; else if (k === "showCand") showCand = v;
-  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "jlLevel") jlLevel = v;
+  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "showGram") showGram = v; else if (k === "jlLevel") jlLevel = v;
   else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
   else if (k === "fs") { fs = v; applyZoom(); }
   else if (k === "theme") { document.documentElement.dataset.theme = v; }
@@ -3055,6 +3078,7 @@ function chapterDrawer() {
 
 function renderText() {
   setTimeout(updatePinFab, 0);
+  setTimeout(applyGrammarMarks, 0);
   if (cur.kind === "manga") return renderManga();
   const d = cur, st = d.stats, book = d.kind === "book";
   const paras = [];
@@ -3073,6 +3097,7 @@ function renderText() {
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
+      ${(d.lang || "ja") === "ja" ? `<button id="gramHl" title="Colour N2 (purple) and N1 (red) grammar in the text; tap one to see it or mark it known">文 N2·N1 ${showGram ? "on" : "off"}</button>` : ""}
       ${["book", "text"].includes(d.kind || "text") ? `<button id="pinHere" title="📍 Count what you've read up to the last sentence on screen and leave your pin there">📍 Pin here</button>` : ""}
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>
@@ -3096,6 +3121,7 @@ function renderText() {
   $("#view").querySelectorAll("[data-nextvol]").forEach(b => b.onclick = async () => { await markRead(); openText(+b.dataset.nextvol, false, 0); });
   $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
   $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
+  $("#gramHl") && ($("#gramHl").onclick = () => { showGram = !showGram; store.set("showGram", showGram); $("#gramHl").textContent = `文 N2·N1 ${showGram ? "on" : "off"}`; applyGrammarMarks(); });
   $("#readBtn").onclick = markRead;
   bindEndRead();
   bindReadBanner();
@@ -6305,6 +6331,11 @@ async function showGrammarPage(point) {
   styleExplain(exEl, d.point);
   const reload = () => { GP.point = null; showGrammarPage(point); };
   bindWeak(root, reload);
+  if (d.level === "N1" || d.level === "N2") {
+    d.hl_known = ((await api("/api/grammar/known").catch(() => ({}))).known || []).includes(point);
+    root.querySelector("[data-comf]")?.insertAdjacentHTML("beforebegin", `<button data-ghl title="${d.hl_known ? "Not highlighted in your books (you marked it known): click to colour it again" : "Coloured in your books: click when you know it well"}">${d.hl_known ? "文 Highlight it again" : "✓ I know this point"}</button> `);
+    root.querySelector("[data-ghl]").onclick = async () => { await setGramKnown(point, !d.hl_known); toast(d.hl_known ? `文 ${point}: highlighted again` : `✓ ${point}: no longer highlighted`); reload(); };
+  }
   root.querySelector("[data-comf]").onclick = async () => { if (!d.hidden && !confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back any time. Anki doesn't change.)`)) return; await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
   root.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
     const x = ex[+b.dataset.ex];
@@ -6721,6 +6752,56 @@ function ptPop(wEl, t) {
     closePop(); await refreshAfterWord(t, a === "known"); toast(a === "known" ? `${t.d || t.s} ✓` : `${t.d || t.s}: otra vez nueva`);
   });
 }
+// 文 N2/N1 grammar marks: coloured in the text until you mark a point ✓ known (from the word pop-up or its grammar page)
+const GMK = {key: null, d: null};
+async function applyGrammarMarks() {
+  const box = $("#text");
+  if (!box || !cur || cur.kind === "manga" || (cur.lang || "ja") !== "ja") return;
+  box.querySelectorAll(".gm1, .gm2").forEach(e => { e.classList.remove("gm1", "gm2"); delete e.dataset.gp; });
+  if (!showGram) return;
+  const key = cur.id + ":" + (cur.chapter || 0);
+  if (GMK.key !== key) { GMK.key = key; GMK.d = null; }
+  if (!GMK.d) {
+    const d = await api(`/api/grammar_marks/${cur.id}?ch=${cur.chapter || 0}`).catch(() => null);
+    if (GMK.key !== key || !d) return;
+    GMK.d = d;
+  }
+  const box2 = $("#text"); if (!box2 || GMK.key !== cur.id + ":" + (cur.chapter || 0)) return;
+  const known = new Set(GMK.d.known || []);
+  for (const [i, ms] of Object.entries(GMK.d.marks || {})) {
+    const sEl = box2.querySelector(`#s${i}`); if (!sEl) continue;
+    const toks = [...sEl.querySelectorAll("[data-b]")];
+    for (const m of ms) {
+      if (known.has(m.p)) continue;
+      for (const [b, e] of m.sp) for (const t of toks) {
+        if (!(+t.dataset.b < e && +t.dataset.e > b)) continue;
+        if (!(t.classList.contains("gm1") && m.lv !== "N1")) { t.classList.remove("gm1", "gm2"); t.classList.add(m.lv === "N1" ? "gm1" : "gm2"); }
+        const ps = new Set((t.dataset.gp || "").split("\u241e").filter(Boolean)); ps.add(m.p);
+        t.dataset.gp = [...ps].join("\u241e");
+      }
+    }
+  }
+}
+function gramFind(p) {
+  for (const ms of Object.values(GMK.d?.marks || {})) for (const m of ms) if (m.p === p) return m;
+  return {p, lv: "N2", m: ""};
+}
+async function setGramKnown(p, on) {
+  const r = await api("/api/grammar/known", {point: p, known: on});
+  if (GMK.d) GMK.d.known = r.known;
+  applyGrammarMarks();
+}
+function gramRows(wEl) {
+  const ps = (wEl?.dataset.gp || "").split("\u241e").filter(Boolean);
+  return ps.map(p => { const m = gramFind(p); return `<div class="gprow${m.lv === "N1" ? " g1" : ""}"><span class="glv">${esc(m.lv)}</span><b>${esc(p)}</b>
+    <span class="gmn">${esc(m.m || "")}</span><div class="row"><button data-gknow="${esc(p)}" title="Stop highlighting this point in your books (turn it back on from its grammar page)">✓ I know this point</button>
+    <button data-gopen="${esc(p)}" title="The full grammar card: explanation, examples, your books">文 Details</button></div></div>`; }).join("");
+}
+function bindGramRows(pop) {
+  pop.querySelectorAll("[data-gknow]").forEach(b => b.onclick = async e => { e.stopPropagation(); const p = b.dataset.gknow;
+    closePop(); await setGramKnown(p, true); toast(`✓ ${p}: no longer highlighted · turn it back on from its grammar page`); });
+  pop.querySelectorAll("[data-gopen]").forEach(b => b.onclick = e => { e.stopPropagation(); closePop(); location.hash = "#grammar/" + encodeURIComponent(b.dataset.gopen); });
+}
 function wordPop(wEl) {
   const t = tokenFor(wEl); if (!t) return;
   if (t.pt) return ptPop(wEl, t);
@@ -6729,9 +6810,9 @@ function wordPop(wEl) {
     api("/api/lookup", {word: t.w || t.s, surface: t.s, reading: t.r, text_id: cur.id, chapter: cur.chapter || 0, idx: i,
       sentence: i != null ? cur.sentences[i].text : ""}).catch(() => {}); }
   if (t.kana) {
-    const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
+    const p = placePop(wEl, `${gramRows(wEl)}<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
       <div class="defs"><div class="ld sm"><i class="spin"></i></div></div>`);
-    bindSay(p, t);
+    bindSay(p, t); bindGramRows(p);
     return loadDefs(p, t);
   }
   const kanjiWord = ["candidate", "check", "growing"].includes(t.st) || t.conf;
@@ -6753,7 +6834,7 @@ function wordPop(wEl) {
   }
   // furigana hidden in the text -> hide the answer here too until asked: recall first
   const recall = false;   // clicking a word always shows everything: reading, meaning, audio (review is fine)
-  const p = placePop(wEl, `
+  const p = placePop(wEl, `${gramRows(wEl)}
     <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
     <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
     ${recall ? `<div class="row"><button data-reveal title="You've studied it: try to recall it first, then check">Show reading & meaning</button></div>` : ""}
@@ -6766,7 +6847,7 @@ function wordPop(wEl) {
       <button data-name title="A person's name: don't count it as a word or show furigana (in this ${cur.kind === "text" ? "text" : "book"})">👤 It's a name</button>
       <button data-nameall title="A name in every book">👤 … in every book</button></div>
     <div class="hint" style="margin-top:6px">Shift-hover for Yomitan · Alt-click a kanji for your mnemonic</div>`);
-  loadDefs(p, t);
+  loadDefs(p, t); bindGramRows(p);
   p.querySelector("[data-name]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, true, "book"); });
   p.querySelector("[data-nameall]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, true, "all"); });
   p.querySelector("[data-anki]")?.addEventListener("click", e => { e.stopPropagation(); const sEl = wEl.closest(".s"); if (sEl) ankiSentence(+sEl.dataset.i, wEl, t.s); });
