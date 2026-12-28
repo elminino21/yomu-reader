@@ -454,6 +454,15 @@ ruby rt{font-size:.5em;color:var(--muted);font-family:"Hiragino Sans",sans-serif
 .ctl:hover+.s,.ctl.on+.s,.ctl.menuon+.s{background:var(--hl)}
 .ctl.menuon{opacity:1}
 .ctl .b.menu{font-size:13px;padding:0 4px}
+body.shadowing .ctl{opacity:.85}body.shadowing .ctl .b.menu{display:inline-grid;place-items:center;width:18px;height:18px;padding:0;font-size:0;vertical-align:.15em}body.shadowing .ctl .b.menu::before{content:"▶";font-size:11px;line-height:1;color:var(--muted)}
+body.shadowing .ctl:has(+ .s.playing) .b.menu::before{color:var(--accent)}
+#shmk{position:absolute;z-index:44;display:flex;gap:4px;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:var(--shadow);transition:top .2s}
+#shmk button{font-size:13px;padding:3px 9px;white-space:nowrap}#shmk button.on{border-color:var(--accent);color:var(--accent)}
+#shmk.dockb{position:fixed;left:50%;bottom:14px;transform:translateX(-50%)}
+#shpv{position:absolute;z-index:43;display:flex;flex-direction:column;gap:4px;transition:top .2s}
+#shpv .shpr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;text-align:left;padding:5px 8px;font-size:12.5px;line-height:1.35;border-left:3px solid var(--g-n2)}
+#shpv .shpr.g1{border-left-color:var(--g-n1)}#shpv .shpr b{font:600 14px "Hiragino Mincho ProN",serif}#shpv .glv{font-size:10px;color:var(--muted)}
+#shpv .gmn{flex-basis:100%;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .smenu{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px;width:min(330px,calc(100vw - 40px))}
 .smenu button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:6px 4px;font-size:12px;line-height:1.2;text-align:center}
 .smenu button b{font:600 16px "Hiragino Mincho ProN",serif}
@@ -472,6 +481,7 @@ p > .ctl:first-child .b:first-child{margin-left:0}
 body.blind #text .s:not(.shown){filter:blur(7px);transition:filter .25s}body.blind #text .s:not(.shown) rt{visibility:hidden}
 body.blind #text .s.shown{filter:none}
 #rbar .ftop{display:none}
+#rbar{justify-content:center;box-sizing:border-box;position:relative}#rbar > .sp{display:none}
 #rbar.float{position:fixed;top:0;z-index:45;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.35);
   padding:8px 12px;border-radius:0 0 10px 10px;transform:translateY(-115%);transition:transform .18s ease-out;box-sizing:border-box}
 #rbar.float.show{transform:none}
@@ -758,6 +768,13 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .bki .n{font-size:11px;color:var(--muted)}.bki.done{opacity:.5}.bki button{padding:2px 8px;font-size:12px}
 .gsearch{margin:8px 0 18px}.gsearch input{width:100%;box-sizing:border-box;font-size:17px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
 .gmh{margin:14px 0 4px;font-size:15px}.xtag.intag{border-style:solid;border-color:var(--known);color:var(--known)}
+.xtag.pattag{border-style:solid;opacity:.75}
+.gsw{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:500 12px -apple-system,sans-serif;color:var(--muted);margin:0 6px;vertical-align:middle;user-select:none}
+.gsw input{display:none}.gsw i{width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--muted) 45%,transparent);position:relative;transition:background .15s;flex:none}
+.gsw i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+.gsw input:checked+i{background:var(--g-n2)}.gsw input:checked+i::after{left:14px}.gprow.g1 .gsw input:checked+i{background:var(--g-n1)}
+.gmsw{display:inline-flex;align-items:center;gap:2px;font-weight:600}.gmsw button{padding:2px 8px;opacity:.55}
+.gmsw button.on{opacity:1;color:#fff;background:var(--g-n2);border-color:var(--g-n2)}.gmsw button.g1.on{background:var(--g-n1);border-color:var(--g-n1)}
 .xtag{display:inline-block;font:600 10px -apple-system,sans-serif;padding:0 6px;border-radius:9px;border:1px dashed var(--muted);color:var(--muted);margin:0 4px;vertical-align:.15em;white-space:nowrap}
 .comfbtn.on{border-color:var(--known);color:var(--known)}
 .glib{font-size:13px;color:var(--muted);margin:6px 0 2px}
@@ -1405,7 +1422,9 @@ let knownStyle = store.get("knownStyle", "plain");   // plain | color | underlin
 let showCand = store.get("showCand", true);          // highlight words whose kanji you've all studied
 let showUk = store.get("showUk", true);
 let showJL = store.get("showJL", true);
-let showGram = store.get("showGram", true);   // 文 N2/N1 grammar highlighted in the text (points you mark ✓ stop)   // dotted underline: words you don't know yet, up to jlLevel
+let showN2 = store.get("showN2", store.get("showGram", true));   // 文 N2 grammar coloured purple in the text (a point you switch off stops)
+let showN1 = store.get("showN1", store.get("showGram", true));   // 文 N1 grammar coloured red
+let showPat = store.get("showPat", true);     // 📌 patterns (not in your deck) listed in the sentence's grammar   // dotted underline: words you don't know yet, up to jlLevel
 let jlLevel = store.get("jlLevel", "N2");
 let textFont = store.get("textFont", "mincho");   // mincho | gothic
 let lineGap = store.get("lineGap", 2.35);
@@ -1520,12 +1539,22 @@ async function loadLib() {
 // ------------------------------------------------------------ the reader's button row follows you up: scroll up → it slides
 // down from the top (📍 Go to pin, 🎧 Listen, Mark read, ⬆ Top…); scroll down → it slides away
 let rbarY = scrollY;
-// the floating row spans the reading column, but stops short of the docked side panel (AI / grammar) when it's open
-function rbarFit(bar, space) {
-  const r = space.parentElement.getBoundingClientRect(); let w = r.width;
+// the row has its own width: it uses the free space on both sides of the reading column (same amount each side, so it
+// stays centred on the text; up to 1500px), stopping short of the docked side panel (AI / grammar) when it's open.
+// The reading text keeps its width.
+function rbarSpan(space) {
+  const r = space.parentElement.getBoundingClientRect(), m = space.closest("main")?.getBoundingClientRect() || r;
+  let L = m.left + 16, R = m.right - 16;
   const d = document.querySelector("#dock.on");
-  if (d) { const dl = d.getBoundingClientRect().left; if (dl > r.left + 200) w = Math.min(w, dl - r.left - 10); }
-  bar.style.left = r.left + "px"; bar.style.width = w + "px";
+  if (d) { const dl = d.getBoundingClientRect().left; if (dl > r.left + 200) R = Math.min(R, dl - 10); }
+  const c = r.left + r.width / 2, half = Math.max(Math.min(r.width / 2, R - r.left), Math.min(750, c - L, R - c));
+  return {left: c - half, width: 2 * half, colLeft: r.left};
+}
+function rbarFit(bar, space) {
+  const s = rbarSpan(space);
+  if (bar.classList.contains("float")) { bar.style.marginLeft = ""; bar.style.left = s.left + "px"; }
+  else { bar.style.left = ""; bar.style.marginLeft = (s.left - s.colLeft) + "px"; }
+  bar.style.width = s.width + "px";
 }
 addEventListener("scroll", () => {
   const bar = $("#rbar"), space = $("#barSpace");
@@ -1533,7 +1562,7 @@ addEventListener("scroll", () => {
   if (!bar || !space) { rbarY = y; return; }
   const home = space.getBoundingClientRect().top + y;      // where the row normally sits
   if (y <= home + 4) {                                      // back where it lives: put it back in the page
-    if (bar.classList.contains("float")) { bar.classList.remove("float", "show"); bar.style.left = bar.style.width = ""; space.style.height = ""; }
+    if (bar.classList.contains("float")) { bar.classList.remove("float", "show"); space.style.height = ""; rbarFit(bar, space); }
   } else if (Math.abs(dy) > 5) {
     if (!bar.classList.contains("float")) {
       space.style.height = bar.offsetHeight + "px";
@@ -1544,9 +1573,11 @@ addEventListener("scroll", () => {
   }
   rbarY = y;
 }, {passive: true});
-addEventListener("resize", () => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); });
-// the side panel opened / closed while the row is floating: refit it
-new MutationObserver(() => { const bar = $("#rbar.float"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); })
+addEventListener("resize", () => { const bar = $("#rbar"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); shPlace(); });
+// the side menu / window / column moved: refit the row
+new ResizeObserver(() => { const bar = $("#rbar"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); }).observe(document.querySelector("main") || document.body);
+// the side panel opened / closed: refit the row
+new MutationObserver(() => { const bar = $("#rbar"), space = $("#barSpace"); if (bar && space) rbarFit(bar, space); })
   .observe(document.getElementById("dock") || document.body, {attributes: true, attributeFilter: ["class"]});
 
 // ------------------------------------------------------------ 📚 library gallery: covers, tabs, search, series as stacks
@@ -2465,8 +2496,11 @@ const DISPLAY = [
   {key: "showCand", label: "Words from studied kanji", opts: [[true, "Highlight"], [false, "Off"]],
    hint: "Teal: every kanji in the word is studied, but you haven't confirmed the word yet."},
   {key: "showUk", label: "Kanji you haven't studied", opts: [[true, "Tint"], [false, "Off"]]},
-  {key: "showGram", label: "Highlight N2 / N1 grammar", opts: [[true, "On"], [false, "Off"]],
-   hint: "Purple = N2, red = N1, like your Anki grammar deck. Tap one → “✓ I know this point” stops highlighting it."},
+  {key: "showN2", label: "Highlight N2 grammar", opts: [[true, "Purple"], [false, "Off"]],
+   hint: "Like your Anki grammar deck. Tap a coloured word → its switch turns off just that point."},
+  {key: "showN1", label: "Highlight N1 grammar", opts: [[true, "Red"], [false, "Off"]]},
+  {key: "showPat", label: "📌 Patterns (not in deck)", opts: [[true, "Show"], [false, "Hide"]],
+   hint: "Common chains like 〜てはいるが that no JLPT list names, found in your books or saved from Ask AI. Never in Anki or the N2 stats."},
   {key: "showJL", label: "Underline unknown JLPT words", opts: [[true, "On"], [false, "Off"]]},
   {key: "jlLevel", label: "…up to level", opts: [["N5", "N5"], ["N4", "N4"], ["N3", "N3"], ["N2", "N2"], ["N1", "N1"]],
    hint: "N2 = underline unknown words from N5 through N2."},
@@ -2477,12 +2511,13 @@ const DISPLAY = [
   {key: "plAutoNext", label: "After ▶ reads a sentence", opts: [[false, "Stop"], [true, "Go on to the next"]],
    hint: "“Go on” keeps reading sentence after sentence. ⇥ Auto in the player changes it just for that time."},
 ];
-const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, showGram, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
+const getDisp = k => ({furi, knownStyle, showCand, showUk, showJL, showN2, showN1, showPat, jlLevel, textFont, lineGap, fs, theme: document.documentElement.dataset.theme,
   plAutoNext: store.get("plAutoNext", false)})[k];
 function setDisp(k, v) {
   store.set(k, v);
   if (k === "furi") furi = v; else if (k === "knownStyle") knownStyle = v; else if (k === "showCand") showCand = v;
-  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "showGram") showGram = v; else if (k === "jlLevel") jlLevel = v;
+  else if (k === "showUk") showUk = v; else if (k === "showJL") showJL = v; else if (k === "showN2" || k === "showN1") { if (k === "showN2") showN2 = v; else showN1 = v; applyGrammarMarks(); }
+  else if (k === "showPat") showPat = v; else if (k === "jlLevel") jlLevel = v;
   else if (k === "textFont") textFont = v; else if (k === "lineGap") { lineGap = v; applyLineGap(); }
   else if (k === "fs") { fs = v; applyZoom(); }
   else if (k === "theme") { document.documentElement.dataset.theme = v; }
@@ -2861,39 +2896,112 @@ async function showSaved(filter = "all") {
 }
 
 // ------------------------------------------------------------ shadowing: sentence, pause to repeat, next
-let shadow = null;
+// ▶ on every sentence jumps there (earlier or later); the marker beside the active sentence has ⏸ Pause / ▶ Resume and
+// ■ Stop; grammar highlights come on, and a compact preview of the active sentence's grammar sits to its right
+// (tap a point for the full pop-up). Started from the read-aloud player (🗣 Shadow); Esc stops.
+let shadow = null, shPv = store.get("shPv", true);
 function stopShadow() {
   if (!shadow) return;
-  shadow.stop = true; shadow.audio?.pause(); clearTimeout(shadow.timer);
+  const s = shadow; shadow = null;
+  s.audio?.pause(); clearTimeout(s.timer);
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
-  shadow = null; const b = $("#shadowBtn"); if (b) b.textContent = "🗣 Shadow";
+  document.body.classList.remove("shadowing");
+  $("#shmk")?.remove(); $("#shpv")?.remove();
+  if (s.gram && (showN2 !== s.gram[0] || showN1 !== s.gram[1])) { showN2 = s.gram[0]; showN1 = s.gram[1]; applyGrammarMarks(); }
   ltFlush();
 }
-function startShadow() {
+function startShadow(from) {
   if (shadow) return stopShadow();
   plClose();
-  const ss = [...document.querySelectorAll(".s")];
-  const first = ss.find(el => el.getBoundingClientRect().bottom > 80);
-  shadow = {i: first ? +first.dataset.i : 0, stop: false};
-  $("#shadowBtn").textContent = "■ Stop";
-  toast("Shadowing: listen, then repeat in the pause · Esc stops");
-  const step = () => {
-    if (!shadow || shadow.stop || !cur || shadow.i >= cur.sentences.length) return stopShadow();
-    const i = shadow.i, el = $("#s" + i);
-    document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
-    el?.classList.add("playing"); el?.scrollIntoView({block: "center", behavior: "smooth"});
-    const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
-    shadow.audio = a; follow(a, i);
-    a.onended = () => {
-      if (!shadow) return;
-      if (cur && a.duration > 0) ltPush({kind: "shadow", text_id: cur.id, chapter: cur.chapter || 0, idx: i, seconds: +a.duration.toFixed(2), src: "voicevox"});
-      shadow.i++; shadow.timer = setTimeout(step, Math.max(1500, a.duration * 1100));
-    };
-    a.onerror = () => { toast("VOICEVOX not reachable"); stopShadow(); };
-    a.play().catch(() => stopShadow());
-  };
-  step();
+  let i = from;
+  if (i == null || i < 0) { const first = [...document.querySelectorAll(".s")].find(el => el.getBoundingClientRect().bottom > 80); i = first ? +first.dataset.i : 0; }
+  shadow = {i, paused: false, gram: [showN2, showN1]};
+  document.body.classList.add("shadowing");
+  if (cur && (cur.lang || "ja") === "ja" && (!showN2 || !showN1)) { showN2 = showN1 = true; }      // this session only; your switches come back on Stop
+  applyGrammarMarks().then(() => shPlace());
+  toast("🗣 Shadowing: listen, then repeat in the pause · ▶ on any sentence jumps there · Esc stops");
+  shStep();
 }
+function shStep() {
+  clearTimeout(shadow?.timer);
+  if (!shadow || !cur || shadow.i >= cur.sentences.length) return stopShadow();
+  const i = shadow.i, el = $("#s" + i);
+  shadow.audio?.pause();
+  document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+  el?.classList.add("playing");
+  if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
+  const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
+  shadow.audio = a; shadow.paused = false; follow(a, i);
+  a.onplay = a.onpause = () => shMarker();
+  a.onended = () => {
+    if (!shadow || shadow.audio !== a) return;
+    if (cur && a.duration > 0) ltPush({kind: "shadow", text_id: cur.id, chapter: cur.chapter || 0, idx: i, seconds: +a.duration.toFixed(2), src: "voicevox"});
+    shadow.i = i + 1; shadow.gap = Math.max(1500, a.duration * 1100);
+    shadow.timer = setTimeout(shStep, shadow.gap);
+    shMarker();
+  };
+  a.onerror = () => { if (shadow?.audio === a) { toast("VOICEVOX not reachable"); stopShadow(); } };
+  a.play().catch(() => {});
+  const nx = cur.sentences[i + 1]; if (nx) fetch("/api/audio?text=" + encodeURIComponent(nx.text)).catch(() => {});   // ready for the next one
+  shPlace();
+}
+function shJump(i) { if (!shadow) return startShadow(i); shadow.i = i; shStep(); }
+function shToggle() {
+  if (!shadow) return;
+  const a = shadow.audio;
+  if (!shadow.paused) {
+    shadow.paused = true; clearTimeout(shadow.timer);
+    if (a && !a.paused && !a.ended) a.pause();
+  } else {
+    shadow.paused = false;
+    if (a && !a.ended && a.currentTime > 0 && shadow.i === +($(".s.playing")?.dataset.i ?? -1)) a.play().catch(() => {});
+    else shStep();                                 // paused in the repeat gap: on to the next sentence
+  }
+  shMarker();
+}
+// the active sentence's marker (left of the text) and the grammar preview (right of it); they move with playback
+function shPlace() { shMarker(); shPreview(); }
+function shSent() { return shadow ? $(".s.playing") || $("#s" + shadow.i) : null; }
+function shMarker() {
+  const el = shSent(), box = $("#text");
+  if (!el || !box) { $("#shmk")?.remove(); return; }
+  let m = $("#shmk");
+  if (!m) { m = document.createElement("div"); m.id = "shmk"; document.body.appendChild(m); }
+  m.innerHTML = `<button data-sh="toggle" class="primary">${shadow.paused ? "▶ Resume" : "⏸ Pause"}</button><button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
+    <button data-sh="pv" class="${shPv ? "on" : ""}" title="Grammar preview beside the sentence">文</button>`;
+  const r = el.getClientRects()[0] || el.getBoundingClientRect(), t = box.getBoundingClientRect();
+  m.classList.toggle("dockb", t.left < m.offsetWidth + 24);          // no room on the left (phone): a bar at the bottom
+  if (!m.classList.contains("dockb")) { m.style.left = (scrollX + t.left - m.offsetWidth - 14) + "px"; m.style.top = (scrollY + r.top - 4) + "px"; }
+  else m.style.left = m.style.top = "";
+}
+function shPreview() {
+  const el = shSent(), box = $("#text"); let p = $("#shpv");
+  if (!el || !box || !shPv || !GMK.d) { p?.remove(); return; }
+  const i = +el.dataset.i, known = new Set(GMK.d.known || []);
+  const ms = (GMK.d.marks?.[i] || []).filter(m => !known.has(m.p) && (m.lv === "N1" ? showN1 : showN2));
+  const t = box.getBoundingClientRect(), room = innerWidth - t.right - 28;
+  if (!ms.length || room < 170) { p?.remove(); return; }
+  if (!p) { p = document.createElement("div"); p.id = "shpv"; document.body.appendChild(p); }
+  p.innerHTML = [...new Map(ms.map(m => [m.p, m])).values()].map(m => `<button class="shpr${m.lv === "N1" ? " g1" : ""}" data-shp="${esc(m.p)}" title="Full explanation"><span class="glv">${esc(m.lv)}</span><b>${esc(m.p)}</b><span class="gmn">${esc(m.m || "")}</span></button>`).join("");
+  const r = el.getClientRects()[0] || el.getBoundingClientRect();
+  p.style.left = (scrollX + t.right + 14) + "px"; p.style.top = (scrollY + r.top - 4) + "px"; p.style.width = Math.min(320, room) + "px";
+}
+document.addEventListener("click", e => {
+  const sh = e.target.closest("[data-sh]");
+  if (sh) { e.stopPropagation(); const k = sh.dataset.sh;
+    if (k === "toggle") shToggle(); else if (k === "stop") stopShadow();
+    else { shPv = !shPv; store.set("shPv", shPv); shPlace(); toast(shPv ? "文 Grammar preview on" : "文 Grammar preview off"); }
+    return; }
+  const gp = e.target.closest("[data-shp]");
+  if (gp) {                                   // the full explanation: the same pop-up as tapping the coloured word
+    e.stopPropagation();
+    const el = shSent(), tok = el && [...el.querySelectorAll("[data-gp]")].find(t => t.dataset.gp.split("\u241e").includes(gp.dataset.shp));
+    if (tok) wordPop(tok); else goGrammar(gp.dataset.shp);
+    return;
+  }
+  const ctl = shadow && e.target.closest(".ctl .b");
+  if (ctl) { e.stopPropagation(); e.preventDefault(); shJump(+ctl.parentElement.dataset.i); }
+}, true);
 
 // ------------------------------------------------------------ milestones
 let lastStats = null;
@@ -3146,7 +3254,8 @@ async function showGrammarMeet() {
   // offline (phone app without the Mac and no saved copy): still show the search box, it works from the grammar pack
   const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
   const root = $("#gmeet"); if (!root || !d) return;
-  const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
+  const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.pattern && !p.hidden : GM.show === "pat" ? p.pattern : GM.show === "new" ? !p.hidden && !p.seen && p.books && !p.pattern : true)
+    .filter(p => GM.show === "pat" || !p.pattern);
   const max = Math.max(1, ...d.points.map(p => p.books));
   const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
   root.innerHTML = `<h2 class="title">📈 Grammar <a href="#grammar-checkin" class="cklink" style="font:500 14px -apple-system,sans-serif;margin-left:10px">📅 Weekly check-in${GCK.badge ? `<span class="ckbadge">${GCK.badge}</span>` : ""}</a></h2>
@@ -3157,9 +3266,10 @@ async function showGrammarMeet() {
       The ones near the top are the ones that pay off. Mark what you're <b>✓ comfortable</b> with (hidden from previews), and <b>🛑 weak</b> what gives you trouble (Anki prioritizes it).
       “not in deck” points are extras from Hanabira's free list, just so you notice them.</p>
     <div class="ltabs gmtabs">${[["N1,N2", "N1 + N2"], ["N2", "N2"], ["N1", "N1"]].map(l => chip("lv", l, GM.lv)).join("")}<span class="sp"></span>
-      ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
+      ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["pat", "📌 Patterns"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
+    ${GM.show === "pat" ? `<p class="hint">📌 Patterns: common chains like 〜てはいるが that books use but no JLPT list names. Found in your library or saved with 📌 in Ask AI; Claude wrote the explanations. Never in Anki or the N2 stats.</p>` : ""}
     <div class="gmlist">${pts.slice(0, 300).map(p => `<div class="gmr${GM.open === p.point ? " on" : ""}" data-p="${esc(p.point)}">
-        <span class="lv">${p.level}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
+        <span class="lv">${p.level || (p.pattern ? "📌" : "")}</span><b class="pt">${esc(p.point)}</b>${p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
         <span class="mn">${esc(p.meaning || "")}</span>
         <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
         <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
@@ -3170,7 +3280,7 @@ async function showGrammarMeet() {
     if (!q) { gsr.innerHTML = ""; return; }
     const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(e => ({results: [], error: e.message}));
     if (gsq.value.trim() !== q) return;
-    gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
+    gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
       : lostHTML(`No grammar point matches “${esc(q)}”.`);
     gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => goGrammar(row.dataset.p));
   };
@@ -3313,7 +3423,7 @@ function renderText() {
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
-      ${(d.lang || "ja") === "ja" ? `<button id="gramHl" title="Colour N2 (purple) and N1 (red) grammar in the text; tap one to see it or mark it known">文 N2·N1 ${showGram ? "on" : "off"}</button>` : ""}
+      ${(d.lang || "ja") === "ja" ? `<span class="gmsw">文<button id="gramN2" class="${showN2 ? "on" : ""}" title="Colour N2 grammar purple in the text (tap a coloured word to switch off one point)">N2</button><button id="gramN1" class="g1${showN1 ? " on" : ""}" title="Colour N1 grammar red in the text">N1</button></span>` : ""}
       ${["book", "text"].includes(d.kind || "text") ? `<button id="pinHere" title="📍 Count what you've read up to the last sentence on screen and leave your pin there">📍 Pin here</button>` : ""}
       ${d.last_pin ? `<button id="pinGo" title="Jump to your 📍 pin${d.last_pin.chapter !== (d.chapter || 0) && d.chapters ? " (in " + esc(d.chapters[d.last_pin.chapter]?.title || "another chapter") + ")" : ""}">📍 Go to pin</button>` : ""}
       ${d.sync ? `<button id="listenBtn" class="primary" title="Listen to the audiobook from here: sentences and words light up as the narrator reads (click a word to hear it again; 🔁 repeats a sentence)">🎧 Listen</button>
@@ -3321,7 +3431,6 @@ function renderText() {
       ${book ? `<button id="recapBtn" title="📜 Previously on…: a short spoiler-free reminder of where you are">📜 Recap</button>
         <button id="charsBtn" title="👥 Characters so far, with readings (only from what you've read)">👥</button>
         <button id="kwBtn" title="🔑 Key words: the words you don't know yet that come up most in the rest of this book">🔑</button>${window.YomuNative ? `<button id="offBtn" title="📲 Keep this book on the phone: every chapter, the dictionary, grammar and the read-along audio, for reading without a connection">📲 Offline</button>` : ""}` : ""}
-      <button id="shadowBtn" title="Play each sentence, pause for you to repeat, then go on">🗣 Shadow</button>
       <button id="readBtn" hidden class="${isReadLook() ? "" : "primary"}" title="${d.pin != null ? "Counts the sentences after your 📍 pin" : ""}">${d.pin != null ? "Mark the rest read" : isReadLook() ? "✓ Read · mark again" : book ? "Mark chapter read" : "Mark passage read"}</button>
       ${d.is_link ? `<button id="keepBtn" class="${d.kept ? "on" : ""}" title="${d.kept ? "Kept: it stays in your list after reading (also under ★ Saved)" : "Keep this article: don't remove it after reading"}">📌 ${d.kept ? "Kept" : "Keep"}</button>` : ""}
     </div>
@@ -3337,12 +3446,13 @@ function renderText() {
   $("#view").querySelectorAll("[data-nextvol]").forEach(b => b.onclick = async () => { await markRead(); openText(+b.dataset.nextvol, false, 0); });
   $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
   $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
-  $("#gramHl") && ($("#gramHl").onclick = () => { showGram = !showGram; store.set("showGram", showGram); $("#gramHl").textContent = `文 N2·N1 ${showGram ? "on" : "off"}`; applyGrammarMarks(); });
+  for (const lv of ["N2", "N1"]) { const b = $("#gram" + lv); if (b) b.onclick = () => {
+    const on = !(lv === "N2" ? showN2 : showN1); setDisp("show" + lv, on); b.classList.toggle("on", on);
+    toast(`文 ${lv} highlights ${on ? "on" : "off"}`); }; }
   $("#readBtn").onclick = markRead;
   bindEndRead();
   bindReadBanner();
   $("#keepBtn")?.addEventListener("click", toggleKeep);
-  $("#shadowBtn").onclick = startShadow;
   $("#recapBtn")?.addEventListener("click", () => showRecap(true));
   $("#charsBtn")?.addEventListener("click", showCharacters);
   $("#kwBtn")?.addEventListener("click", showKeyWords);
@@ -3355,6 +3465,7 @@ function renderText() {
   $("#pinHere")?.addEventListener("click", e => pinLastVisible(e.currentTarget));
   $("#zIn").onclick = () => zoom(+1); $("#zOut").onclick = () => zoom(-1);
   applyZoom();
+  rbarFit($("#rbar"), $("#barSpace")); requestAnimationFrame(() => { const b = $("#rbar"), s = $("#barSpace"); if (b && s) rbarFit(b, s); });
   if ($("#resetBtn")) $("#resetBtn").onclick = e => { e.stopPropagation(); resetText(e.currentTarget); };
   bindStatusBtn();
   if ($("#delBtn")) $("#delBtn").onclick = async () => { if (confirm(book ? "Remove this book from the library?\n\nYour stats (sentences, words, reading log) stay. The file in Downloads isn't touched." : "Remove this text from the library?\n\nYour stats (sentences, words, reading log) stay.")) { await api(`/api/texts/${d.id}/delete`, {}); showNew(); } };
@@ -4132,6 +4243,7 @@ function plBar() {
       <button data-p="next" title="Next sentence">⏭</button>
       <button data-p="loop" title="Repeat this sentence until you turn it off">🔁</button>
       <button data-p="auto" title="Go on to the next sentence by itself (this time; the default is in ⚙ Settings)">⇥ Auto</button>
+      <button data-p="shadow" title="🗣 Shadowing from this sentence: each sentence plays, then a pause for you to repeat it, then the next. ▶ on any sentence jumps there">🗣 Shadow</button>
       <button data-p="blind" title="🙈 Blind listening: the text is blurred, it stops after each sentence; guess what was said, then 👁 Show">🙈 Blind</button>
       <button data-p="reveal" class="blo primary" title="Show the sentence you just heard (then ▶ / ⏭ for the next)">👁 Show</button>
       <button data-p="sleep" class="bko" title="Sleep timer: stop the audiobook after 15 / 30 / 60 minutes or at the end of this chapter">🌙</button>
@@ -4150,6 +4262,7 @@ function plBar() {
       else if (k === "loop") player.loop = !player.loop;
       else if (k === "auto") player.auto = !player.auto;     // this time only; the default is in ⚙ Settings
       else if (k === "close") return plClose();
+      else if (k === "shadow") return startShadow(player.i);
       else if (k === "fs") return fsEnter();
       else if (k === "sleep") bookSleepCycle();
       else if (k === "blind") blindToggle();
@@ -5746,7 +5859,9 @@ async function ptFillGrammar(i, panel, showHidden) {
 async function fillGrammar(i, panel, showHidden) {
   if (cur.lang === "pt") return ptFillGrammar(i, panel, showHidden);
   const s = cur.sentences[i];
-  const [{matches, hidden_here: hiddenHere = []}, ws] = await Promise.all([api("/api/grammar?text=" + encodeURIComponent(s.text)), api("/api/weak").catch(() => ({points: {}}))]);
+  const [{matches: all, hidden_here: hiddenHere = []}, ws, kn] = await Promise.all([api("/api/grammar?text=" + encodeURIComponent(s.text)), api("/api/weak").catch(() => ({points: {}})),
+    GMK.d ? Promise.resolve({known: GMK.d.known}) : api("/api/grammar/known").catch(() => ({known: []}))]);
+  const matches = all.filter(m => showPat || !m.pattern), knownSet = new Set(kn.known || []);
   weakNow = ws.points || {};
   if (gOpen !== i) return;
   highlightSentence(i, matches, -1);
@@ -5762,8 +5877,8 @@ async function fillGrammar(i, panel, showHidden) {
   const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}" title="Click: highlight it in the sentence and show the explanation and examples">
       ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
       ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag" title="You marked this weak: Anki shows 2 of its cards every day">🛑 weak</span>` : ""}
-      ${m.extra ? `<span class="xtag" title="Not in your Anki deck: from Hanabira's free N1/N2 list. Shown so you notice it; nothing changes in Anki">not in deck</span>` : ""}
-      <span class="mn">${esc(m.meaning)}</span>
+      ${m.pattern ? `<span class="xtag pattag" title="📌 A common pattern no JLPT list names (found in your books or saved from Ask AI). Not in Anki, not in your N2 stats">pattern</span>` : m.extra ? `<span class="xtag" title="Not in your Anki deck: from Hanabira's free N1/N2 list. Shown so you notice it; nothing changes in Anki">not in deck</span>` : ""}
+      <span class="mn">${esc(m.meaning)}</span>${m.level === "N1" || m.level === "N2" ? gswHTML(m.point, !knownSet.has(m.point)) : ""}
       ${g.items.length > 1 ? `<span class="alt"><span class="also">or</span>${g.items.map(x => `<button data-mi="${x}" class="${x === g.items[0] ? "on" : ""}" title="Same words can be this point too: click to see it">${matches[x].level ? matches[x].level + " " : ""}${esc(matches[x].point)}</button>`).join("")}</span>` : ""}
       <button class="hidept wrongpt" data-mi="${g.items[0]}" title="Wrong match: this point isn't really in this sentence. Hides it for this sentence only (no change in Anki)">✗</button>
       <button class="hidept" data-mi="${g.items[0]}" title="Too easy / I know it well: hide this point everywhere in the reader. Bring it back from the &quot;hidden points&quot; link (no change in Anki)">🙈</button></div>`; }).join("");
@@ -5777,6 +5892,7 @@ async function fillGrammar(i, panel, showHidden) {
     <div class="detail" hidden></div>`;
   panel.querySelector(".x").onclick = closeGrammar;
   panel.querySelector(".gxbtn")?.addEventListener("click", e => { e.stopPropagation(); expandGrammar(i); });
+  bindGsw(panel);
   // 🙈 hides the point shown in that row (the selected alternative, if any)
   panel.querySelectorAll(".hidept").forEach(b => b.onclick = async e => {
     e.stopPropagation();
@@ -5939,7 +6055,8 @@ function openAI(i, mode) {
   panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="big" title="Read the tutor in a big window (Esc to shrink it back)">⤢ Enlarge</button><button class="x">Close</button></div>
     <div class="src">${esc(s.text)}</div>
     <div class="aiacts">${AI_ACTS.map(([k, l, t]) => `<button data-m="${k}" title="${t}">${l}</button>`).join("")}
-      <button data-hard title="Keep it in ★ Saved as a hard sentence">★ Mark hard</button></div>
+      <button data-hard title="Keep it in ★ Saved as a hard sentence">★ Mark hard</button>
+      <button data-pat title="📌 Save the pattern you're asking about (like 〜てはいるが) as a grammar card: Claude writes it, it shows with a 'pattern' tag in your books. Never in Anki">📌 Save as pattern</button></div>
     <div class="conv"></div>
     <div class="ask"><textarea rows="1" placeholder="Ask anything about it… (English or Japanese)"></textarea>
       ${SR ? `<button class="mic" title="Speak Japanese: what you say is written in the box, so you can fix it before sending (Chrome sends the audio to Google to recognize it)">🎤</button>` : ""}
@@ -5995,6 +6112,19 @@ function openAI(i, mode) {
     if (b.dataset.m === "own") return setOwn(!conv.own);
     setOwn(false); ask(b.dataset.m);
   });
+  $("[data-pat]", panel).onclick = async e => {
+    e.stopPropagation();
+    const b = e.currentTarget; if (b.disabled) return;
+    b.disabled = true; b.textContent = "📌 Writing the card…";
+    try {
+      const r = await api("/api/patterns/save", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, text: s.text,
+        history: conv.msgs.filter(x => x.role !== "err").map(x => ({role: x.role, text: x.text}))});
+      if (r.error) toast("📌 " + r.error);
+      else { toast(`📌 Saved: ${r.point} (${r.meaning})${r.found_here ? "" : " · couldn't match it in this sentence"}`);
+        conv.msgs.push({role: "ai", text: `📌 Saved **${r.point}** as a pattern: ${r.meaning}. Open it from 文 Grammar → 📌 Patterns.`, open: true}); draw(); }
+    } catch (er) { toast("📌 " + er.message); }
+    b.disabled = false; b.textContent = "📌 Save as pattern";
+  };
   $("[data-hard]", panel).onclick = async e => {
     e.stopPropagation();
     await api("/api/saved", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, text: s.text, reason: "confused"});
@@ -6431,7 +6561,7 @@ async function showPoint(box, point) {
   };
   const libEx = d.lib_examples || [];
   box.innerHTML = `
-    <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>${d.extra ? ` <span class="xtag">not in deck</span>` : ""}
+    <div class="head">${d.level ? `<span class="lv">${d.level}</span>` : ""}<b class="gtitle">${esc(d.point)}</b>${d.pattern ? ` <span class="xtag pattag">pattern</span>` : d.extra ? ` <span class="xtag">not in deck</span>` : ""}
       <a href="#grammar/${encodeURIComponent(d.point)}" class="gfull" title="Open this point's own page: every example, your books, Anki stats and controls">⤢ full page</a>
       <span class="sp"></span><span class="hint" title="How often the reader has found this point in what you read${d.extra ? "" : " · how many of its Anki cards you've studied"}">you've read it ${d.seen}×${d.extra ? "" : ` · ${d.reviewed}/${d.notes} cards reviewed`}</span>
       ${d.extra ? "" : weakButton(d.point, d.weak)}
@@ -6497,7 +6627,7 @@ async function showGrammarPage(point) {
   root.innerHTML = `
     <a href="#grammar" class="gback">← 📈 Grammar</a>
     <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1>${esc(d.point)}</h1>
-      ${d.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : d.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}
+      ${d.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : d.pattern ? `<span class="xtag pattag">📌 pattern</span> <button data-patdel title="Delete this pattern (it was written by Claude; nothing in Anki)">🗑 Remove pattern</button>` : d.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}
       ${d.low ? `<span class="xtag lowtag" title="The matcher can't find this point reliably in real text, so it isn't highlighted while you read and isn't counted as seen">low-confidence match</span>` : ""}
       ${d.weak && d.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}${d.paused ? `<span class="xtag">⏸ paused in Anki</span>` : ""}</div>
     ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
@@ -6549,9 +6679,12 @@ async function showGrammarPage(point) {
   bindWeak(root, reload);
   if (d.level === "N1" || d.level === "N2") {
     d.hl_known = ((await api("/api/grammar/known").catch(() => ({}))).known || []).includes(point);
-    root.querySelector("[data-comf]")?.insertAdjacentHTML("beforebegin", `<button data-ghl title="${d.hl_known ? "Not highlighted in your books (you marked it known): click to colour it again" : "Coloured in your books: click when you know it well"}">${d.hl_known ? "文 Highlight it again" : "✓ I know this point"}</button> `);
-    root.querySelector("[data-ghl]").onclick = async () => { await setGramKnown(point, !d.hl_known); toast(d.hl_known ? `文 ${point}: highlighted again` : `✓ ${point}: no longer highlighted`); reload(); };
+    root.querySelector("[data-comf]")?.insertAdjacentHTML("beforebegin", gswHTML(point, !d.hl_known) + " ");
+    bindGsw(root);
   }
+  root.querySelector("[data-patdel]")?.addEventListener("click", async () => {
+    if (!confirm(`Remove the pattern "${point}"?`)) return;
+    await api("/api/patterns/delete", {point}); toast(`🗑 ${point} removed`); location.hash = "#grammar"; });
   root.querySelector("[data-comf]").onclick = async () => { if (!d.hidden && !confirm(`🙈 Hide "${point}" everywhere in the reader?\n(You can bring it back any time. Anki doesn't change.)`)) return; await hideGrammar(point, d.hidden ? "show" : "hide"); reload(); };
   root.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => {
     const x = ex[+b.dataset.ex];
@@ -6974,7 +7107,7 @@ async function applyGrammarMarks() {
   const box = $("#text");
   if (!box || !cur || cur.kind === "manga" || (cur.lang || "ja") !== "ja") return;
   box.querySelectorAll(".gm1, .gm2").forEach(e => { e.classList.remove("gm1", "gm2"); delete e.dataset.gp; });
-  if (!showGram) return;
+  if (!showN2 && !showN1) return;
   const key = cur.id + ":" + (cur.chapter || 0);
   if (GMK.key !== key) { GMK.key = key; GMK.d = null; }
   if (!GMK.d) {
@@ -6988,7 +7121,7 @@ async function applyGrammarMarks() {
     const sEl = box2.querySelector(`#s${i}`); if (!sEl) continue;
     const toks = [...sEl.querySelectorAll("[data-b]")];
     for (const m of ms) {
-      if (known.has(m.p)) continue;
+      if (known.has(m.p) || !(m.lv === "N1" ? showN1 : showN2)) continue;
       for (const [b, e] of m.sp) for (const t of toks) {
         if (!(+t.dataset.b < e && +t.dataset.e > b)) continue;
         if (!(t.classList.contains("gm1") && m.lv !== "N1")) { t.classList.remove("gm1", "gm2"); t.classList.add(m.lv === "N1" ? "gm1" : "gm2"); }
@@ -7010,12 +7143,19 @@ async function setGramKnown(p, on) {
 function gramRows(wEl) {
   const ps = (wEl?.dataset.gp || "").split("\u241e").filter(Boolean);
   return ps.map(p => { const m = gramFind(p); return `<div class="gprow${m.lv === "N1" ? " g1" : ""}"><span class="glv">${esc(m.lv)}</span><b>${esc(p)}</b>
-    <span class="gmn">${esc(m.m || "")}</span><div class="row"><button data-gknow="${esc(p)}" title="Stop highlighting this point in your books (turn it back on from its grammar page)">✓ I know this point</button>
+    <span class="gmn">${esc(m.m || "")}</span><div class="row">${gswHTML(p, true)}
     <button data-gopen="${esc(p)}" title="The full grammar card: explanation, examples, your books">文 Details</button></div></div>`; }).join("");
 }
+// a per-point switch: colour this one grammar point in your books, or not (the others stay as they are)
+function gswHTML(p, on) {
+  return `<label class="gsw" title="Highlight this point in your books. Off = only this one stops (switch it back on from the sentence's 文 grammar or its page)"><input type="checkbox" data-gsw="${esc(p)}"${on ? " checked" : ""}><i></i><span>Highlight</span></label>`;
+}
+function bindGsw(root, after) {
+  root.querySelectorAll("[data-gsw]").forEach(c => { c.onclick = e => e.stopPropagation(); c.closest(".gsw").onclick = e => e.stopPropagation();
+    c.onchange = async () => { const p = c.dataset.gsw; await setGramKnown(p, !c.checked); toast(c.checked ? `文 ${p}: highlighted` : `${p}: not highlighted any more`); after && after(); }; });
+}
 function bindGramRows(pop) {
-  pop.querySelectorAll("[data-gknow]").forEach(b => b.onclick = async e => { e.stopPropagation(); const p = b.dataset.gknow;
-    closePop(); await setGramKnown(p, true); toast(`✓ ${p}: no longer highlighted · turn it back on from its grammar page`); });
+  bindGsw(pop);
   pop.querySelectorAll("[data-gopen]").forEach(b => b.onclick = e => { e.stopPropagation(); closePop(); location.hash = "#grammar/" + encodeURIComponent(b.dataset.gopen); });
 }
 function wordPop(wEl) {

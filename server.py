@@ -522,6 +522,7 @@ class AnkiIndex:
             self.kanji, self.vocab, self.points, self.built = d["kanji"], d.get("vocab", {}), d["points"], d["built"]
             self.kanji_first = d.get("kanji_first", {})
             merge_extra_grammar(self.points)
+            merge_patterns(self.points)
             return True
         return False
 
@@ -627,6 +628,7 @@ class AnkiIndex:
         INDEX_FILE.write_text(json.dumps({"kanji": kanji, "points": points, "kanji_first": first,
                                           "vocab": vocab, "built": self.built}, ensure_ascii=False), encoding="utf-8")
         merge_extra_grammar(self.points)       # after saving: the extras never go into the Anki cache
+        merge_patterns(self.points)
         return {"seconds": round(time.time() - t0, 1), **self.summary()}
 
     def vocab_known(self, word):
@@ -714,6 +716,9 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS grammar_wrong(point TEXT, sent TEXT, ts REAL, PRIMARY KEY(point, sent))")
         c.execute("CREATE TABLE IF NOT EXISTS grammar_known(point TEXT PRIMARY KEY, ts REAL)")   # N1/N2 points no longer highlighted
         c.execute("CREATE TABLE IF NOT EXISTS vocab_skip(word TEXT PRIMARY KEY, ts REAL)")   # 📝 words page: taken off the list (Q/A/X)
+        # 📌 patterns: common chains not in your deck (てはいるが…), mined from your library or saved from Ask AI; never in Anki
+        c.execute("""CREATE TABLE IF NOT EXISTS grammar_patterns(point TEXT PRIMARY KEY, meaning TEXT, formation TEXT, explain TEXT,
+                     contrast TEXT, examples TEXT, sig TEXT, source TEXT, created REAL)""")
         # words you clicked while reading (the ones you keep looking up are worth a card)
         c.execute("CREATE TABLE IF NOT EXISTS lookups(word TEXT, surface TEXT, reading TEXT, text_id INTEGER, chapter INTEGER, "
                   "idx INTEGER, sentence TEXT, ts REAL)")
@@ -3043,6 +3048,219 @@ def merge_extra_grammar(points):
         print("extra grammar:", ex)
 
 
+# ---------------------------------------------------------------- 📌 patterns (not in your deck, not JLPT-listed)
+# Chains like 〜てはいるが that books use all the time but no grammar list names. Mined from your library (Claude picks
+# the real ones and writes the card) or saved from Ask AI. Shown with a muted "pattern" tag; never sent to Anki, never
+# counted in the N1/N2 stats or the library scan. Each one matches by the exact tokens it has in real sentences.
+PATTERNS = {}       # point -> {meaning, formation, explain, contrast, examples, source}
+
+
+def _sig_from_marks(sent, marks):
+    """Token keys of each marked piece of a real sentence: 呼んではいるが + ではいるが -> [[て/助詞, は/助詞, 居る/動詞, が/助詞]]."""
+    toks = [t for t in tokenize(sent, SplitMode.A) if t[4] != "補助記号"]
+    sig, pos = [], 0
+    for mk in marks:
+        i = sent.find(mk, pos)
+        if i < 0 or not mk:
+            return None
+        j = i + len(mk)
+        part = [grammar_key(t) for t in toks if t[5] >= i and t[6] <= j]
+        if not part:
+            return None
+        sig.append(part); pos = j
+    return sig
+
+
+def _pattern_ok(sig, examples):
+    """How many example sentences the token pattern finds."""
+    return sum(bool(find_parts([grammar_key(t) for t in tokenize(x["jp"], SplitMode.A) if t[4] != "補助記号"], sig)) for x in examples)
+
+
+def merge_patterns(points):
+    try:
+        with db() as c:
+            rows = c.execute("SELECT point, meaning, formation, explain, contrast, examples, sig, source FROM grammar_patterns").fetchall()
+    except Exception as ex:      # noqa: BLE001
+        print("patterns:", ex); return
+    PATTERNS.clear()
+    for r in rows:
+        if r["point"] in points and points[r["point"]].get("extra") != "pattern":
+            continue                         # your deck has a point with that name now: the deck wins
+        sigs = json.loads(r["sig"] or "[]")
+        if not sigs:
+            continue
+        points[r["point"]] = {"level": "", "meaning": r["meaning"] or "", "notes": [], "reviewed": 0, "sigs": sigs, "shared": [], "extra": "pattern"}
+        PATTERNS[r["point"]] = {"meaning": r["meaning"], "formation": r["formation"], "explain": r["explain"], "contrast": r["contrast"],
+                                "examples": json.loads(r["examples"] or "[]"), "source": r["source"]}
+
+
+def pattern_store(it, source):
+    """it: {point, meaning, formation, explain, contrast, examples:[{jp, en, marks:[…]}]} -> saved point name, or raises."""
+    exs = [x for x in it.get("examples") or [] if x.get("jp")]
+    sigs = []
+    for x in exs:
+        marks = x.get("marks") or ([x["mark"]] if x.get("mark") else [])
+        sg = _sig_from_marks(x["jp"], marks) if marks else None
+        if sg and sg not in sigs:
+            sigs.append(sg)
+    # every variant comes from a real sentence (呼んでは and 知っては tokenize differently): keep each one that finds its example
+    sigs = [sg for sg in sigs if _pattern_ok(sg, exs) >= 1]
+    if not sigs:
+        raise ValueError("couldn't find the pattern's words in its example sentences")
+    flat = [k for sg in sigs[0] for k in sg]
+    if len(flat) < 2:
+        raise ValueError("too short to be a pattern (one word only)")
+    name = (it.get("point") or "").strip()
+    if not name:
+        raise ValueError("no name")
+    for x in exs:
+        x.pop("mark", None)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO grammar_patterns(point, meaning, formation, explain, contrast, examples, sig, source, created) "
+                  "VALUES(?,?,?,?,?,?,?,?,?)", (name, it.get("meaning", ""), it.get("formation", ""), it.get("explain", ""),
+                                                it.get("contrast", ""), json.dumps(exs, ensure_ascii=False), json.dumps(sigs, ensure_ascii=False),
+                                                source, time.time()))
+    merge_patterns(IX.points)
+    _GSEARCH["key"] = None
+    return name
+
+
+def pattern_list():
+    with db() as c:
+        rows = c.execute("SELECT point, meaning, source, created FROM grammar_patterns ORDER BY created DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def pattern_delete(point):
+    with db() as c:
+        c.execute("DELETE FROM grammar_patterns WHERE point=?", (point,))
+    if (IX.points.get(point) or {}).get("extra") == "pattern":
+        IX.points.pop(point, None)
+    PATTERNS.pop(point, None)
+    _GSEARCH["key"] = None
+
+
+_PAT_PROMPT = """You write short grammar study cards for an N3 Japanese learner (native Spanish, fluent English) who reads light novels.
+{task}
+Each card is JSON: {{"point": the pattern with 〜 where words go (e.g. "〜てはいるが"), "meaning": a few English words,
+"formation": e.g. "V-te + は + いる + が", "explain": 2-4 plain English sentences on what it adds and the nuance,
+"contrast": one line comparing it with the closest pattern a learner already knows, "examples": [{{"jp": sentence, "en": translation,
+"marks": [the exact substring(s) of jp that are the pattern itself, without the verb/noun it attaches to, e.g. "ではいるが"]}}]}}
+Rules: "marks" must be copied character for character from "jp"; two pieces only for split patterns (〜ば〜ほど).
+Only patterns worth knowing for reading (N4-N1 feel), not plain particles, not set words, not patterns already in the learner's list."""
+
+
+def pattern_save_from_ai(b):
+    """📌 Save as pattern (Ask AI): Claude names the pattern being discussed in this sentence and writes its card."""
+    with db() as c:
+        ss = chapter_sentences(c, int(b["text_id"]), int(b.get("chapter") or 0))
+    sent = b.get("text") or (ss[int(b["idx"])] if 0 <= int(b.get("idx", -1)) < len(ss) else "")
+    if not sent:
+        raise ValueError("no sentence")
+    convo = "\n".join(f"{m.get('role')}: {m.get('text', '')[:1500]}" for m in (b.get("history") or [])[-6:])
+    have = [m["point"] for m in match_grammar(sent, include_low=True)]
+    task = (f"Sentence: {sent}\nThe learner's conversation about it:\n{convo or '(none)'}\n"
+            f"Points from their deck already found in it: {', '.join(have) or 'none'}\n"
+            "Write ONE card for the grammar pattern the conversation is about (or the most useful one in the sentence that their deck "
+            "doesn't cover). The first example must be the sentence above, exactly; add two more natural examples. "
+            'Answer with only the JSON object. If there is no such pattern, answer {"none": "why"}.')
+    it = claude_json(_PAT_PROMPT.format(task=task), timeout=180)
+    if it.get("none"):
+        raise ValueError(it["none"])
+    name = pattern_store(it, "saved")
+    m = [x for x in match_grammar(sent) if x["point"] == name]
+    return {"point": name, "meaning": it.get("meaning", ""), "found_here": bool(m)}
+
+
+# function words a pattern is made of (beyond particles and auxiliaries)
+_PAT_FUNC = set("居る 有る 仕舞う 置く 来る 行く 見る 為る 成る 事 物 訳 所 筈 為 様 儘 積もり 方 気 上 中 際 限り 以上 癖 許り 程 所為 お陰 内 振り "
+                "上げる 呉れる 貰う 遣る 過ぎる 出す 始める 続ける 得る 兼ねる 言う 思う 見える みたい らしい そう 筈 ばかり くらい だけ".split())
+MINE = {"state": "idle"}
+
+
+def _func_tok(t):
+    return t[4] in ("助詞", "助動詞", "接尾辞") or t[2] in _PAT_FUNC or t[3] in _PAT_FUNC
+
+
+def pattern_mine(max_sent=24000, top=160):
+    """Scan the library for frequent chains of function words that no grammar point covers, then let Claude pick the real
+    patterns and write their cards. Runs in the background; MINE says how far it got."""
+    MINE.update(state="sampling", t0=time.time(), added=[], errors=[])
+    with db() as c:
+        books = [r[0] for r in c.execute(
+            "SELECT t.id FROM texts t WHERE t.removed IS NULL AND COALESCE(t.lang,'ja')='ja' AND t.kind='book' "
+            "ORDER BY COALESCE((SELECT MAX(ts) FROM positions p WHERE p.text_id=t.id), 0) DESC, t.updated DESC")]
+    per = max(40, max_sent // max(1, len(books)))
+    cnt, docs, surf, exs = Counter(), defaultdict(set), defaultdict(Counter), defaultdict(list)
+    n = 0
+    for tid in books:
+        if n >= max_sent:
+            break
+        with db() as c:
+            sents = [x for _ch, b in c.execute("SELECT idx, body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))
+                     for _p, x in split_sentences(b or "") if 8 <= len(x) <= 80]
+        step = max(1, len(sents) // per)
+        for x in sents[::step][:per]:
+            n += 1
+            toks = [t for t in tokenize(x, SplitMode.A) if t[4] != "補助記号"]
+            covered = [tuple(sp) for m in match_grammar(x, include_low=True) for sp in m["spans"]]
+            seen_here = set()
+            for i in range(len(toks)):
+                for L in range(2, 6):
+                    w = toks[i:i + L]
+                    if len(w) < L or not all(_func_tok(t) for t in w):
+                        break
+                    if not any(t[4] in ("助詞", "助動詞") for t in w) or sum(len(t[0]) for t in w) < 3:
+                        continue
+                    b0, e0 = w[0][5], w[-1][6]
+                    if any(a <= b0 and e0 <= b for a, b in covered):
+                        continue
+                    k = tuple(grammar_key(t) for t in w)
+                    if k in seen_here:
+                        continue
+                    seen_here.add(k)
+                    cnt[k] += 1; docs[k].add(tid); surf[k]["".join(t[0] for t in w)] += 1
+                    if len(exs[k]) < 3 and (not exs[k] or exs[k][-1][0] != tid):
+                        exs[k].append((tid, x))
+            if n % 500 == 0:
+                MINE.update(state=f"sampling {n} sentences")
+        time.sleep(0.01)
+    # rank: in many books, then often; drop chains contained in a better-ranked one with about the same count
+    cands = sorted((k for k in cnt if len(docs[k]) >= 4), key=lambda k: (-len(docs[k]), -cnt[k]))
+    pick = []
+    for k in cands:
+        if any(len(k) < len(q) and cnt[q] >= cnt[k] * 0.8 and any(q[i:i + len(k)] == k for i in range(len(q) - len(k) + 1)) for q in pick):
+            continue
+        pick.append(k)
+        if len(pick) >= top:
+            break
+    MINE.update(state=f"asking Claude about {len(pick)} candidates", sampled=n, candidates=len(pick))
+    deck = sorted({p.split(" · ")[0] for p, e in IX.points.items() if not e.get("extra")} | set(PATTERNS))
+    for bi in range(0, len(pick), 40):
+        batch = pick[bi:bi + 40]
+        lines = []
+        for j, k in enumerate(batch):
+            lines.append(f"{j + 1}. 「{surf[k].most_common(1)[0][0]}」 in {len(docs[k])} books, {cnt[k]}× · e.g. " +
+                         " / ".join(x for _t, x in exs[k][:3]))
+        task = ("Below are word chains that are frequent in the learner's books but not covered by their grammar list. Most are just "
+                "particles next to each other; pick only the ones that are a real, useful pattern (at most 10), and write a card for each. "
+                "Use the given example sentences (copied exactly) as the examples; give all of them, with marks.\n"
+                "Learner's list (do not repeat these): " + "、".join(deck) + "\n\nCandidates:\n" + "\n".join(lines) +
+                "\nAnswer with only a JSON list of cards (empty list if none).")
+        try:
+            cards = claude_json(_PAT_PROMPT.format(task=task), timeout=420)
+        except Exception as ex:      # noqa: BLE001
+            MINE["errors"].append(str(ex)); continue
+        for it in cards if isinstance(cards, list) else []:
+            try:
+                MINE["added"].append(pattern_store(it, "mined"))
+            except Exception as ex:      # noqa: BLE001
+                MINE["errors"].append(f"{it.get('point')}: {ex}")
+        MINE.update(state=f"asked Claude {min(bi + 40, len(pick))}/{len(pick)}")
+    MINE.update(state="done", secs=round(time.time() - MINE["t0"]))
+    return MINE
+
+
 _GSIG = {}
 
 
@@ -3055,10 +3273,12 @@ def grammar_lib_sig():
     # with nothing changed used to re-scan the whole library (an hour+ of CPU, several times a day)
     if _GSIG.get("built") != (IX.built, id(IX.points)):
         _GSIG["built"] = (IX.built, id(IX.points))
-        _GSIG["pts"] = hashlib.sha1(json.dumps(sorted((p, e["sigs"], e["level"]) for p, e in IX.points.items()),
-                                               ensure_ascii=False, default=str).encode()).hexdigest()[:10]
+        # 📌 patterns are left out: saving one mustn't re-scan the whole library (they aren't counted there anyway)
+        real = [(p, e["sigs"], e["level"]) for p, e in IX.points.items() if e.get("extra") != "pattern"]
+        _GSIG["n"] = len(real)
+        _GSIG["pts"] = hashlib.sha1(json.dumps(sorted(real), ensure_ascii=False, default=str).encode()).hexdigest()[:10]
     pts = _GSIG["pts"]
-    return f"{len(IX.points)}:{pts}:{GRAMMAR_MATCHER}:{ov}"
+    return f"{_GSIG['n']}:{pts}:{GRAMMAR_MATCHER}:{ov}"
 
 
 def _grammar_sig_migrate():
@@ -3103,7 +3323,7 @@ def grammar_lib_loop():
                 step = max(1, len(sents) // 240)
                 cnt, ex = Counter(), []
                 for ch, i, x in sents[::step]:
-                    for m in {mm["point"] for mm in match_grammar(x, include_low=True)}:
+                    for m in {mm["point"] for mm in match_grammar(x, include_low=True, patterns=False)}:
                         cnt[m] += 1
                         if ex_n[m] < 12 and len(x) <= 90:
                             ex_n[m] += 1; ex.append((m, tid, ch, i, x))
@@ -3130,10 +3350,11 @@ def grammar_library(levels):
         total = c.execute("SELECT COUNT(*) FROM texts WHERE removed IS NULL AND kind IN ('book','manga')").fetchone()[0]
     out = []
     for p, e in IX.points.items():
-        if levels and e["level"] not in levels:
+        pat = e.get("extra") == "pattern"          # 📌 always listed (they have no level), under their own filter
+        if levels and e["level"] not in levels and not pat:
             continue
         n, books = lib.get(p, (0, 0))
-        out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")),
+        out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")), "pattern": pat,
                     "lib": n, "books": books, "seen": seen.get(p, 0), "hidden": p in hidden, "weak": weak.get(p), "low": grammar_low(p),
                     "notes": len(e["notes"]), "reviewed": e["reviewed"]})
     out.sort(key=lambda x: (-x["books"], -x["lib"], x["point"]))
@@ -4552,8 +4773,9 @@ def _anchored(point, toks, spans):
     return any(x.translate(_UNVOICE) in h for x in anchors for h in hay)
 
 
-def match_grammar(text, include_low=False):
-    """Grammar points in a sentence. Low-confidence points (grammar_overrides.json) only with include_low=True."""
+def match_grammar(text, include_low=False, patterns=True):
+    """Grammar points in a sentence. Low-confidence points (grammar_overrides.json) only with include_low=True.
+    patterns=False leaves out the 📌 patterns (library counts and N1/N2 stats never include them)."""
     toks = tokenize(text, SplitMode.A)
     ovr = grammar_overrides()
     pos2 = _pos_detail(text)
@@ -4564,11 +4786,14 @@ def match_grammar(text, include_low=False):
         o = ovr.get(p)
         if o and (o.get("off") or (o.get("low") and not include_low)):
             continue
-        if not name_parts_present(p, text):
+        pat = e.get("extra") == "pattern"
+        if pat and not patterns:
+            continue
+        if not pat and not name_parts_present(p, text):
             continue
         for sig in e["sigs"] + ((o or {}).get("sigs_add") or []):
             spans = find_parts(keys, sig)
-            if spans and not _anchored(p, toks, spans):
+            if spans and not pat and not _anchored(p, toks, spans):    # a pattern's tokens come from real sentences
                 continue             # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
             if spans and _wrong_match(p, toks, pos2, spans):
                 if not e["level"] or e["level"] in levels:
@@ -4579,7 +4804,7 @@ def match_grammar(text, include_low=False):
                               "spans": [[toks[a][5], toks[b - 1][6]] for a, b in spans],
                               "b": toks[spans[0][0]][5], "e": toks[spans[-1][1] - 1][6],
                               "notes": len(e["notes"]), "reviewed": e["reviewed"], "shared": e.get("shared", []),
-                              "extra": bool(e.get("extra"))})
+                              "extra": bool(e.get("extra")), "pattern": pat})
                 break
     # drop a match fully inside a longer match (に inside にもかかわらず)
     found.sort(key=lambda m: (m["b"], -(m["e"] - m["b"])))
@@ -4680,7 +4905,7 @@ def grammar_search_index():
     for name, e in IX.points.items():
         base = name.split(" · ")[0]
         it = {"point": name, "level": e.get("level") or "", "meaning": e.get("meaning") or "", "extra": bool(e.get("extra")),
-              "ref": False, "notes": len(e.get("notes") or []), "romaji": "", "alias": ""}
+              "pattern": e.get("extra") == "pattern", "ref": False, "notes": len(e.get("notes") or []), "romaji": "", "alias": ""}
         items.append(it)
         seen_core.setdefault(_gcore(base), it)
     REF.clear()
@@ -4763,6 +4988,18 @@ def grammar_detail(point, info=None, ctx=None):
     with db() as c:
         lib = c.execute("SELECT COALESCE(SUM(n),0), COUNT(*) FROM grammar_lib WHERE point=?", (point,)).fetchone()
     libinfo = {"lib": lib[0], "books": lib[1], "lib_examples": grammar_lib_examples(point)}
+    if e.get("extra") == "pattern":
+        x = PATTERNS.get(point, {})
+        expl = "".join(f"<p>{html.escape(t)}</p>" for t in (x.get("explain") or "").split("\n") if t.strip())
+        if x.get("formation"):
+            expl += f"<p><b>Formation:</b> {html.escape(x['formation'])}</p>"
+        if x.get("contrast"):
+            expl += f"<p><b>Compare:</b> {html.escape(x['contrast'])}</p>"
+        return {"point": point, "level": "", "meaning": e["meaning"], "seen": (seen_c if seen_c is not None else seen_counts()).get(point, 0),
+                "weak": None, "hidden": point in (hidden_s if hidden_s is not None else hidden_grammar()), "extra": True, "pattern": True,
+                "source": "📌 Pattern " + ("you saved from Ask AI" if x.get("source") == "saved" else "found in your books") + " · written by Claude · not in Anki",
+                "explain": expl, "examples": [{"jp": ex["jp"], "spans": [], "en": ex.get("en", ""), "nid": None} for ex in x.get("examples", [])],
+                "notes": 0, "reviewed": 0, "related": related_points(point), **libinfo}
     if e.get("extra"):
         x = EXTRA.get(point, {})
         expl = "".join(f"<p>{html.escape(t)}</p>" for t in [x.get("explain", "")] if t)
@@ -5867,6 +6104,21 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 return self.send(200, {"data": d})
             except Exception as ex:      # noqa: BLE001
                 return self.send(200, {"error": str(ex)})
+        if p == "/api/patterns" and method == "GET":
+            return self.send(200, {"patterns": pattern_list(), "mine": {k: v for k, v in MINE.items() if k != "t0"}})
+        if p == "/api/patterns/save" and method == "POST":
+            try:
+                return self.send(200, pattern_save_from_ai(self.body()))
+            except Exception as ex:      # noqa: BLE001
+                return self.send(200, {"error": str(ex)})
+        if p == "/api/patterns/delete" and method == "POST":
+            pattern_delete(self.body().get("point") or "")
+            return self.send(200, {"ok": True})
+        if p == "/api/patterns/mine" and method == "POST":
+            if MINE.get("state", "idle") not in ("idle", "done"):
+                return self.send(200, {"busy": MINE["state"]})
+            threading.Thread(target=pattern_mine, daemon=True).start()
+            return self.send(200, {"started": True})
         if p == "/api/grammar/library":
             lv = [x for x in (q.get("levels") or "N1,N2").split(",") if x]
             return self.send(200, grammar_library(set(lv)))
