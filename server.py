@@ -712,6 +712,7 @@ def init_db():
         # a grammar match you said is wrong in one sentence
         c.execute("CREATE TABLE IF NOT EXISTS grammar_wrong(point TEXT, sent TEXT, ts REAL, PRIMARY KEY(point, sent))")
         c.execute("CREATE TABLE IF NOT EXISTS grammar_known(point TEXT PRIMARY KEY, ts REAL)")   # N1/N2 points no longer highlighted
+        c.execute("CREATE TABLE IF NOT EXISTS word_review(word TEXT PRIMARY KEY, step INTEGER, due REAL, ts REAL)")   # 📝 book-card word review
         # words you clicked while reading (the ones you keep looking up are worth a card)
         c.execute("CREATE TABLE IF NOT EXISTS lookups(word TEXT, surface TEXT, reading TEXT, text_id INTEGER, chapter INTEGER, "
                   "idx INTEGER, sentence TEXT, ts REAL)")
@@ -1558,6 +1559,87 @@ def book_kanji(tid, limit=20, ch=0):
     return {"tid": tid, "distinct": len(cnt), "known_pct": round(known * 100 / total, 1), "kanji": out}
 
 
+# ---------------------------------------------------------------- 📝 the words a book uses most that you don't know yet
+# Counted once per book (whole text, cached until the book changes); "known" is decided at request time by the reader's
+# own rules, so a word you mark disappears at once. A light review lives next to the list (not Anki): "Got it" pushes a
+# word 4 → 10 → 30 → 90 days away, "Again" brings it back tomorrow, "✓ Know it" marks it known everywhere.
+BW_DIR = CACHE / "bookwords"
+_BW_STEPS = [4, 10, 30, 90]
+
+
+def _book_word_counts(tid):
+    with db() as c:
+        bodies = [r[0] or "" for r in c.execute("SELECT body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))]
+    h = hashlib.sha1("\x00".join(bodies).encode()).hexdigest()[:12]
+    f = BW_DIR / f"{tid}.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if d.get("h") == h:
+            return d
+    except (OSError, ValueError):
+        pass
+    cnt, surf, ex = Counter(), defaultdict(Counter), {}
+    for b in bodies:
+        for _p, x in split_sentences(b):
+            with TOK_LOCK:
+                ms = [(m.surface(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+            for s, dform, pos in ms:
+                if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(s) \
+                        or all(ch in NUMERALS for ch in s) or is_counter(s):
+                    continue
+                cnt[dform] += 1; surf[dform][s] += 1
+                if dform not in ex and 8 <= len(x) <= 60:
+                    ex[dform] = x
+    d = {"h": h, "total": sum(cnt.values()),
+         "words": [[w, n, surf[w].most_common(1)[0][0], ex.get(w, "")] for w, n in cnt.most_common()]}
+    BW_DIR.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return d
+
+
+def book_words(tid, limit=30):
+    d = _book_word_counts(tid)
+    manual, confirms = manual_words(), confirms_map()
+    with db() as c:
+        rev = {r[0]: (r[1], r[2]) for r in c.execute("SELECT word, step, due FROM word_review")}
+    now, total = time.time(), d["total"] or 1
+    known_n, todo = 0, []
+    for w, n, s, x in d["words"]:
+        if word_state(w, s, manual, confirms).get("known"):
+            known_n += n
+        else:
+            todo.append((w, n, s, x))
+    out, run = [], known_n
+    for w, n, s, x in todo:
+        if len(out) >= limit:
+            break
+        run += n
+        try:
+            e = (define([w, s], "").get("entries") or [None])[0]
+        except Exception:      # noqa: BLE001
+            e = None
+        if not e or not e.get("senses"):
+            continue                  # not in the dictionary: a name (五郎) or a typo, not a word to learn
+        step, due = rev.get(w, (0, 0))
+        out.append({"w": w, "s": s, "d": w if has_kanji(w) else s, "n": n, "r": e.get("reading", ""), "learning": manual.get(w) == "learning", "m": "; ".join((e.get("senses") or [])[:2])[:90],
+                    "ex": x, "step": step, "due": due <= now, "coverage_after": round(run * 100 / total, 1)})
+    return {"tid": tid, "distinct": len(d["words"]), "unknown": len(todo), "known_pct": round(known_n * 100 / total, 1), "words": out}
+
+
+def word_review(word, grade):
+    """📝 book-card review: good → next step (4/10/30/90 days), again → tomorrow."""
+    with db() as c:
+        r = c.execute("SELECT step FROM word_review WHERE word=?", (word,)).fetchone()
+        step = r[0] if r else 0
+        if grade == "good":
+            days = _BW_STEPS[min(step, len(_BW_STEPS) - 1)]; step += 1
+        else:
+            days, step = 1, 0
+        c.execute("INSERT OR REPLACE INTO word_review(word, step, due, ts) VALUES(?,?,?,?)", (word, step, time.time() + days * 86400, time.time()))
+    return {"word": word, "step": step, "days": days}
+
+
+
 def marked_known_kanji():
     """Single kanji you marked ✓ known (you know them, even if your kanji deck hasn't reached them)."""
     with db() as c:
@@ -1868,6 +1950,8 @@ def word_state(word, surface, manual, confirms):
         return {"known": True, "st": "known", "why": "marked known"}
     if m == "unknown":
         return {"known": False, "st": "unknown", "why": "furigana kept on (your choice)"}
+    if m == "learning":       # 🎯 you're learning it: no furigana, so you recall it each time (not counted as known)
+        return {"known": False, "st": "learning", "why": "🎯 learning: recall it, then tap to check"}
     ks = [c for c in surface if is_kanji(c) and c not in "々〆ヶ"]
     if len(ks) == 1 and IX.kanji.get(ks[0]) == "studied":
         return {"known": True, "st": "known", "why": f"kanji {ks[0]} studied"}
@@ -5618,7 +5702,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/word" and method == "POST":
             b = self.body()
             with db() as c:
-                if b.get("state") in ("known", "unknown"):
+                if b.get("state") in ("known", "unknown", "learning"):
                     c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (b["word"], b["state"], time.time()))
                 else:
                     c.execute("DELETE FROM words WHERE word=?", (b["word"],))
@@ -5785,6 +5869,12 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, {"ok": True})
         if p == "/api/daily":
             return self.send(200, daily_series(min(730, int(q.get("days", 90)))))
+        mbw = re.fullmatch(r"/api/book_vocab/(\d+)", p)
+        if mbw:
+            return self.send(200, book_words(int(mbw.group(1)), int(q.get("limit", 30))))
+        if p == "/api/word_review" and method == "POST":
+            b = self.body()
+            return self.send(200, word_review(b.get("word") or "", b.get("grade") or "again"))
         mbk = re.fullmatch(r"/api/book_kanji/(\d+)", p)
         if mbk:
             return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20)), int(q.get("ch") or 0)))

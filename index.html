@@ -730,6 +730,12 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
+.bwl{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.bwi b{font:600 17px "Hiragino Mincho ProN",serif;white-space:nowrap}.bwi .m{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bwi .m small{color:var(--muted)}.bwlearn{padding:2px 6px;opacity:.45;filter:grayscale(1)}.bwlearn.on{opacity:1;filter:none;border-color:var(--accent,#d98b4a)}
+.text .w.learn{text-decoration:underline dotted var(--accent,#d98b4a) 2px;text-underline-offset:5px}.bwi.later{opacity:.55}.bwi .n{color:var(--muted);font-size:12px}.bwknow{padding:2px 8px}
+.bwcard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-align:center;max-width:520px}.bwbig{font:600 44px "Hiragino Mincho ProN",serif;margin:8px 0}
+.bwr{font-size:18px;color:var(--muted)}.bwm{font-size:15px;margin:6px 0}.bwex{font:16px "Hiragino Mincho ProN",serif;margin:10px 0;line-height:1.7}.bwex mark{background:color-mix(in srgb,var(--accent,#d98b4a) 30%,transparent);color:inherit;border-radius:3px}
+.bwcard .row{justify-content:center;gap:8px;margin-top:8px}
 .bki b{font:600 24px "Hiragino Mincho ProN",serif;cursor:pointer}.bki .m{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bki .n{font-size:11px;color:var(--muted)}.bki.done{opacity:.5}.bki button{padding:2px 8px;font-size:12px}
 .gsearch{margin:8px 0 18px}.gsearch input{width:100%;box-sizing:border-box;font-size:17px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
@@ -1725,6 +1731,7 @@ async function bookCard({tid, pick}) {
       ${tagsHTML((libItems.find(i => i.id === tid) || {}).genre || info?.ai?.genre || pick?.ai?.genre || "", title, info?.kind)}
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
       ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
+      ${tid && (info?.lang || "ja") === "ja" ? `<details class="bkanji bwords" open><summary>📝 Words you don't know yet <span class="hint">· most used in this book</span></summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
       <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}${cardStatusBtns(tid)}`
@@ -1764,6 +1771,52 @@ async function bookCard({tid, pick}) {
   };
   bk?.addEventListener("toggle", () => bk.open && fillKanji());
   if (bk?.open) fillKanji();
+  // 📝 most-used words you don't know yet, with a light review (not Anki): at most 10 a session, "Got it" pushes a word days away
+  const bw = back.querySelector(".bwords");
+  const fillWords = async (again) => {
+    if (!bw || (bw.dataset.done && !again)) return; bw.dataset.done = 1;
+    const box = bw.querySelector(".bkb");
+    const d = await api(`/api/book_vocab/${tid}?limit=30`).catch(e => ({error: e.message}));
+    if (d.error) { box.innerHTML = `<span class="hint">${esc(d.error)}</span>`; return; }
+    if (!d.words.length) { box.innerHTML = `<span class="hint">You know every word in this book. 🎉</span>`; return; }
+    const at = n => d.words[Math.min(n, d.words.length) - 1]?.coverage_after, due = d.words.filter(w => w.due);
+    box.innerHTML = `<p class="hint">You know <b>${d.known_pct}%</b> of the kanji words in this book (${d.unknown} still new to you). The top 10 below bring it to <b>${at(10)}%</b>, the top 30 to <b>${at(30)}%</b>.</p>
+      <div class="row"><button class="bwrev primary"${due.length ? "" : " disabled"}>▶ Review ${Math.min(10, due.length)}</button>
+        <span class="hint">${due.length ? "a few at a time · “Got it” sends a word 4, then 10, 30, 90 days away" : "nothing due now · come back in a few days"}</span></div>
+      <div class="bkl bwl">${d.words.map(w => `<div class="bki bwi${w.due ? "" : " later"}" data-w="${esc(w.w)}"><b>${esc(w.d)}</b><span class="m"><small>${esc(w.r)}</small> ${esc(w.m)}</span><span class="n">${w.n}×</span>
+        <button class="bwlearn${w.learning ? " on" : ""}" title="${w.learning ? "Learning it: no furigana while you read, so you recall it each time. Click to stop" : "Learn it: while you read, its furigana is hidden so you have to recall it (tap the word to check)"}">🎯</button><button class="bwknow" title="I know it: marked known in the reader too (no furigana), off this list">✓</button></div>`).join("")}</div>`;
+    const known = async (w, row) => { await api("/api/word", {word: w, state: "known"}); row?.remove(); toast(`✓ ${w}: known`); };
+    box.querySelectorAll(".bwknow").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".bwi"); known(row.dataset.w, row); });
+    box.querySelectorAll(".bwlearn").forEach(b => b.onclick = async e => {
+      e.stopPropagation(); const w = b.closest(".bwi").dataset.w, on = !b.classList.contains("on");
+      await api("/api/word", on ? {word: w, state: "learning"} : {word: w}); b.classList.toggle("on", on);
+      toast(on ? `🎯 ${w}: no furigana while you read, recall it (tap to check)` : `${w}: furigana back`); });
+    box.querySelector(".bwrev").onclick = () => review(due.slice(0, 10));
+    const review = (list) => {
+      let k = 0, shown = false;
+      const draw = () => {
+        if (k >= list.length) { box.innerHTML = `<p class="hint">✓ Done: ${list.length} word${list.length > 1 ? "s" : ""}. They'll come back in a few days.</p>`; setTimeout(() => fillWords(true), 1400); return; }
+        const w = list[k], exh = w.ex ? esc(w.ex).replace(esc(w.s), `<mark>${esc(w.s)}</mark>`) : "";
+        box.innerHTML = `<div class="bwcard"><div class="hint">${k + 1} / ${list.length} · ${w.n}× in this book</div>
+          <div class="bwbig">${esc(w.d)}</div>
+          ${shown ? `<div class="bwr">${esc(w.r)}</div><div class="bwm">${esc(w.m)}</div>${exh ? `<div class="bwex">${exh}</div>` : ""}
+            <div class="row"><button data-g="again" title="Didn't know it: back tomorrow">Again</button><button class="primary" data-g="good" title="Knew it: next in ${[4, 10, 30, 90][Math.min(w.step, 3)]} days">Got it</button><button data-g="known" title="I know it well: marked known everywhere, never asked again">✓ Know it</button></div>`
+          : `<div class="row"><button class="primary" data-bwshow>Show</button></div>`}
+          <div class="row"><a href="#" data-stop class="hint">stop</a></div></div>`;
+        box.querySelector("[data-bwshow]")?.addEventListener("click", () => { shown = true; draw(); });
+        box.querySelectorAll("[data-g]").forEach(b => b.onclick = async () => {
+          const g = b.dataset.g;
+          if (g === "known") await api("/api/word", {word: w.w, state: "known"});
+          else await api("/api/word_review", {word: w.w, grade: g});
+          k++; shown = false; draw();
+        });
+        box.querySelector("[data-stop]").onclick = e => { e.preventDefault(); fillWords(true); };
+      };
+      draw();
+    };
+  };
+  bw?.addEventListener("toggle", () => bw.open && fillWords());
+  if (bw?.open) fillWords();
   const close = () => { back.remove(); removeEventListener("keydown", esc_); };
   const esc_ = e => { if (e.key === "Escape") close(); };
   addEventListener("keydown", esc_);
@@ -2865,7 +2918,7 @@ function wordHTML(t) {
     const st = t.k[ch];
     return st ? `<span class="kj${st === "studied" ? "" : " uk"}" data-k="${esc(ch)}">${esc(ch)}</span>` : esc(ch);
   };
-  const showRuby = furi === "all" || (furi !== "none" && (!t.known || furi === "hover"));
+  const showRuby = furi === "all" || (furi !== "none" && t.st !== "learning" && (!t.known || furi === "hover"));   // 🎯 learning: recall it
   let inner;
   if (showRuby) {
     inner = t.ruby.map(([base, rd]) => rd
@@ -2878,6 +2931,7 @@ function wordHTML(t) {
   let cls = showCand && (furi === "smart" || furi === "hover") && ["cand", "check", "growing"].includes(stc) ? " " + stc : "";
   if (t.known) cls += furi === "hover" ? " kw kh" : " kw";
   if (showJL && !t.known && LVN[t.lv] >= LVN[jlLevel]) cls += " jl";
+  if (t.st === "learning") cls += " learn";
   return `<span class="w${cls}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${inner}</span>`;
 }
 
@@ -6841,6 +6895,9 @@ function wordPop(wEl) {
   } else if (t.st === "check") {
     status = `<div class="why kn">Still know it? ${esc(t.why.split(" · ")[0])}</div>${dots(t.conf, t.need)}`;
     buttons = `<button data-a="confirm" class="primary" title="Weekly check: you still know it (3 checks a week apart = learned)">✓ Still know it</button><button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
+  } else if (t.st === "learning") {
+    status = `<div class="why kn">🎯 Learning this word: say the reading in your head first</div>`;
+    buttons = `<button data-a="known" class="primary" title="You know it now: counted as known, no more recall">✓ I know it now</button><button data-a="reset" title="Stop learning it: furigana comes back">Stop learning</button>`;
   } else if (t.st === "growing") {
     status = `<div class="why kn">${esc(t.why)}</div>${dots(t.conf, t.need)}`;
     buttons = `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
@@ -6851,7 +6908,7 @@ function wordPop(wEl) {
         (/marked|your choice/.test(t.why) ? `<button data-a="reset" title="Forget your mark: back to how the reader judged it">Undo mark</button>` : "");
   }
   // furigana hidden in the text -> hide the answer here too until asked: recall first
-  const recall = false;   // clicking a word always shows everything: reading, meaning, audio (review is fine)
+  const recall = t.st === "learning";   // 🎯 a word you're learning: recall first, then reveal (others always show everything)
   const p = placePop(wEl, `${gramRows(wEl)}
     <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
     <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
