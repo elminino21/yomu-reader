@@ -366,7 +366,8 @@ h2.title{font:600 24px "Hiragino Mincho ProN",serif;margin:0}
 .settings .preview{border:1px solid var(--line);border-radius:8px;padding:6px 14px;margin:6px 0 4px}
 .settings .rs{font-size:11px;color:var(--accent);margin-left:6px}
 @media (max-width:600px){.settings .row{grid-template-columns:1fr}.settings .hint{grid-column:1}}
-.wrap.wide{max-width:min(1100px,100%)}
+/* big text widens the book reader only: the class stays on .wrap when you go to a manga or the library, which have their own widths */
+.wrap.wide:has(#text):not(:has(.mwrap)){max-width:min(1100px,100%)}
 .zoom button{font-size:12px;padding:2px 8px}.zoom span{display:inline-block;min-width:38px;text-align:center;font-size:11px}
 .text p{margin:0 0 .9em}
 .s{border-radius:3px;transition:background .2s}
