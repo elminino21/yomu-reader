@@ -152,8 +152,8 @@ aside .grp{margin:16px 2px 6px}
 .lcard .why{font-size:11.5px;line-height:1.45;color:var(--muted);margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .lcard.off{opacity:.45}
 .bcard-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px}
-.bcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:820px;width:100%;max-height:88vh;overflow:auto;display:flex;gap:22px;padding:22px;position:relative}
-.bcard .cv{flex:0 0 210px;aspect-ratio:2/3;align-self:flex-start;position:sticky;top:0;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.bcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:1000px;width:100%;max-height:88vh;overflow:auto;display:flex;gap:22px;padding:22px;position:relative}
+.bcard .cv{flex:0 0 300px;aspect-ratio:2/3;align-self:flex-start;position:sticky;top:0;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .bcard .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bcard h3{margin:0 0 4px;font-size:20px;line-height:1.35}.bcard .au{color:var(--muted);font-size:13px;margin-bottom:8px}
 .bcard .tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.bcard .tags span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 7px}
@@ -166,7 +166,7 @@ aside .grp{margin:16px 2px 6px}
 .bcard .desc{white-space:pre-wrap;font-size:14px;line-height:1.75;margin-top:10px}
 .bcard .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.bcard .acts button{font-size:14px;padding:6px 14px}
 .bcard .x{position:absolute;top:10px;right:12px}
-@media (max-width:640px){.bcard{flex-direction:column}.bcard .cv{flex-basis:auto;width:160px;position:relative}}
+@media (max-width:640px){.bcard{flex-direction:column}.bcard .cv{flex-basis:auto;width:200px;position:relative}}
 .side-lib{width:100%;margin:10px 0 4px;font-size:14px;padding:7px}
 .lib .m .sync{color:#a78bfa;font-weight:600}
 /* 🎧 audiobook player state */
@@ -629,7 +629,7 @@ a{color:var(--accent)}
 .khbox{padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:4px}
 .khh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.kbigc{font:600 34px "Hiragino Mincho ProN",serif}.kold b{font:600 26px "Hiragino Mincho ProN",serif}
 .kform{font-size:12px;color:var(--muted);text-transform:capitalize}.kcomp{margin:4px 0;padding-left:18px}.kcpd{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
-.bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto}
+.bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none}.bvols ol.fold li.more{display:none}.bvh[data-vfold]{cursor:pointer;user-select:none}.bvh[data-vfold]:hover{color:var(--accent,#d98b4a)}.bvols .vmore{display:block;background:none;border:0;color:var(--accent,#d98b4a);font-size:12.5px;padding:4px 8px;cursor:pointer}
 .bvols li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;font-size:13px}.bvols li:hover{background:var(--panel)}.bvols li.on{outline:1px solid var(--accent,#d98b4a)}
 .bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:200;pointer-events:none;opacity:0;transition:opacity .15s;
@@ -1692,8 +1692,16 @@ function volsHTML(tid, info) {
   if (sibs.length < 2 && !inner.length) return `<div class="bvols hint">📚 This is the only volume of it in your library.</div>`;
   const bar = p => `<span class="pp"><i style="width:${p}%"></i></span><span class="n">${p >= 100 ? "✓" : p + "%"}</span>`;
   let h = `<div class="bvols">`;
-  if (inner.length) h += `<div class="bvh">📚 ${inner.length} volumes in this one</div><ol>${inner.map(v => `<li data-open="${tid}" data-ch="${v.i}"><span class="t">${esc(v.title)}</span>${bar(v.pct)}</li>`).join("")}</ol>`;
-  if (sibs.length > 1) h += `<div class="bvh">📚 ${sibs.length} in this series in your library</div><ol>${sibs.map(i => `<li data-open="${i.id}" class="${i.id === tid ? "on" : ""}"><span class="t">${esc(i.title)}</span>${bar(libPct(i))}</li>`).join("")}</ol>`;
+  // no scroll box: the first few (and the one you're on) show, the heading or "Show all" opens the whole list at once
+  const SHOW = 4;
+  const list = (label, rows) => {
+    const fold = rows.length > SHOW + 1;
+    return `<div class="bvh"${fold ? ` data-vfold title="Show the whole list"` : ""}>📚 ${label}${fold ? ` <span class="vchev">▸</span>` : ""}</div>
+      <ol${fold ? ` class="fold"` : ""}>${rows.map((r, k) => `<li data-open="${r.id}"${r.ch != null ? ` data-ch="${r.ch}"` : ""} class="${[r.on ? "on" : "", fold && k >= SHOW && !r.on ? "more" : ""].join(" ").trim()}"><span class="t">${esc(r.title)}</span>${bar(r.pct)}</li>`).join("")}</ol>
+      ${fold ? `<button class="vmore" data-vfold>Show all ${rows.length} ▾</button>` : ""}`;
+  };
+  if (inner.length) h += list(`${inner.length} volumes in this one`, inner.map(v => ({id: tid, ch: v.i, title: v.title, pct: v.pct})));
+  if (sibs.length > 1) h += list(`${sibs.length} in this series in your library`, sibs.map(i => ({id: i.id, title: i.title, pct: libPct(i), on: i.id === tid})));
   return h + `</div>`;
 }
 async function bookCard({tid, pick}) {
@@ -1757,6 +1765,15 @@ async function bookCard({tid, pick}) {
   const esc_ = e => { if (e.key === "Escape") close(); };
   addEventListener("keydown", esc_);
   back.onclick = e => {
+    const vf = e.target.closest("[data-vfold]");
+    if (vf) {
+      const box = vf.closest(".bvols"), ol = vf.matches(".bvh") ? vf.nextElementSibling : vf.previousElementSibling;
+      const open = ol.classList.toggle("fold") === false;
+      const btn = ol.nextElementSibling?.matches(".vmore") ? ol.nextElementSibling : null, hd = ol.previousElementSibling;
+      if (btn) btn.textContent = open ? "Show fewer ▴" : `Show all ${ol.children.length} ▾`;
+      hd?.querySelector(".vchev") && (hd.querySelector(".vchev").textContent = open ? "▾" : "▸");
+      return;
+    }
     const v = e.target.closest(".bvols li[data-open]");
     if (v) { close(); openText(+v.dataset.open, false, v.dataset.ch != null ? +v.dataset.ch : undefined); return; }
     if (e.target === back || e.target.closest(".x")) close();
