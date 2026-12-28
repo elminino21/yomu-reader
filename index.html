@@ -743,6 +743,12 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .wvex{font:clamp(20px,2.8vh,28px) "Hiragino Mincho ProN",serif;color:var(--muted);margin-top:22px;max-width:1100px}.wvex mark{background:none;color:var(--fg);border-bottom:2px solid var(--accent,#d98b4a)}
 .wvmeta{color:var(--muted);font-size:14px;margin-top:18px}
 .wvctl{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}.wvctl button{font-size:16px;padding:8px 16px}
+.wvlhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 8px;color:var(--muted);font-size:14px}.wvlhead .sp{flex:1}
+.wrap:has(#wordsView){max-width:min(1500px,100%)}.wvlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:6px}.wvli input{width:auto;flex:none;margin:0}
+.wvli{display:flex;min-width:0;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}.wvli.un{opacity:.4}
+.wvli b{font:500 26px "Hiragino Mincho ProN",serif;white-space:nowrap;cursor:pointer}.wvli .r{color:var(--accent,#d98b4a);font-size:14px;white-space:nowrap}
+.wvli .m{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wvli .n{color:var(--muted);font-size:12px}.wvli button{padding:2px 8px}
+@media (max-width:640px){.wvlist{grid-template-columns:1fr}}
 .wvkeys{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}.wvkeys kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
 @media (max-width:640px){.wvw{font-size:72px}.wvr{font-size:28px}.wvm,.wvex{font-size:18px}}
 .bwcard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-align:center;max-width:520px}.bwbig{font:600 44px "Hiragino Mincho ProN",serif;margin:8px 0}
@@ -2646,7 +2652,8 @@ async function phoneLibPanel() {
 // ------------------------------------------------------------ 📝 words page: most used words you don't know, fast
 // Not spaced repetition (Anki does that): just seeing the words you'll meet a lot, big, with sound, as fast as you like.
 // Space / Enter / → next · ← back · R sound again · Q / A / X off the list · U undo · K know it · L 🎯 learn.
-const WV = {books: null, sel: store.get("wvSel", null), top: store.get("wvTop", 50), list: [], k: 0, undo: [], snd: new Map(), audio: null};
+const WV = {books: null, sel: store.get("wvSel", null), top: store.get("wvTop", 50), all: [], list: [], k: 0, undo: [], snd: new Map(), audio: null,
+  mode: "list", off: new Set()};      // off = words you unticked in the list (not practised this time)
 async function showWords(tids) {
   plStopWatch(); leaveViews(); history.replaceState(null, "", "#words");
   $("#view").innerHTML = `<div id="wordsView">${loadingHTML()}</div>`;
@@ -2661,9 +2668,31 @@ async function wvLoad() {
   const v = $("#wordsView"); if (!v) return;
   v.innerHTML = loadingHTML();
   const d = await api(`/api/vocab/deck?tids=${WV.sel.join(",")}&limit=${WV.top}`).catch(e => ({error: e.message}));
-  WV.d = d; WV.list = d.words || []; WV.k = 0; WV.undo = [];
+  WV.d = d; WV.all = d.words || []; WV.list = []; WV.k = 0; WV.undo = []; WV.mode = "list";
   wvDraw();
 }
+// the list: every word you'll see, before you start
+function wvListHTML() {
+  const n = WV.all.filter(w => !WV.off.has(w.w)).length;
+  return `<div class="wvlhead"><span>${WV.all.length} words, most used first · untick the ones you don't want now, ✓ the ones you already know</span><span class="sp"></span>
+      <button data-wvall>Tick all</button><button data-wvnone>Untick all</button>
+      <button class="primary" data-wvstart${n ? "" : " disabled"}>▶ Start${n === WV.all.length ? ` with all ${n}` : ` with ${n} ticked`}</button></div>
+    <div class="wvlist">${WV.all.map((w, i) => `<div class="wvli${WV.off.has(w.w) ? " un" : ""}" data-i="${i}">
+      <input type="checkbox"${WV.off.has(w.w) ? "" : " checked"} title="Practise this one">
+      <b data-wvplay title="Play the sound">${esc(w.d)}</b><span class="r">${esc(w.r)}</span><span class="m" title="${esc(w.m)}">${esc(w.m)}</span><span class="n">${w.n}×</span>
+      <button data-wvlk title="I already know it: marked known everywhere (no more furigana)">✓</button><button data-wvlx title="Take it off this list">✕</button></div>`).join("")}</div>`;
+}
+async function wvListOff(i, kind) {
+  const w = WV.all[i]; if (!w) return;
+  WV.all.splice(i, 1); wvDraw();
+  if (kind === "known") { await api("/api/word", {word: w.w, state: "known"}); toast(`✓ ${w.d}: known`); }
+  else { await api("/api/vocab/skip", {word: w.w}); toast(`✕ ${w.d} off the list`); }
+}
+function wvStart() {
+  WV.list = WV.all.filter(w => !WV.off.has(w.w)); if (!WV.list.length) return;
+  WV.k = 0; WV.undo = []; WV.mode = "cards"; wvDraw();
+}
+function wvToList() { WV.audio?.pause(); WV.mode = "list"; wvDraw(); }
 function wvBar() {
   const name = id => (WV.books.find(b => b.id === id) || {}).title || "#" + id, d = WV.d || {};
   return `<div class="wvbar"><b style="color:var(--fg)">📝 Words</b>
@@ -2678,6 +2707,7 @@ function wvDraw() {
   const v = $("#wordsView"); if (!v) return;
   const w = WV.list[WV.k];
   if (WV.d?.error) { v.innerHTML = wvBar() + `<p class="hint">${esc(WV.d.error)}</p>`; return wvBind(); }
+  if (WV.mode === "list" && WV.all.length) { v.innerHTML = wvBar() + wvListHTML(); return wvBind(); }
   if (!w) { v.innerHTML = wvBar() + `<div class="wvcard"><div class="wvm">${WV.sel.length ? "No words left: you know (or took off the list) every frequent word here. 🎉" : "Pick one or more books."}</div></div>`; return wvBind(); }
   const ex = w.ex ? esc(w.ex).replace(esc(w.s), `<mark>${esc(w.s)}</mark>`) : "";
   v.innerHTML = wvBar() + `<div class="wvcard" data-wvnext>
@@ -2687,10 +2717,10 @@ function wvDraw() {
       ${ex ? `<div class="wvex">${ex}</div>` : ""}
       <div class="wvmeta">${WV.k + 1} / ${WV.list.length} · ${w.n}× ${w.books.length > 1 ? `in ${w.books.length} books` : `in ${esc(w.books[0] || "this book")}`}${w.s !== w.d && w.s !== w.r ? ` · written ${esc(w.s)}` : ""}${w.learning ? " · 🎯 learning" : ""}</div>
     </div>
-    <div class="wvctl"><button data-wvprev>← Back</button><button data-wvsay>🔊 Sound</button><button data-wvx title="Take it off this list (Q, A or X)">✕ Off the list</button>
+    <div class="wvctl"><button data-wvlist title="See the whole list (Esc)">☰ List</button><button data-wvprev>← Back</button><button data-wvsay>🔊 Sound</button><button data-wvx title="Take it off this list (Q, A or X)">✕ Off the list</button>
       <button data-wvknow title="Mark it known everywhere: no more furigana (K)">✓ Know it</button><button data-wvlearn title="No furigana while you read, so you recall it (L)">${w.learning ? "🎯 Stop learning" : "🎯 Learn"}</button>
       <button class="primary" data-wvn>Next →</button></div>
-    <div class="wvkeys"><kbd>Space</kbd>/<kbd>Enter</kbd> next · <kbd>←</kbd> back · <kbd>R</kbd> sound · <kbd>Q</kbd>/<kbd>A</kbd>/<kbd>X</kbd> off the list · <kbd>U</kbd> undo · <kbd>K</kbd> know it · <kbd>L</kbd> learn</div>`;
+    <div class="wvkeys"><kbd>Space</kbd>/<kbd>Enter</kbd> next · <kbd>←</kbd> back · <kbd>R</kbd> sound · <kbd>Q</kbd>/<kbd>A</kbd>/<kbd>X</kbd> off the list · <kbd>U</kbd> undo · <kbd>K</kbd> know it · <kbd>L</kbd> learn · <kbd>Esc</kbd> list</div>`;
   wvBind(); wvSay(); wvPrefetch();
 }
 const wvKey = w => w.w + "|" + w.r;
@@ -2716,7 +2746,8 @@ function wvMove(dk) {
 }
 async function wvOff(kind) {
   const w = WV.list[WV.k]; if (!w) return;
-  WV.list.splice(WV.k, 1); WV.undo.push({w, k: WV.k, kind});
+  const ai = WV.all.indexOf(w); if (ai >= 0) WV.all.splice(ai, 1);
+  WV.list.splice(WV.k, 1); WV.undo.push({w, k: WV.k, ai, kind});
   if (WV.k >= WV.list.length) WV.k = 0;
   wvDraw();
   if (kind === "known") { await api("/api/word", {word: w.w, state: "known"}); toast(`✓ ${w.d}: known (U to undo)`); }
@@ -2724,7 +2755,7 @@ async function wvOff(kind) {
 }
 async function wvUndo() {
   const u = WV.undo.pop(); if (!u) return;
-  WV.list.splice(u.k, 0, u.w); WV.k = u.k; wvDraw();
+  WV.list.splice(u.k, 0, u.w); if (u.ai >= 0) WV.all.splice(u.ai, 0, u.w); WV.k = u.k; wvDraw();
   await (u.kind === "known" ? api("/api/word", {word: u.w.w}) : api("/api/vocab/skip", {word: u.w.w, undo: true}));
   toast(`↩ ${u.w.d} back`);
 }
@@ -2737,6 +2768,22 @@ async function wvLearn() {
 function wvBind() {
   const v = $("#wordsView");
   v.querySelector("[data-wvnext]")?.addEventListener("click", () => wvMove(1));
+  v.querySelector("[data-wvlist]")?.addEventListener("click", wvToList);
+  v.querySelector("[data-wvstart]")?.addEventListener("click", wvStart);
+  v.querySelector("[data-wvall]")?.addEventListener("click", () => { WV.off.clear(); wvDraw(); });
+  v.querySelector("[data-wvnone]")?.addEventListener("click", () => { WV.all.forEach(w => WV.off.add(w.w)); wvDraw(); });
+  v.querySelector(".wvlist")?.addEventListener("click", e => {
+    const row = e.target.closest(".wvli"); if (!row) return;
+    const i = +row.dataset.i, w = WV.all[i];
+    if (e.target.closest("[data-wvlk]")) return wvListOff(i, "known");
+    if (e.target.closest("[data-wvlx]")) return wvListOff(i, "skip");
+    if (e.target.closest("[data-wvplay]")) { WV.audio?.pause(); wvFetch(w).then(u => { if (u) { WV.audio = new Audio(u); WV.audio.play().catch(() => {}); } }); return; }
+    if (e.target.type !== "checkbox") return;
+    e.target.checked ? WV.off.delete(w.w) : WV.off.add(w.w);
+    row.classList.toggle("un", !e.target.checked);
+    const n = WV.all.filter(x => !WV.off.has(x.w)).length, st = v.querySelector("[data-wvstart]");
+    st.disabled = !n; st.textContent = `▶ Start${n === WV.all.length ? ` with all ${n}` : ` with ${n} ticked`}`;
+  });
   v.querySelector("[data-wvn]")?.addEventListener("click", () => wvMove(1));
   v.querySelector("[data-wvprev]")?.addEventListener("click", () => wvMove(-1));
   v.querySelector("[data-wvsay]")?.addEventListener("click", () => wvSay());
@@ -2764,7 +2811,9 @@ function wvBind() {
   });
 }
 addEventListener("keydown", e => {
-  if (!$("#wordsView") || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (!$("#wordsView") || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
+  if (WV.mode === "list") { if (e.key === "Enter" && WV.all.length) { e.preventDefault(); wvStart(); } return; }
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return wvToList(); }
   const k = e.key.toLowerCase(), act = {" ": () => wvMove(1), enter: () => wvMove(1), arrowright: () => wvMove(1), arrowleft: () => wvMove(-1),
     r: wvSay, q: () => wvOff("skip"), a: () => wvOff("skip"), x: () => wvOff("skip"), u: wvUndo, k: () => wvOff("known"), l: wvLearn}[k];
   if (act) { e.preventDefault(); e.stopPropagation(); act(); }
