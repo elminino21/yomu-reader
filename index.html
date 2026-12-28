@@ -763,6 +763,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .wvli b{font:500 26px "Hiragino Mincho ProN",serif;white-space:nowrap;cursor:pointer}.wvli .r{color:var(--accent,#d98b4a);font-size:14px;white-space:nowrap}
 .wvli .m{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wvli .n{color:var(--muted);font-size:12px}.wvli button{padding:2px 8px}
 @media (max-width:640px){.wvlist{grid-template-columns:1fr}}
+.wvw .kj{cursor:pointer;border-radius:10px}.wvw .kj:hover{background:color-mix(in srgb,var(--accent,#d98b4a) 14%,transparent)}
 .wvkeys{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}.wvkeys kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
 @media (max-width:640px){.wvw{font-size:72px}.wvr{font-size:28px}.wvm,.wvex{font-size:18px}}
 .bwcard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-align:center;max-width:520px}.bwbig{font:600 44px "Hiragino Mincho ProN",serif;margin:8px 0}
@@ -2757,13 +2758,14 @@ function wvBar() {
 }
 function wvDraw() {
   const v = $("#wordsView"); if (!v) return;
+  if (document.querySelector(".pop")) closePop();
   const w = WV.list[WV.k];
   if (WV.d?.error) { v.innerHTML = wvBar() + `<p class="hint">${esc(WV.d.error)}</p>`; return wvBind(); }
   if (WV.mode === "list" && WV.all.length) { v.innerHTML = wvBar() + wvListHTML(); return wvBind(); }
   if (!w) { v.innerHTML = wvBar() + `<div class="wvcard"><div class="wvm">${WV.sel.length ? "No words left: you know (or took off the list) every frequent word here. 🎉" : "Pick one or more books."}</div></div>`; return wvBind(); }
   const ex = w.ex ? esc(w.ex).replace(esc(w.s), `<mark>${esc(w.s)}</mark>`) : "";
   v.innerHTML = wvBar() + `<div class="wvcard" data-wvnext>
-      <div class="wvw">${esc(w.d)}</div>
+      <div class="wvw">${[...w.d].map(c => /[\u3400-\u9fff]/.test(c) ? `<span class="kj" data-k="${esc(c)}" title="Kanji: story, readings, add to Anki">${esc(c)}</span>` : esc(c)).join("")}</div>
       <div class="wvr">${esc(w.r)}</div>
       <div class="wvm">${esc(w.m)}</div>
       ${ex ? `<div class="wvex">${ex}</div>` : ""}
@@ -2819,7 +2821,12 @@ async function wvLearn() {
 }
 function wvBind() {
   const v = $("#wordsView");
-  v.querySelector("[data-wvnext]")?.addEventListener("click", () => wvMove(1));
+  v.querySelector("[data-wvnext]")?.addEventListener("click", e => {
+    const kj = e.target.closest(".kj");        // one click on a kanji = its story (like ⌥-click in the reader), not next
+    if (kj) { e.stopPropagation(); return document.querySelector(".pop") && pop?._k === kj.dataset.k ? closePop() : kanjiPop(kj).then(() => { if (pop) pop._k = kj.dataset.k; }); }
+    if (e.target.closest(".pop")) return;
+    wvMove(1);
+  });
   v.querySelector("[data-wvlist]")?.addEventListener("click", wvToList);
   v.querySelector("[data-wvstart]")?.addEventListener("click", wvStart);
   v.querySelector("[data-wvall]")?.addEventListener("click", () => { WV.off.clear(); wvDraw(); });
@@ -2865,7 +2872,7 @@ function wvBind() {
 addEventListener("keydown", e => {
   if (!$("#wordsView") || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
   if (WV.mode === "list") { if (e.key === "Enter" && WV.all.length) { e.preventDefault(); wvStart(); } return; }
-  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return wvToList(); }
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return document.querySelector(".pop") ? closePop() : wvToList(); }
   const k = e.key.toLowerCase(), act = {" ": () => wvMove(1), enter: () => wvMove(1), arrowright: () => wvMove(1), arrowleft: () => wvMove(-1),
     r: wvSay, q: () => wvOff("skip"), a: () => wvOff("skip"), x: () => wvOff("skip"), u: wvUndo, k: () => wvOff("known"), l: wvLearn}[k];
   if (act) { e.preventDefault(); e.stopPropagation(); act(); }
@@ -7374,7 +7381,7 @@ function renderKanji(p, d, kEl) {
     const msg = d.status === "missing"
       ? `Add ${d.k} to your kanji deck in Anki?\nA new card with its meaning and readings, due today.`
       : `Add ${d.k} to today's kanji reviews in Anki?\nIts card becomes due today${d.status === "suspended" ? " (and is unsuspended)" : ""}. Your deck order and paused new cards stay as they are.`;
-    if (!confirm(msg)) return;
+    if (!$("#wordsView") && !confirm(msg)) return;     // 📝 Words page: one click adds
     try {
       const r = await api("/api/kanji/add", {k: d.k});
       toast(r.created ? `＋ ${d.k} added to your kanji deck · due today` : `＋ ${d.k} is in today's kanji reviews`);
