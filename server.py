@@ -14,6 +14,7 @@ YOMU_DATA or "data_dir" in config.json points somewhere else.
 import hashlib
 import os
 import html
+from html.parser import HTMLParser
 import json
 import re
 import shlex
@@ -712,7 +713,7 @@ def init_db():
         # a grammar match you said is wrong in one sentence
         c.execute("CREATE TABLE IF NOT EXISTS grammar_wrong(point TEXT, sent TEXT, ts REAL, PRIMARY KEY(point, sent))")
         c.execute("CREATE TABLE IF NOT EXISTS grammar_known(point TEXT PRIMARY KEY, ts REAL)")   # N1/N2 points no longer highlighted
-        c.execute("CREATE TABLE IF NOT EXISTS word_review(word TEXT PRIMARY KEY, step INTEGER, due REAL, ts REAL)")   # 📝 book-card word review
+        c.execute("CREATE TABLE IF NOT EXISTS vocab_skip(word TEXT PRIMARY KEY, ts REAL)")   # 📝 words page: taken off the list (Q/A/X)
         # words you clicked while reading (the ones you keep looking up are worth a card)
         c.execute("CREATE TABLE IF NOT EXISTS lookups(word TEXT, surface TEXT, reading TEXT, text_id INTEGER, chapter INTEGER, "
                   "idx INTEGER, sentence TEXT, ts REAL)")
@@ -1561,10 +1562,9 @@ def book_kanji(tid, limit=20, ch=0):
 
 # ---------------------------------------------------------------- 📝 the words a book uses most that you don't know yet
 # Counted once per book (whole text, cached until the book changes); "known" is decided at request time by the reader's
-# own rules, so a word you mark disappears at once. A light review lives next to the list (not Anki): "Got it" pushes a
-# word 4 → 10 → 30 → 90 days away, "Again" brings it back tomorrow, "✓ Know it" marks it known everywhere.
+# own rules, so a word you mark disappears at once. The 📝 Words page (#words) runs through them fast, across several
+# books at once: no spacing, no grading (that's Anki's job), just exposure; Q/A/X takes a word off the list.
 BW_DIR = CACHE / "bookwords"
-_BW_STEPS = [4, 10, 30, 90]
 
 
 def _book_word_counts(tid):
@@ -1597,47 +1597,58 @@ def _book_word_counts(tid):
     return d
 
 
-def book_words(tid, limit=30):
-    d = _book_word_counts(tid)
+def vocab_books():
+    """Japanese books the words page can draw from: the ones you're reading first, then the most recently touched."""
+    with db() as c:
+        rows = c.execute("""SELECT id, title, status, updated FROM texts WHERE removed IS NULL AND kind='book' AND COALESCE(lang,'ja')='ja'
+                            ORDER BY (status='in_progress') DESC, updated DESC""").fetchall()
+    return [{"id": r["id"], "title": r["title"], "reading": r["status"] == "in_progress"} for r in rows]
+
+
+def vocab_deck(tids, limit=50):
+    """The most used words you don't know yet across [tids] (counts added up), skipping words taken off the list."""
     manual, confirms = manual_words(), confirms_map()
     with db() as c:
-        rev = {r[0]: (r[1], r[2]) for r in c.execute("SELECT word, step, due FROM word_review")}
-    now, total = time.time(), d["total"] or 1
-    known_n, todo = 0, []
-    for w, n, s, x in d["words"]:
-        if word_state(w, s, manual, confirms).get("known"):
+        skip = {r[0] for r in c.execute("SELECT word FROM vocab_skip")}
+        titles = {r[0]: r[1] for r in c.execute(f"SELECT id, title FROM texts WHERE id IN ({','.join('?' * len(tids))})", tids)} if tids else {}
+    cnt, surf, ex, inb = Counter(), {}, {}, defaultdict(list)
+    total = 0
+    for t in tids:
+        d = _book_word_counts(t)
+        total += d["total"]
+        for w, n, sf, x in d["words"]:
+            cnt[w] += n; surf.setdefault(w, sf); inb[w].append(t)
+            if x and w not in ex:
+                ex[w] = x
+    known_n, out, run, unknown = 0, [], 0, 0
+    for w, n in cnt.most_common():
+        if word_state(w, surf[w], manual, confirms).get("known"):
             known_n += n
-        else:
-            todo.append((w, n, s, x))
-    out, run = [], known_n
-    for w, n, s, x in todo:
-        if len(out) >= limit:
-            break
-        run += n
+            continue
+        unknown += 1
+        if w in skip or len(out) >= limit:
+            continue
         try:
-            e = (define([w, s], "").get("entries") or [None])[0]
+            e = (define([w, surf[w]], "").get("entries") or [None])[0]
         except Exception:      # noqa: BLE001
             e = None
         if not e or not e.get("senses"):
             continue                  # not in the dictionary: a name (五郎) or a typo, not a word to learn
-        step, due = rev.get(w, (0, 0))
-        out.append({"w": w, "s": s, "d": w if has_kanji(w) else s, "n": n, "r": e.get("reading", ""), "learning": manual.get(w) == "learning", "m": "; ".join((e.get("senses") or [])[:2])[:90],
-                    "ex": x, "step": step, "due": due <= now, "coverage_after": round(run * 100 / total, 1)})
-    return {"tid": tid, "distinct": len(d["words"]), "unknown": len(todo), "known_pct": round(known_n * 100 / total, 1), "words": out}
+        out.append({"w": w, "s": surf[w], "d": w if has_kanji(w) else surf[w], "n": n, "r": e.get("reading", ""),
+                    "m": "; ".join((e.get("senses") or [])[:3])[:160], "ex": ex.get(w, ""), "learning": manual.get(w) == "learning",
+                    "books": [titles.get(t, "") for t in inb[w]][:3]})
+    return {"known_pct": round(known_n * 100 / (total or 1), 1), "unknown": unknown, "skipped": len(skip), "words": out}
 
 
-def word_review(word, grade):
-    """📝 book-card review: good → next step (4/10/30/90 days), again → tomorrow."""
+def vocab_skip(word, undo=False):
     with db() as c:
-        r = c.execute("SELECT step FROM word_review WHERE word=?", (word,)).fetchone()
-        step = r[0] if r else 0
-        if grade == "good":
-            days = _BW_STEPS[min(step, len(_BW_STEPS) - 1)]; step += 1
+        if undo and word == "*":
+            c.execute("DELETE FROM vocab_skip")          # put every word back
+        elif undo:
+            c.execute("DELETE FROM vocab_skip WHERE word=?", (word,))
         else:
-            days, step = 1, 0
-        c.execute("INSERT OR REPLACE INTO word_review(word, step, due, ts) VALUES(?,?,?,?)", (word, step, time.time() + days * 86400, time.time()))
-    return {"word": word, "step": step, "days": days}
-
+            c.execute("INSERT OR REPLACE INTO vocab_skip(word, ts) VALUES(?,?)", (word, time.time()))
+    return {"ok": True}
 
 
 def marked_known_kanji():
@@ -2075,12 +2086,74 @@ def dict_con():
     return con
 
 
+class _GlossHTML(HTMLParser):
+    """Jitendex as structured HTML (YomiLens' newer index): part-of-speech/misc tags, one sense per glossary list,
+    the first example sentence (furigana dropped)."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tags, self.senses, self.ex = [], [], None
+        self.stack, self.mode, self.buf, self.ja, self.en = [], None, "", None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        sc = a.get("data-sc-content", "")
+        self.stack.append((tag, self.mode))
+        if sc in ("part-of-speech-info", "misc-info"):
+            self.mode, self.buf = "tag", ""
+        elif sc == "glossary":
+            self.senses.append([]); self.mode = "gloss"
+        elif tag == "li" and self.mode == "gloss":
+            self.mode, self.buf = "gli", ""
+        elif sc == "example-sentence-a" and self.ex is None and self.ja is None:
+            self.mode, self.buf = "exa", ""
+        elif sc == "example-sentence-b" and self.ex is None and self.ja is not None:
+            self.mode, self.buf = "exb", ""
+        elif tag == "rt":
+            self.mode = "rt"                 # furigana in the example: left out
+        elif sc in ("forms", "attribution", "attribution-footnote"):
+            self.mode = "skip"
+
+    def handle_endtag(self, tag):
+        if not self.stack:
+            return
+        while self.stack:
+            t, prev = self.stack.pop()
+            if t == tag:
+                break
+        m, self.mode = self.mode, prev
+        txt = self.buf.strip()
+        if m == "tag" and prev != "tag" and txt and txt not in self.tags:
+            self.tags.append(txt)
+        elif m == "gli" and prev == "gloss" and txt and self.senses:
+            self.senses[-1].append(txt)
+        elif m == "exa" and prev != "exa":
+            self.ja = txt
+        elif m == "exb" and prev != "exb":
+            self.ex = {"ja": self.ja or "", "en": txt}
+        if m in ("tag", "gli", "exa", "exb") and prev != m:
+            self.buf = ""
+
+    def handle_data(self, d):
+        if self.mode in ("tag", "gli", "exa", "exb"):
+            self.buf += d
+
+
 def parse_gloss(g):
     tags, senses, ex, prio = [], [], None, False
     for line in (g or "").split("\n"):
         parts = line.split("\t")
         k, rest = parts[0], [x for x in parts[1:] if x]
-        if k == "@@entrymeta":
+        if k == "@@html" and rest:
+            p = _GlossHTML()
+            try:
+                p.feed("\t".join(rest)); p.close()
+            except Exception:      # noqa: BLE001
+                pass
+            tags += [t for t in p.tags if t not in tags]
+            senses += [x for x in p.senses if x]
+            if ex is None and p.ex:
+                ex = p.ex if p.ex["ja"] else None
+        elif k == "@@entrymeta":
             prio = prio or any("★" in x for x in rest)
         elif k == "@@tags":
             tags += rest
@@ -2107,7 +2180,7 @@ def define(keys, reading):
             kata = "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in key)
             rows = con.execute("SELECT reading, gloss, term FROM term WHERE reading IN (?,?) AND +source_id="
                                "(SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1) ORDER BY rowid", (hira(key), kata)).fetchall()
-            rows = sorted(rows, key=lambda x: "usually written using kana" not in (x[1] or "")
+            rows = sorted(rows, key=lambda x: "usually written using kana" not in (x[1] or "") and 'data-sc-code="uk"' not in (x[1] or "")
                           and "kana" not in (x[1] or "").split("@@tags")[-1][:200])
             rows = [(rd, g) for rd, g, _t in rows]
         if not rows:
@@ -2118,7 +2191,7 @@ def define(keys, reading):
             e = entries.setdefault(hira(rd or ""), {"term": key, "reading": hira(rd or ""), "tags": [], "senses": [],
                                                      "ex": None, "prio": False})
             e["tags"] += [t for t in tags if t not in e["tags"]]
-            e["senses"] += senses
+            e["senses"] += [x for x in senses if x not in e["senses"]]     # the index can hold the same entry twice
             e["ex"] = e["ex"] or ex
             e["prio"] = e["prio"] or prio
         r = hira(reading or "")
@@ -5869,12 +5942,14 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, {"ok": True})
         if p == "/api/daily":
             return self.send(200, daily_series(min(730, int(q.get("days", 90)))))
-        mbw = re.fullmatch(r"/api/book_vocab/(\d+)", p)
-        if mbw:
-            return self.send(200, book_words(int(mbw.group(1)), int(q.get("limit", 30))))
-        if p == "/api/word_review" and method == "POST":
+        if p == "/api/vocab/books":
+            return self.send(200, vocab_books())
+        if p == "/api/vocab/deck":
+            tids = [int(x) for x in (q.get("tids") or "").split(",") if x.strip().isdigit()][:30]
+            return self.send(200, vocab_deck(tids, max(5, min(500, int(q.get("limit") or 50)))))
+        if p == "/api/vocab/skip" and method == "POST":
             b = self.body()
-            return self.send(200, word_review(b.get("word") or "", b.get("grade") or "again"))
+            return self.send(200, vocab_skip(b.get("word") or "", bool(b.get("undo"))))
         mbk = re.fullmatch(r"/api/book_kanji/(\d+)", p)
         if mbk:
             return self.send(200, book_kanji(int(mbk.group(1)), int(q.get("limit", 20)), int(q.get("ch") or 0)))

@@ -730,9 +730,21 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .bkanji{margin:10px 0}.bkanji summary{cursor:pointer;font-weight:600}
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
-.bwl{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.bwi b{font:600 17px "Hiragino Mincho ProN",serif;white-space:nowrap}.bwi .m{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bwi .m small{color:var(--muted)}.bwlearn{padding:2px 6px;opacity:.45;filter:grayscale(1)}.bwlearn.on{opacity:1;filter:none;border-color:var(--accent,#d98b4a)}
-.text .w.learn{text-decoration:underline dotted var(--accent,#d98b4a) 2px;text-underline-offset:5px}.bwi.later{opacity:.55}.bwi .n{color:var(--muted);font-size:12px}.bwknow{padding:2px 8px}
+.text .w.learn{text-decoration:underline dotted var(--accent,#d98b4a) 2px;text-underline-offset:5px}.bwgo{margin:10px 0}
+#wordsView{max-width:1400px;margin:0 auto;padding:8px 16px 24px;display:flex;flex-direction:column;min-height:calc(100vh - 70px)}
+.wvbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:14px}.wvbar .sp{flex:1}
+.wvbar input[type=number]{width:70px}.wvchip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wvpick{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;max-height:50vh;overflow:auto}.wvpick input[type=search]{width:100%;margin-bottom:8px}
+.wvpick label{display:block;padding:3px 0;font-size:14px;cursor:pointer}.wvpick label i{color:var(--muted);font-style:normal;font-size:12px}
+.wvcard{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;user-select:none;padding:20px 0}
+.wvw{font:500 clamp(84px,17vh,190px)/1.1 "Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.04em}
+.wvr{font:400 clamp(30px,5vh,54px) "Hiragino Sans",sans-serif;color:var(--accent,#d98b4a);margin-top:14px}
+.wvm{font-size:clamp(20px,2.8vh,28px);margin-top:16px;max-width:1000px}
+.wvex{font:clamp(20px,2.8vh,28px) "Hiragino Mincho ProN",serif;color:var(--muted);margin-top:22px;max-width:1100px}.wvex mark{background:none;color:var(--fg);border-bottom:2px solid var(--accent,#d98b4a)}
+.wvmeta{color:var(--muted);font-size:14px;margin-top:18px}
+.wvctl{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}.wvctl button{font-size:16px;padding:8px 16px}
+.wvkeys{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}.wvkeys kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font:inherit}
+@media (max-width:640px){.wvw{font-size:72px}.wvr{font-size:28px}.wvm,.wvex{font-size:18px}}
 .bwcard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;text-align:center;max-width:520px}.bwbig{font:600 44px "Hiragino Mincho ProN",serif;margin:8px 0}
 .bwr{font-size:18px;color:var(--muted)}.bwm{font-size:15px;margin:6px 0}.bwex{font:16px "Hiragino Mincho ProN",serif;margin:10px 0;line-height:1.7}.bwex mark{background:color-mix(in srgb,var(--accent,#d98b4a) 30%,transparent);color:inherit;border-radius:3px}
 .bwcard .row{justify-content:center;gap:8px;margin-top:8px}
@@ -1206,6 +1218,7 @@ html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);pad
       <button id="watchBtn" title="Anime, dramas and movies with Japanese subtitles you can click"><span class="ic">🎬</span>Watch</button>
       <button id="nhkBtn" title="Articles: NHK, web novels (なろう / カクヨム), manga and anime news, or paste a link"><span class="ic">📰</span>Articles</button>
       <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
+      <button id="wordsBtn" title="The most used words you don't know yet in the books you're reading: big, with sound, Space for the next"><span class="ic">📝</span>Words</button>
       <button id="statsBtn" title="Stats dashboard"><span class="ic">📊</span>Stats</button>
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
@@ -1731,7 +1744,7 @@ async function bookCard({tid, pick}) {
       ${tagsHTML((libItems.find(i => i.id === tid) || {}).genre || info?.ai?.genre || pick?.ai?.genre || "", title, info?.kind)}
       <div class="aibox">${aiHTML(info?.ai || pick?.ai)}</div>
       ${tid ? `<details class="bkanji"${pct ? "" : " open"}><summary>🈁 Kanji to learn before you start</summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
-      ${tid && (info?.lang || "ja") === "ja" ? `<details class="bkanji bwords" open><summary>📝 Words you don't know yet <span class="hint">· most used in this book</span></summary><div class="bkb"><div class="ld sm"><i class="spin"></i></div></div></details>` : ""}
+      ${tid && (info?.lang || "ja") === "ja" && info?.kind !== "manga" ? `<div class="row bwgo"><a class="btn" href="#words=${tid}" data-bwgo="${tid}">📝 This book's most used words you don't know</a></div>` : ""}
       ${note ? `<div class="claude"><b>Claude's note:</b> ${esc(note)}</div>` : ""}
       ${desc ? `<details${(info?.ai || pick?.ai) ? "" : " open"}><summary>Publisher's description (Japanese)</summary><div class="desc">${esc(desc)}</div></details>` : ""}
       <div class="acts">${tid ? `<button data-a="fav" class="favb">${LIB.favs.has("t:" + tid) ? "😊 Favorite ✓" : "😊 Add to favorites"}</button>` : ""}${tid ? `<button class="primary" data-a="read">📖 ${pct ? "Continue reading" : "Read"}</button>${info?.sync ? `<button data-a="listen">🎧 Listen</button>` : ""}${cardStatusBtns(tid)}`
@@ -1771,52 +1784,7 @@ async function bookCard({tid, pick}) {
   };
   bk?.addEventListener("toggle", () => bk.open && fillKanji());
   if (bk?.open) fillKanji();
-  // 📝 most-used words you don't know yet, with a light review (not Anki): at most 10 a session, "Got it" pushes a word days away
-  const bw = back.querySelector(".bwords");
-  const fillWords = async (again) => {
-    if (!bw || (bw.dataset.done && !again)) return; bw.dataset.done = 1;
-    const box = bw.querySelector(".bkb");
-    const d = await api(`/api/book_vocab/${tid}?limit=30`).catch(e => ({error: e.message}));
-    if (d.error) { box.innerHTML = `<span class="hint">${esc(d.error)}</span>`; return; }
-    if (!d.words.length) { box.innerHTML = `<span class="hint">You know every word in this book. 🎉</span>`; return; }
-    const at = n => d.words[Math.min(n, d.words.length) - 1]?.coverage_after, due = d.words.filter(w => w.due);
-    box.innerHTML = `<p class="hint">You know <b>${d.known_pct}%</b> of the kanji words in this book (${d.unknown} still new to you). The top 10 below bring it to <b>${at(10)}%</b>, the top 30 to <b>${at(30)}%</b>.</p>
-      <div class="row"><button class="bwrev primary"${due.length ? "" : " disabled"}>▶ Review ${Math.min(10, due.length)}</button>
-        <span class="hint">${due.length ? "a few at a time · “Got it” sends a word 4, then 10, 30, 90 days away" : "nothing due now · come back in a few days"}</span></div>
-      <div class="bkl bwl">${d.words.map(w => `<div class="bki bwi${w.due ? "" : " later"}" data-w="${esc(w.w)}"><b>${esc(w.d)}</b><span class="m"><small>${esc(w.r)}</small> ${esc(w.m)}</span><span class="n">${w.n}×</span>
-        <button class="bwlearn${w.learning ? " on" : ""}" title="${w.learning ? "Learning it: no furigana while you read, so you recall it each time. Click to stop" : "Learn it: while you read, its furigana is hidden so you have to recall it (tap the word to check)"}">🎯</button><button class="bwknow" title="I know it: marked known in the reader too (no furigana), off this list">✓</button></div>`).join("")}</div>`;
-    const known = async (w, row) => { await api("/api/word", {word: w, state: "known"}); row?.remove(); toast(`✓ ${w}: known`); };
-    box.querySelectorAll(".bwknow").forEach(b => b.onclick = e => { e.stopPropagation(); const row = b.closest(".bwi"); known(row.dataset.w, row); });
-    box.querySelectorAll(".bwlearn").forEach(b => b.onclick = async e => {
-      e.stopPropagation(); const w = b.closest(".bwi").dataset.w, on = !b.classList.contains("on");
-      await api("/api/word", on ? {word: w, state: "learning"} : {word: w}); b.classList.toggle("on", on);
-      toast(on ? `🎯 ${w}: no furigana while you read, recall it (tap to check)` : `${w}: furigana back`); });
-    box.querySelector(".bwrev").onclick = () => review(due.slice(0, 10));
-    const review = (list) => {
-      let k = 0, shown = false;
-      const draw = () => {
-        if (k >= list.length) { box.innerHTML = `<p class="hint">✓ Done: ${list.length} word${list.length > 1 ? "s" : ""}. They'll come back in a few days.</p>`; setTimeout(() => fillWords(true), 1400); return; }
-        const w = list[k], exh = w.ex ? esc(w.ex).replace(esc(w.s), `<mark>${esc(w.s)}</mark>`) : "";
-        box.innerHTML = `<div class="bwcard"><div class="hint">${k + 1} / ${list.length} · ${w.n}× in this book</div>
-          <div class="bwbig">${esc(w.d)}</div>
-          ${shown ? `<div class="bwr">${esc(w.r)}</div><div class="bwm">${esc(w.m)}</div>${exh ? `<div class="bwex">${exh}</div>` : ""}
-            <div class="row"><button data-g="again" title="Didn't know it: back tomorrow">Again</button><button class="primary" data-g="good" title="Knew it: next in ${[4, 10, 30, 90][Math.min(w.step, 3)]} days">Got it</button><button data-g="known" title="I know it well: marked known everywhere, never asked again">✓ Know it</button></div>`
-          : `<div class="row"><button class="primary" data-bwshow>Show</button></div>`}
-          <div class="row"><a href="#" data-stop class="hint">stop</a></div></div>`;
-        box.querySelector("[data-bwshow]")?.addEventListener("click", () => { shown = true; draw(); });
-        box.querySelectorAll("[data-g]").forEach(b => b.onclick = async () => {
-          const g = b.dataset.g;
-          if (g === "known") await api("/api/word", {word: w.w, state: "known"});
-          else await api("/api/word_review", {word: w.w, grade: g});
-          k++; shown = false; draw();
-        });
-        box.querySelector("[data-stop]").onclick = e => { e.preventDefault(); fillWords(true); };
-      };
-      draw();
-    };
-  };
-  bw?.addEventListener("toggle", () => bw.open && fillWords());
-  if (bw?.open) fillWords();
+  back.querySelector("[data-bwgo]")?.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); back.remove(); removeEventListener("keydown", esc_); showWords([tid]); });
   const close = () => { back.remove(); removeEventListener("keydown", esc_); };
   const esc_ = e => { if (e.key === "Escape") close(); };
   addEventListener("keydown", esc_);
@@ -2251,7 +2219,7 @@ function toggleSide() { sideOn = !sideOn; if (sideOn) loadSideAudio(); if (!side
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #wordsBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -2674,6 +2642,133 @@ async function phoneLibPanel() {
   box.querySelectorAll(".plkeep").forEach(b => b.onclick = async () => { const tid = b.closest("[data-tid]").dataset.tid;
     try { await api("/api/sync/keep", {tid, keep: !b.classList.contains("on")}); } catch (err) { toast(err.message); } phoneLibPanel(); });
 }
+
+// ------------------------------------------------------------ 📝 words page: most used words you don't know, fast
+// Not spaced repetition (Anki does that): just seeing the words you'll meet a lot, big, with sound, as fast as you like.
+// Space / Enter / → next · ← back · R sound again · Q / A / X off the list · U undo · K know it · L 🎯 learn.
+const WV = {books: null, sel: store.get("wvSel", null), top: store.get("wvTop", 50), list: [], k: 0, undo: [], snd: new Map(), audio: null};
+async function showWords(tids) {
+  plStopWatch(); leaveViews(); history.replaceState(null, "", "#words");
+  $("#view").innerHTML = `<div id="wordsView">${loadingHTML()}</div>`;
+  WV.books = WV.books || await api("/api/vocab/books").catch(() => []);
+  if (tids?.length) WV.sel = tids;
+  if (!WV.sel?.length) WV.sel = WV.books.filter(b => b.reading).map(b => b.id).slice(0, 6);
+  if (!WV.sel.length && WV.books.length) WV.sel = [WV.books[0].id];
+  store.set("wvSel", WV.sel);
+  await wvLoad();
+}
+async function wvLoad() {
+  const v = $("#wordsView"); if (!v) return;
+  v.innerHTML = loadingHTML();
+  const d = await api(`/api/vocab/deck?tids=${WV.sel.join(",")}&limit=${WV.top}`).catch(e => ({error: e.message}));
+  WV.d = d; WV.list = d.words || []; WV.k = 0; WV.undo = [];
+  wvDraw();
+}
+function wvBar() {
+  const name = id => (WV.books.find(b => b.id === id) || {}).title || "#" + id, d = WV.d || {};
+  return `<div class="wvbar"><b style="color:var(--fg)">📝 Words</b>
+    ${WV.sel.map(id => `<span class="wvchip" title="${esc(name(id))}">${esc(name(id))}</span>`).join("")}
+    <button data-wvbooks>${WV.sel.length ? "Change books" : "Pick books"}</button>
+    <label>Top <input type="number" min="5" max="500" step="5" value="${WV.top}" data-wvtop></label>
+    <span class="sp"></span>
+    ${d.known_pct != null ? `<span>you know ${d.known_pct}% of the words in ${WV.sel.length > 1 ? "these books" : "this book"}${d.skipped ? ` · ${d.skipped} off the list <a href="#" data-wvskipped>show</a>` : ""}</span>` : ""}
+  </div><div data-wvpick></div>`;
+}
+function wvDraw() {
+  const v = $("#wordsView"); if (!v) return;
+  const w = WV.list[WV.k];
+  if (WV.d?.error) { v.innerHTML = wvBar() + `<p class="hint">${esc(WV.d.error)}</p>`; return wvBind(); }
+  if (!w) { v.innerHTML = wvBar() + `<div class="wvcard"><div class="wvm">${WV.sel.length ? "No words left: you know (or took off the list) every frequent word here. 🎉" : "Pick one or more books."}</div></div>`; return wvBind(); }
+  const ex = w.ex ? esc(w.ex).replace(esc(w.s), `<mark>${esc(w.s)}</mark>`) : "";
+  v.innerHTML = wvBar() + `<div class="wvcard" data-wvnext>
+      <div class="wvw">${esc(w.d)}</div>
+      <div class="wvr">${esc(w.r)}</div>
+      <div class="wvm">${esc(w.m)}</div>
+      ${ex ? `<div class="wvex">${ex}</div>` : ""}
+      <div class="wvmeta">${WV.k + 1} / ${WV.list.length} · ${w.n}× ${w.books.length > 1 ? `in ${w.books.length} books` : `in ${esc(w.books[0] || "this book")}`}${w.s !== w.d && w.s !== w.r ? ` · written ${esc(w.s)}` : ""}${w.learning ? " · 🎯 learning" : ""}</div>
+    </div>
+    <div class="wvctl"><button data-wvprev>← Back</button><button data-wvsay>🔊 Sound</button><button data-wvx title="Take it off this list (Q, A or X)">✕ Off the list</button>
+      <button data-wvknow title="Mark it known everywhere: no more furigana (K)">✓ Know it</button><button data-wvlearn title="No furigana while you read, so you recall it (L)">${w.learning ? "🎯 Stop learning" : "🎯 Learn"}</button>
+      <button class="primary" data-wvn>Next →</button></div>
+    <div class="wvkeys"><kbd>Space</kbd>/<kbd>Enter</kbd> next · <kbd>←</kbd> back · <kbd>R</kbd> sound · <kbd>Q</kbd>/<kbd>A</kbd>/<kbd>X</kbd> off the list · <kbd>U</kbd> undo · <kbd>K</kbd> know it · <kbd>L</kbd> learn</div>`;
+  wvBind(); wvSay(); wvPrefetch();
+}
+const wvKey = w => w.w + "|" + w.r;
+function wvFetch(w) {
+  if (!WV.snd.has(wvKey(w))) WV.snd.set(wvKey(w), fetch(`/api/word_audio?w=${encodeURIComponent(w.d)}${w.r ? "&r=" + encodeURIComponent(w.r) : ""}`)
+    .then(r => r.ok ? r.blob() : null).then(b => b && URL.createObjectURL(b)).catch(() => null));
+  return WV.snd.get(wvKey(w));
+}
+function wvPrefetch() { for (let i = 1; i <= 4; i++) { const w = WV.list[(WV.k + i) % WV.list.length]; if (w) wvFetch(w); } }
+async function wvSay() {
+  const w = WV.list[WV.k]; if (!w) return;
+  WV.audio?.pause();
+  const url = await wvFetch(w);
+  if (!url || WV.list[WV.k] !== w || !$("#wordsView")) return;
+  WV.audio = new Audio(url); WV.audio.play().catch(() => {});
+}
+function wvMove(dk) {
+  if (!WV.list.length) return;
+  WV.k += dk;
+  if (WV.k >= WV.list.length) { WV.k = 0; toast("↻ From the top again"); }
+  if (WV.k < 0) WV.k = WV.list.length - 1;
+  wvDraw();
+}
+async function wvOff(kind) {
+  const w = WV.list[WV.k]; if (!w) return;
+  WV.list.splice(WV.k, 1); WV.undo.push({w, k: WV.k, kind});
+  if (WV.k >= WV.list.length) WV.k = 0;
+  wvDraw();
+  if (kind === "known") { await api("/api/word", {word: w.w, state: "known"}); toast(`✓ ${w.d}: known (U to undo)`); }
+  else { await api("/api/vocab/skip", {word: w.w}); toast(`✕ ${w.d} off the list (U to undo)`); }
+}
+async function wvUndo() {
+  const u = WV.undo.pop(); if (!u) return;
+  WV.list.splice(u.k, 0, u.w); WV.k = u.k; wvDraw();
+  await (u.kind === "known" ? api("/api/word", {word: u.w.w}) : api("/api/vocab/skip", {word: u.w.w, undo: true}));
+  toast(`↩ ${u.w.d} back`);
+}
+async function wvLearn() {
+  const w = WV.list[WV.k]; if (!w) return;
+  w.learning = !w.learning;
+  await api("/api/word", w.learning ? {word: w.w, state: "learning"} : {word: w.w});
+  toast(w.learning ? `🎯 ${w.d}: no furigana while you read` : `${w.d}: furigana back`); wvDraw();
+}
+function wvBind() {
+  const v = $("#wordsView");
+  v.querySelector("[data-wvnext]")?.addEventListener("click", () => wvMove(1));
+  v.querySelector("[data-wvn]")?.addEventListener("click", () => wvMove(1));
+  v.querySelector("[data-wvprev]")?.addEventListener("click", () => wvMove(-1));
+  v.querySelector("[data-wvsay]")?.addEventListener("click", () => wvSay());
+  v.querySelector("[data-wvx]")?.addEventListener("click", () => wvOff("skip"));
+  v.querySelector("[data-wvknow]")?.addEventListener("click", () => wvOff("known"));
+  v.querySelector("[data-wvlearn]")?.addEventListener("click", () => wvLearn());
+  v.querySelector("[data-wvtop]")?.addEventListener("change", e => { WV.top = Math.max(5, Math.min(500, +e.target.value || 50)); store.set("wvTop", WV.top); wvLoad(); });
+  v.querySelector("[data-wvskipped]")?.addEventListener("click", async e => {
+    e.preventDefault();
+    if (!confirm(`Put the ${WV.d.skipped} words you took off the list back?`)) return;
+    await api("/api/vocab/skip", {word: "*", undo: true}); wvLoad(); });
+  v.querySelector("[data-wvbooks]")?.addEventListener("click", () => {
+    const box = v.querySelector("[data-wvpick]");
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    const sel = new Set(WV.sel);
+    const rows = q => WV.books.filter(b => sel.has(b.id) || !q || b.title.toLowerCase().includes(q)).slice(0, q ? 200 : 40)
+      .map(b => `<label><input type="checkbox" value="${b.id}"${sel.has(b.id) ? " checked" : ""}> ${esc(b.title)}${b.reading ? " <i>· reading</i>" : ""}</label>`).join("");
+    box.innerHTML = `<div class="wvpick"><input type="search" placeholder="Search your Japanese books…"><div data-rows>${rows("")}</div>
+      <div class="row"><button class="primary" data-go>Use ${sel.size} book${sel.size === 1 ? "" : "s"}</button></div></div>`;
+    const go = box.querySelector("[data-go]"), upd = () => go.textContent = `Use ${sel.size} book${sel.size === 1 ? "" : "s"}`;
+    box.querySelector("input[type=search]").oninput = e => { box.querySelector("[data-rows]").innerHTML = rows(e.target.value.trim().toLowerCase()); };
+    box.addEventListener("change", e => { if (e.target.type === "checkbox") { e.target.checked ? sel.add(+e.target.value) : sel.delete(+e.target.value); upd(); } });
+    go.onclick = () => { WV.sel = [...sel]; store.set("wvSel", WV.sel); wvLoad(); };
+    box.querySelector("input[type=search]").focus();
+  });
+}
+addEventListener("keydown", e => {
+  if (!$("#wordsView") || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  const k = e.key.toLowerCase(), act = {" ": () => wvMove(1), enter: () => wvMove(1), arrowright: () => wvMove(1), arrowleft: () => wvMove(-1),
+    r: wvSay, q: () => wvOff("skip"), a: () => wvOff("skip"), x: () => wvOff("skip"), u: wvUndo, k: () => wvOff("known"), l: wvLearn}[k];
+  if (act) { e.preventDefault(); e.stopPropagation(); act(); }
+}, true);
 
 async function showSaved(filter = "all") {
   plStopWatch();
@@ -7165,6 +7260,7 @@ $("#nhkBtn").onclick = () => showArticles();
 $("#gramBtn").onclick = () => showGrammarMeet();
 $("#statsBtn").onclick = () => { location.href = "/stats"; };   // same tab: the Stats page has the ☰ menu to come back
 $("#savedBtn").onclick = () => showSaved();
+$("#wordsBtn").onclick = () => showWords();
 $("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();
 $("#listenModeBtn").onclick = () => showListen();
@@ -7184,6 +7280,8 @@ addEventListener("hashchange", () => {
   if (h === "#nhk" && !inNHK) showNHK();
   else if (h === "#stats" && !$("#calBox")) showStats();
   else if (h === "#saved" && !$("#savedView")) showSaved();
+  else if (h === "#words" && !$("#wordsView")) showWords();
+  else if (h.startsWith("#words=")) showWords([+h.slice(7)]);
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
   else if (h === "#grammar-checkin" && !$(".gck")) showCheckin();
@@ -7205,6 +7303,8 @@ addEventListener("hashchange", () => {
   if (location.hash === "#nhk") return showNHK();
   if (location.hash === "#stats") return showStats();
   if (location.hash === "#saved") return showSaved();
+  if (location.hash === "#words") return showWords();
+  if (location.hash.startsWith("#words=")) return showWords([+location.hash.slice(7)]);
   if (location.hash === "#grammar") return showGrammarMeet();
   if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));
   if (location.hash === "#grammar-checkin") return showCheckin();
