@@ -3226,7 +3226,8 @@ function wordHTML(t) {
     : `<span class="w pt${t.known ? " kw" : ""}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
-  if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;   // a person's name: plain
+  if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${furi !== "none" && (t.ruby || []).some(r => r[1])   // a person's name: reading always on top, no recalling
+    ? t.ruby.map(([base, rd]) => rd ? `<ruby>${esc(base)}<rt>${esc(rd)}</rt></ruby>` : esc(base)).join("") : esc(t.s)}</span>`;
   const kanjiSpan = ch => {
     const st = t.k[ch];
     return st ? `<span class="kj${st === "studied" ? "" : " uk"}" data-k="${esc(ch)}">${esc(ch)}</span>` : esc(ch);
