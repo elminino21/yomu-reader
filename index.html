@@ -2976,9 +2976,20 @@ async function showSaved(filter = "all") {
 // (tap a point for the full pop-up). Started from the read-aloud player (🗣 Shadow); Esc stops.
 let shadow = null, shPv = store.get("shPv", true), shGapMode = store.get("shGap", "x1.1");
 // the pause after each sentence (your time to repeat it): its length × k, or a fixed number of seconds
-const SH_GAPS = [["x1", "As long as the sentence"], ["x1.1", "Sentence + 10% (default)"], ["x1.5", "Sentence × 1.5"], ["x2", "Sentence × 2"],
+const SH_GAPS = [["c", "None: continuous, word by word (no stops)"], ["x1", "As long as the sentence"], ["x1.1", "Sentence + 10% (default)"], ["x1.5", "Sentence × 1.5"], ["x2", "Sentence × 2"],
   ["f1", "1 second"], ["f2", "2 seconds"], ["f3", "3 seconds"], ["f5", "5 seconds"], ["f8", "8 seconds"]];
-const shGap = dur => shGapMode[0] === "f" ? +shGapMode.slice(1) * 1000 : Math.max(1000, dur * +shGapMode.slice(1) * 1000);
+const shGap = dur => shGapMode === "c" ? 120 : shGapMode[0] === "f" ? +shGapMode.slice(1) * 1000 : Math.max(1000, dur * +shGapMode.slice(1) * 1000);
+// the next sentences are fetched and decoded ahead, so continuous mode never waits for VOICEVOX between sentences
+function shPreload(i) {
+  if (!shadow || !cur) return;
+  shadow.pre ||= new Map();
+  for (const k of [...shadow.pre.keys()]) if (k < i || k > i + 3) shadow.pre.delete(k);
+  for (let k = i + 1; k <= i + 3 && k < cur.sentences.length; k++) {
+    if (shadow.pre.has(k)) continue;
+    const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[k].text));
+    a.preload = "auto"; a.load(); shadow.pre.set(k, a);
+  }
+}
 function stopShadow() {
   if (!shadow) return;
   const s = shadow; shadow = null;
@@ -3010,7 +3021,8 @@ function shStep() {
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
   el?.classList.add("playing");
   if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
-  const a = new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
+  const a = shadow.pre?.get(i) || new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
+  shadow.pre?.delete(i);
   shadow.audio = a; shadow.paused = false; shadow.nextAt = null; follow(a, i);
   a.onplay = a.onpause = () => shMarker();
   a.onended = () => {
@@ -3022,7 +3034,7 @@ function shStep() {
   };
   a.onerror = () => { if (shadow?.audio === a) { toast("VOICEVOX not reachable"); stopShadow(); } };
   a.play().catch(() => {});
-  const nx = cur.sentences[i + 1]; if (nx) fetch("/api/audio?text=" + encodeURIComponent(nx.text)).catch(() => {});   // ready for the next one
+  shPreload(i);                                   // the next 3 sentences ready (no gap in continuous mode)
   shPlace();
 }
 function shJump(i) { if (!shadow) return startShadow(i); shadow.i = i; shStep(); }

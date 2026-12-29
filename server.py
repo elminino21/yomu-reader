@@ -781,9 +781,9 @@ def bg_worker_main():
         pass
     init_db()
     IX.load()
-    for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop, gmarks_warm_loop):
+    for f in (backfill_grammar_seen, known_pct_loop, grammar_lib_loop, gmarks_warm_loop, audio_prepare_loop):
         threading.Thread(target=f, daemon=True).start()
-    print("yomu background worker running (grammar library, known %, grammar seen)", flush=True)
+    print("yomu background worker running (grammar library, known %, grammar seen, chapter audio)", flush=True)
     parent = os.getppid()
     def orphan_watch():          # the server was killed (launchctl kickstart -k, a crash): don't linger as an orphan
         while True:
@@ -5322,7 +5322,12 @@ def audio_query(spk, text, key):
 def synth(sentence):
     spk, text, key = _voice(sentence)
     path = key.with_suffix(".wav")
-    if not path.exists():
+    if path.exists():
+        try:
+            os.utime(path)          # used now: the 2-day clean-up keeps it
+        except OSError:
+            pass
+    else:
         base = CFG["voicevox_url"]
         q = audio_query(spk, text, key)
         wav = urllib.request.urlopen(urllib.request.Request(
@@ -5364,6 +5369,89 @@ def audio_marks(sentence):
         if i1 > i0:
             out.append({"b": b, "e": e, "t0": round(times[i0][0] / speed, 3), "t1": round(times[i1 - 1][1] / speed, 3)})
     return {"marks": out, "duration": round((t + q.get("postPhonemeLength", 0.1)) / speed, 3)}
+
+
+AUDIO_PREP_DAYS = 2
+_LISTENING = AUDIO_CACHE / ".listening"       # touched by every voice you ask for (read-aloud, shadowing, 🔊)
+
+
+def voice_mark_listening():
+    try:
+        AUDIO_CACHE.mkdir(parents=True, exist_ok=True); _LISTENING.touch()
+    except OSError:
+        pass
+
+
+def voice_wait_turn(max_s=180):
+    """Background voice work (phone bundles, chapter preparation) waits while you're listening: VOICEVOX does one
+    sentence at a time, so your sentence never queues behind 400 word recordings."""
+    t0 = time.time()
+    while time.time() - t0 < max_s:
+        try:
+            if time.time() - _LISTENING.stat().st_mtime > 10:
+                return
+        except OSError:
+            return
+        time.sleep(1)
+
+
+def on_battery():
+    try:
+        return "Battery Power" in subprocess.run(["pmset", "-g", "ps"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def audio_prepare_once():
+    """🔊 The voice is ready before you get there: for the books you're reading (Japanese), VOICEVOX audio for the rest of
+    the current chapter and the next one, capped at about 2 days of your reading (7-day average). Audio of finished
+    chapters, and anything not used for 2 days, is deleted (word clips and phone bundles are kept: they live elsewhere)."""
+    with db() as c:
+        daily = c.execute("SELECT COUNT(*) FROM reads WHERE ts > ?", (time.time() - 7 * 86400,)).fetchone()[0] / 7
+        budget = int(max(300, daily * AUDIO_PREP_DAYS))
+        books = c.execute("""SELECT id, kind, chapter, position FROM texts WHERE status='in_progress' AND kind IN ('book','text')
+                             AND (removed IS NULL OR removed = 0) AND COALESCE(lang,'ja')='ja' ORDER BY updated DESC LIMIT 3""").fetchall()
+        plan, keep = [], set()
+        for n, b in enumerate(books):
+            ch = b["chapter"] or 0
+            p = c.execute("SELECT idx FROM positions WHERE text_id=? AND chapter=?", (b["id"], ch)).fetchone()
+            cur_ch = chapter_sentences(c, b["id"], ch)
+            nxt = chapter_sentences(c, b["id"], ch + 1) if b["kind"] in MULTI else []
+            ahead = (cur_ch[(p["idx"] if p else (b["position"] or 0)):] + nxt)[:budget if n == 0 else budget // 4]
+            plan += ahead
+            keep |= {_voice(x)[2].name for x in cur_ch + ahead}        # the whole current chapter stays (re-reading)
+    made = 0
+    for sentence in plan:
+        if _voice(sentence)[2].with_suffix(".wav").exists():
+            continue
+        if on_battery():
+            break                                   # on battery: no voice work ahead; again when plugged in
+        voice_wait_turn()
+        try:
+            synth(sentence); made += 1
+        except OSError:
+            break                                   # VOICEVOX not running: try again next round
+        time.sleep(0.15)                            # leave room for what you're playing right now
+    cutoff, removed = time.time() - AUDIO_PREP_DAYS * 86400, 0
+    for f in AUDIO_CACHE.glob("*"):
+        if f.is_file() and f.suffix in (".wav", ".json") and f.stem not in keep and f.stat().st_mtime < cutoff:
+            try:
+                f.unlink(); removed += 1
+            except OSError:
+                pass
+    return {"planned": len(plan), "made": made, "removed": removed, "budget": budget}
+
+
+def audio_prepare_loop():
+    time.sleep(90)
+    while True:
+        try:
+            r = audio_prepare_once()
+            if r["made"] or r["removed"]:
+                print(f"audio prepare: {r}", flush=True)
+        except Exception as ex:   # noqa: BLE001
+            print("audio prepare:", ex, flush=True)
+        time.sleep(600)
 
 
 # JapanesePod101 answers unknown words with this "audio not available" clip (same check Yomitan uses)
@@ -5435,6 +5523,7 @@ def word_audio_offline(word, reading=""):
         if data:
             return data, "audio/mpeg"
     try:
+        voice_wait_turn()                 # you're listening: your sentences go first
         return synth(reading), "audio/wav"
     except Exception:  # noqa: BLE001  (VOICEVOX not running)
         return None
@@ -6273,6 +6362,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 except RuntimeError as ex:
                     return self.send(503, {"error": str(ex)})
             try:
+                voice_mark_listening()
                 return self.send(200, synth(q["text"]), "audio/wav")
             except OSError as ex:
                 return self.send(502, {"error": f"VOICEVOX not reachable: {ex}"})
