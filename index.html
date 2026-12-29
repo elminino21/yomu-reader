@@ -1223,7 +1223,7 @@ html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);pad
 .text .gm2,.text .gm2 .kj{color:var(--g-n2)!important}.text .gm1,.text .gm1 .kj{color:var(--g-n1)!important}
 .text .gm2{background:color-mix(in srgb,var(--g-n2) 13%,transparent)}.text .gm1{background:color-mix(in srgb,var(--g-n1) 13%,transparent)}
 .text .gm1,.text .gm2{border-radius:3px;cursor:pointer}
-.text .gm3,.text .gm3 .kj{color:var(--g-n3)!important}.text .gm4,.text .gm4 .kj{color:var(--g-n4)!important}
+.text .p[data-gp]{cursor:pointer}.text .gm3,.text .gm3 .kj{color:var(--g-n3)!important}.text .gm4,.text .gm4 .kj{color:var(--g-n4)!important}
 .text .gm3{background:color-mix(in srgb,var(--g-n3) 11%,transparent)}.text .gm4{background:color-mix(in srgb,var(--g-n4) 10%,transparent)}
 .text .gm3,.text .gm4{border-radius:3px;cursor:pointer}
 .gmsw button.g3.on{background:var(--g-n3);border-color:var(--g-n3)}.gmsw button.g4.on{background:var(--g-n4);border-color:var(--g-n4)}
@@ -7468,6 +7468,8 @@ document.addEventListener("click", e => {
       && [...document.querySelectorAll(".gpanel")].some(g => !g.closest("#dock"))) { closePop(); closeGrammar(); return; }
   const kj = e.target.closest(".kj");
   if (kj && e.altKey) { e.preventDefault(); return kanjiPop(kj); }
+  const gpEl = e.target.closest(".p[data-gp]");          // a coloured particle / ending that isn't a word (は, ながら…): its grammar
+  if (gpEl && !getSelection().toString()) { const p = placePop(gpEl, `${gramRows(gpEl)}<div class="big">${esc(gpEl.textContent)}</div>`); bindGramRows(p); return; }
   const w = e.target.closest(".w");
   if (w && !getSelection().toString()) { if ($("#player") && w.closest(".s") && !bookRunning()) plWord(w);   // 🎧 playing: a tap only shows the meaning, the narration keeps going
   if (PV && w.closest("#subLine")) $("#vid")?.pause(); return wordPop(w); }
