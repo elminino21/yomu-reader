@@ -583,6 +583,9 @@ body.gxlock{overflow:hidden}
 a{color:var(--accent)}
 .pop{position:absolute;z-index:50;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;max-width:340px;font-size:13px}
 .pop .big{font:600 30px "Hiragino Mincho ProN",serif;line-height:1.2}
+.pop .big .wdots{font:14px -apple-system,sans-serif;letter-spacing:2px;color:var(--kn,#23907a);margin-left:10px;vertical-align:middle}
+.pop .big .wforgot{font-size:15px;padding:1px 6px;margin-left:8px;vertical-align:middle}
+.pop .rd .lvb{font-size:11px;vertical-align:middle;margin-left:6px}
 .pop .rd{color:var(--muted)}
 .pop .why{font-size:12px;color:var(--muted);margin:4px 0 8px}
 .pop .why.k{color:var(--known)}
@@ -7314,32 +7317,33 @@ function wordPop(wEl) {
   const kanjiWord = ["candidate", "check", "growing"].includes(t.st) || t.conf;
   let status, buttons;
   if (t.st === "candidate") {
-    status = `<div class="why kn">✦ ${esc(t.why)}</div>${dots(0, t.need)}`;
+    status = ""; t._dots = dots(0, t.need);
     buttons = `<button data-a="confirm" class="primary" title="Counts 1 of 3: it asks again in about a week; 3 yeses = learned">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
   } else if (t.st === "check") {
-    status = `<div class="why kn">Still know it? ${esc(t.why.split(" · ")[0])}</div>${dots(t.conf, t.need)}`;
-    buttons = `<button data-a="confirm" class="primary" title="Weekly check: you still know it (3 checks a week apart = learned)">✓ Still know it</button><button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
+    status = ""; t._dots = dots(t.conf, t.need); t._forgot = true;
+    buttons = `<button data-a="confirm" class="primary" title="Weekly check: you still know it (3 checks a week apart = learned)">✓ Still know it</button>`;
   } else if (t.st === "learning") {
     status = `<div class="why kn">🎯 Learning this word: say the reading in your head first</div>`;
     buttons = `<button data-a="known" class="primary" title="You know it now: counted as known, no more recall">✓ I know it now</button><button data-a="reset" title="Stop learning it: furigana comes back">Stop learning</button>`;
   } else if (t.st === "growing") {
-    status = `<div class="why kn">${esc(t.why)}</div>${dots(t.conf, t.need)}`;
-    buttons = `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`;
+    status = ""; t._dots = dots(t.conf, t.need); t._forgot = true;
+    buttons = "";
   } else {
     status = `<div class="why ${t.known ? "k" : ""}">${t.known ? "✓ known" : "not known"}: ${esc(t.why)}</div>`;
-    buttons = t.conf ? `<button data-a="forgot" title="Furigana comes back and the checks start over">😕 I forgot this word</button>`
+    if (t.conf) { t._dots = dots(t.conf, t.need || 3); t._forgot = true; }
+    buttons = t.conf ? ""
       : (t.known ? `<button data-a="unknown" title="Furigana comes back; mark it known again any time">😕 I forgot this word</button>` : `<button data-a="known" class="primary" title="You know this word: hide its furigana and count it as known">Mark known</button>`) +
         (/marked|your choice/.test(t.why) ? `<button data-a="reset" title="Forget your mark: back to how the reader judged it">Undo mark</button>` : "");
   }
   // furigana hidden in the text -> hide the answer here too until asked: recall first
   const recall = t.st === "learning";   // 🎯 a word you're learning: recall first, then reveal (others always show everything)
   const p = placePop(wEl, `${gramRows(wEl)}
-    <div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>
-    <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}</div>
+    <div class="big">${esc(t.s)}${sayBtn}${t._dots ? `<span class="wdots" title="Weekly checks: 3 = learned">${t._dots}</span>` : ""}${t._forgot ? `<button data-a="forgot" class="wforgot" title="I forgot this word: furigana comes back and the checks start over">😕</button>` : ""}</div>
+    <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""} ${wordLv(t)}</div>
     ${recall ? `<div class="row"><button data-reveal title="You've studied it: try to recall it first, then check">Show reading & meaning</button></div>` : ""}
-    ${status}
-    <div class="row">${buttons}</div>
     <div class="defs"${recall ? " hidden" : ""}><div class="ld sm"><i class="spin"></i></div></div>
+    ${status}
+    ${buttons.trim() ? `<div class="row">${buttons}</div>` : ""}
     <div class="fix"${recall ? " hidden" : ""}><input value="${esc(t.r)}" aria-label="Reading"><button data-a="fix" title="The furigana is wrong: type the right reading (you choose: everywhere or only this book)">Fix reading</button>
       <label class="fixscope" title="For a name or a reading only this ${cur.kind === "text" ? "text" : "book"} uses (数 = かず as a name)"><input type="checkbox" ${cur.kind !== "text" ? "checked" : ""}> only in this ${cur.kind === "manga" ? "manga" : cur.kind === "text" ? "text" : "book"}</label></div>
     <div class="row"><button data-anki title="Make a card from this sentence, with this word in red">＋ Sentence to Anki</button>
