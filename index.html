@@ -583,6 +583,7 @@ body.gxlock{overflow:hidden}
 a{color:var(--accent)}
 .pop{position:absolute;z-index:50;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;max-width:340px;font-size:13px}
 .pop .big{font:600 30px "Hiragino Mincho ProN",serif;line-height:1.2}
+.gback.gret{display:inline-block;margin-right:14px;padding:4px 10px;border:1px solid var(--accent);border-radius:8px;color:var(--accent);font-weight:600}
 .pop .big .wdots{font:14px -apple-system,sans-serif;letter-spacing:2px;color:var(--kn,#23907a);margin-left:10px;vertical-align:middle}
 .pop .big .wforgot{font-size:15px;padding:1px 6px;margin-left:8px;vertical-align:middle}
 .pop .rd .lvb{font-size:11px;vertical-align:middle;margin-left:6px}
@@ -6755,7 +6756,7 @@ async function showGrammarPage(point) {
   const due = a.next_due_days == null ? null : a.next_due_days === 0 ? "today" : a.next_due_days === 1 ? "tomorrow" : `${a.next_due} (in ${a.next_due_days} days)`;
   const ex = d.all_examples || [], bk = d.book_examples || [];
   root.innerHTML = `
-    <a href="#grammar" class="gback">← 📈 Grammar</a>
+    ${GRET ? `<a href="#" class="gback gret" data-gret title="Back to the sentence you were reading">← 📖 Back to ${esc(GRET.title)} (sentence ${GRET.idx + 1})</a>` : ""}<a href="#grammar" class="gback">← 📈 Grammar</a>
     <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1>${esc(d.point)}</h1>
       ${d.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : d.pattern ? `<span class="xtag pattag">📌 pattern</span> <button data-patdel title="Delete this pattern (it was written by Claude; nothing in Anki)">🗑 Remove pattern</button>` : d.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}
       ${d.low ? `<span class="xtag lowtag" title="The matcher can't find this point reliably in real text, so it isn't highlighted while you read and isn't counted as seen">low-confidence match</span>` : ""}
@@ -7610,6 +7611,26 @@ addEventListener("drop", e => { e.preventDefault(); hideDrop(); const f = e.data
 // light / dark lives in ⚙ Settings → Theme (no header button)
 
 // follow the address bar (back/forward, #t5, #nhk)
+// 文 Grammar page opened from a book: remember the book, chapter and the sentence you were on, so the page can take you
+// straight back there (coming from the grammar list, it goes back to the list as before)
+let GRET = null, lastSentI = null;
+document.addEventListener("click", e => {
+  const sEl = e.target.closest?.("#text .s"); if (sEl) lastSentI = +sEl.dataset.i;
+  if (e.target.closest?.("[data-gret]")) { e.preventDefault(); e.stopPropagation(); backToBook(); }
+}, true);
+addEventListener("hashchange", e => {
+  const h = location.hash, from = (e.oldURL || "").split("#")[1] || "";
+  if (h.startsWith("#grammar/") && /^t\d+/.test(from) && cur && cur.sentences) {
+    const top = topSentence()[0];
+    GRET = {tid: cur.id, ch: cur.chapter || 0, idx: lastSentI != null ? lastSentI : top, title: cur.kind === "book" ? `${cur.title} · ${cur.chapters?.[cur.chapter]?.title || ""}` : cur.title};
+  } else if (!h.startsWith("#grammar/")) GRET = null;        // went somewhere else: the way back is forgotten
+});
+async function backToBook() {
+  const r = GRET; GRET = null; if (!r) return;
+  await openText(r.tid, false, r.ch);
+  const el = $("#s" + r.idx);
+  if (el) { scrollToSentence(el, 0); el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600); }
+}
 addEventListener("hashchange", () => {
   const h = location.hash, m = h.match(/^#t(\d+)/);
   if (h === "#nhk" && !inNHK) showNHK();
