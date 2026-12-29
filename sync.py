@@ -197,8 +197,10 @@ def check_all():
     root = offline.root()
     if not root.exists():
         return
+    with _con() as c:     # books you removed from the library: their old bundle is never rebuilt (it failed every 10 min)
+        gone = {r[0] for r in c.execute("SELECT id FROM texts WHERE removed IS NOT NULL AND removed <> 0")}
     for d in sorted(root.glob("book_*")):
-        if d.name[5:].isdigit():
+        if d.name[5:].isdigit() and int(d.name[5:]) not in gone:
             try:
                 bundle_info(int(d.name[5:]))
             except Exception as ex:  # noqa: BLE001
@@ -251,7 +253,7 @@ def state(device, since=None, tids=(), abs_=(), have=None):
             })
         words = [dict(r) for r in c.execute("SELECT word, state, ts FROM words WHERE ts>? ORDER BY ts LIMIT 2000", (since,))]
     for b in books:
-        if not b.get("missing"):
+        if not b.get("missing") and not b.get("removed"):
             try:
                 b["bundle"] = bundle_info(b["tid"], urgent=True)
             except Exception as ex:  # noqa: BLE001
