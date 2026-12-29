@@ -679,6 +679,8 @@ def init_db():
         -- people's names you set (is_name=1) or "not a name" overrides (0); text_id 0 = every book
         CREATE TABLE IF NOT EXISTS names(surface TEXT, text_id INTEGER DEFAULT 0, is_name INTEGER, ts REAL,
             PRIMARY KEY(surface, text_id));
+        -- names whose reading you know: no furigana on them (names show their reading by default)
+        CREATE TABLE IF NOT EXISTS name_nofuri(surface TEXT PRIMARY KEY, ts REAL);
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(texts)")}
         for col, ddl in (("kind", "TEXT DEFAULT 'text'"), ("chapter", "INTEGER DEFAULT 0"), ("author", "TEXT"), ("level", "TEXT"),
@@ -5911,6 +5913,16 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             MOKURO_JOBS[str(folder)] = {"state": "running", "msg": "starting"}
             threading.Thread(target=run_mokuro, args=(folder, b.get("title")), daemon=True).start()
             return self.send(200, {"state": "running", "msg": "starting", "key": str(folder)})
+        if p == "/api/names/nofuri":
+            with db() as c:
+                if method == "POST":
+                    b = self.body(); surf = (b.get("surface") or "").strip()
+                    if surf:
+                        if b.get("hide"):
+                            c.execute("INSERT OR REPLACE INTO name_nofuri VALUES (?, ?)", (surf, time.time()))
+                        else:
+                            c.execute("DELETE FROM name_nofuri WHERE surface=?", (surf,))
+                return self.send(200, {"list": [r[0] for r in c.execute("SELECT surface FROM name_nofuri")]})
         if p == "/api/settings":
             if method == "POST":
                 try:

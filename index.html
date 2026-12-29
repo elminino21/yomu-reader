@@ -3226,7 +3226,7 @@ function wordHTML(t) {
     : `<span class="w pt${t.known ? " kw" : ""}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
-  if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${furi !== "none" && (t.ruby || []).some(r => r[1])   // a person's name: reading always on top, no recalling
+  if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${furi !== "none" && !NNF.has(t.s) && (t.ruby || []).some(r => r[1])   // a person's name: reading always on top, no recalling
     ? t.ruby.map(([base, rd]) => rd ? `<ruby>${esc(base)}<rt>${esc(rd)}</rt></ruby>` : esc(base)).join("") : esc(t.s)}</span>`;
   const kanjiSpan = ch => {
     const st = t.k[ch];
@@ -7121,14 +7121,26 @@ async function setName(t, isName, scope) {
   toast(isName === true ? `👤 ${t.s} is a name${scope === "all" ? " in every book" : " in this book"} · not counted as a word`
     : isName === false ? `${t.s} counts as a word again` : `${t.s}: back to automatic`);
 }
+// names show their reading on top; these are the ones you said you know (no furigana), synced through the Mac
+var NNF = new Set();
+api("/api/names/nofuri").then(d => { NNF = new Set(d.list || []); if (NNF.size && cur && $("#text")) { const y = scrollY; renderText(); scrollTo(0, y); } }).catch(() => {});
 function namePop(wEl, t) {
+  const hasRd = (t.ruby || []).some(r => r[1]);
   const p = placePop(wEl, `<div class="big">${esc(t.s)}${sayBtn}<span class="lvb none">👤 name</span></div>
     <div class="rd">${esc(t.r)}</div>
-    <div class="why">${esc(t.why)} · not counted as a word, no furigana</div>
+    <div class="why">${esc(t.why)} · not counted as a word</div>
+    ${hasRd ? `<label class="gsw" title="Show this name's reading above it in the text (every book). Off once you know how it's read"><input type="checkbox" data-nnf${NNF.has(t.s) ? "" : " checked"}><i></i><span>Reading on top</span></label>` : ""}
     <div class="row"><button data-nn title="It was detected as a name by mistake: treat it as a normal word again">Not a name: count it as a word</button></div>
     <div class="row">${t.name_auto ? "" : `<button data-auto title="Let the reader decide again">Undo</button>`}</div>`);
   bindSay(p, t);
   p.querySelector("[data-nn]").onclick = e => { e.stopPropagation(); setName(t, false, "book"); };
+  const nf = p.querySelector("[data-nnf]");
+  if (nf) { nf.onclick = e => e.stopPropagation(); nf.closest(".gsw").onclick = e => e.stopPropagation();
+    nf.onchange = async () => {
+      const d = await api("/api/names/nofuri", {surface: t.s, hide: !nf.checked}).catch(() => null); if (!d) return toast("Couldn't save (offline?)");
+      NNF = new Set(d.list || []); const y = scrollY; renderText(); scrollTo(0, y);
+      toast(nf.checked ? `${t.s}: reading shown on top` : `${t.s}: no reading on top`);
+    }; }
   p.querySelector("[data-auto]")?.addEventListener("click", e => { e.stopPropagation(); setName(t, null, "book"); });
 }
 
