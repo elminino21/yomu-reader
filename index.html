@@ -5942,7 +5942,7 @@ async function openGrammar(i, btn) {
   btn.classList.add("on"); btn.parentElement.classList.add("on");
   const s = cur.sentences[i];
   const panel = document.createElement("div");
-  panel.className = "gpanel";
+  panel.className = "gpanel"; panel.dataset.si = i;     // its sentence (the grammar page's "back to the book" uses it)
   panel.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
   if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
   else $("#s" + i).closest("p").after(panel);
@@ -7615,21 +7615,28 @@ addEventListener("drop", e => { e.preventDefault(); hideDrop(); const f = e.data
 // straight back there (coming from the grammar list, it goes back to the list as before)
 let GRET = null, lastSentI = null;
 document.addEventListener("click", e => {
-  const sEl = e.target.closest?.("#text .s"); if (sEl) lastSentI = +sEl.dataset.i;
+  // the sentence you're acting on: a word in it, its ◦ menu, its 文 grammar panel, or the one shadowing is on
+  const sEl = e.target.closest?.("#text .s"), ctl = e.target.closest?.(".ctl[data-i]"), gp = e.target.closest?.(".gpanel[data-si]");
+  if (sEl) lastSentI = +sEl.dataset.i; else if (ctl) lastSentI = +ctl.dataset.i; else if (gp) lastSentI = +gp.dataset.si;
+  else if (e.target.closest?.("#shpv, #shmk") && shadow) lastSentI = shadow.i;
   if (e.target.closest?.("[data-gret]")) { e.preventDefault(); e.stopPropagation(); backToBook(); }
 }, true);
 addEventListener("hashchange", e => {
   const h = location.hash, from = (e.oldURL || "").split("#")[1] || "";
   if (h.startsWith("#grammar/") && /^t\d+/.test(from) && cur && cur.sentences) {
-    const top = topSentence()[0];
-    GRET = {tid: cur.id, ch: cur.chapter || 0, idx: lastSentI != null ? lastSentI : top, title: cur.kind === "book" ? `${cur.title} · ${cur.chapters?.[cur.chapter]?.title || ""}` : cur.title};
+    const top = topSentence()[0], el = lastSentI != null && $("#s" + lastSentI), r = el && el.getBoundingClientRect();
+    const onScreen = r && r.bottom > 0 && r.top < innerHeight;          // an old click elsewhere doesn't count
+    GRET = {tid: cur.id, ch: cur.chapter || 0, idx: onScreen ? lastSentI : top, title: cur.kind === "book" ? `${cur.title} · ${cur.chapters?.[cur.chapter]?.title || ""}` : cur.title};
   } else if (!h.startsWith("#grammar/")) GRET = null;        // went somewhere else: the way back is forgotten
 });
 async function backToBook() {
   const r = GRET; GRET = null; if (!r) return;
   await openText(r.tid, false, r.ch);
-  const el = $("#s" + r.idx);
-  if (el) { scrollToSentence(el, 0); el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600); }
+  const place = () => { const el = $("#s" + r.idx); if (el) el.scrollIntoView({block: "center"}); return el; };
+  const el = place();
+  if (el) { el.classList.add("resumed"); setTimeout(() => el.classList.remove("resumed"), 2600); }
+  setTimeout(place, 400); setTimeout(place, 1200);       // grammar colours / furigana arrive after the first paint
+  lastSentI = r.idx;
 }
 addEventListener("hashchange", () => {
   const h = location.hash, m = h.match(/^#t(\d+)/);
