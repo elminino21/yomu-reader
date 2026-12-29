@@ -500,9 +500,17 @@ def highlighted(jp_html):
     return plain(s), spans
 
 
+# Sudachi already normalizes わけ→訳, ため→為, ところ→所, もの→物, はず→筈, とき→時, but not こと/事 or よう/様
+_KEY_SAME = {"こと/名詞": "事/名詞", "様/形状詞": "よう/形状詞"}
+
+
+def _same_key(k):
+    return _KEY_SAME.get(k, k)
+
+
 def grammar_key(tok):
-    """Token key for grammar matching: normalized form, so 得/得る and 訳/わけ line up."""
-    return f"{tok[2]}/{tok[4]}"
+    """Token key for grammar matching: normalized form, so 得/得る, 訳/わけ and 事/こと line up."""
+    return _same_key(f"{tok[2]}/{tok[4]}")
 
 
 class AnkiIndex:
@@ -3376,7 +3384,7 @@ def chapter_grammar_marks(tid, ch):
     chapter takes ~1 s, so results are kept (memory + disk) until the chapter text or the grammar deck changes."""
     with db() as c:
         sents = chapter_sentences(c, tid, ch)
-    key = "n1-4:" + grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
+    key = "n1-4b:" + grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
     hit = _GMARKS.get((tid, ch))
     if not hit or hit[0] != key:
         f = DATA / "cache" / "gmarks" / f"{tid}_{ch}.json"
@@ -4854,6 +4862,7 @@ def find_parts(keys, sig, max_gap=12):
     """Match each part in order; parts after the first may start up to max_gap tokens later."""
     out, start = [], 0
     for n, part in enumerate(sig):
+        part = [_same_key(k) for k in part]          # signatures cached before 事/こと were made the same
         L = len(part)
         hi = len(keys) - L + 1 if n == 0 else min(len(keys) - L + 1, start + max_gap + 1)
         for i in range(start, hi):
