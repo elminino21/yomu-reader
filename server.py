@@ -96,6 +96,7 @@ DEFAULT_CONFIG = {
     "sentence_tags": ["reader"],
     "sentence_audio_field": "Expression",    # VOICEVOX audio goes on the end of this field; empty = no audio
     "kanji_field": "Kanji",
+    "kanji_card": "1",            # which card of the kanji note the reader schedules (1 = Recognition); the others (Recall) are left alone
     # Anki search for your sentence cards (grammar notes are read from here), e.g. "deck:Japanese"
     "sentence_scope": "",
     # known = a single kanji studied in the kanji deck, or a word you marked known in the reader.
@@ -5239,7 +5240,8 @@ def kanji_add(k):
     """In the deck: make its cards due today (unsuspending them), like a "review now" button.
     Not in the deck: add a new kanji note (fields Keyword/English/Onyomi/Kunyomi if your note type has them) with the dictionary's meaning and readings, due today."""
     model, field = CFG["kanji_note_type"], CFG["kanji_field"]
-    cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"')
+    only = f' card:{CFG["kanji_card"]}' if CFG.get("kanji_card") else ""      # your study card only, never the flipped Recall card
+    cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"{only}')
     created = False
     if not cards:
         if not CFG.get("kanji_deck"):
@@ -5249,8 +5251,12 @@ def kanji_add(k):
                               "options": {"allowDuplicate": False},
                               "fields": {field: k, "Keyword": d["keyword"], "English": ", ".join(d["meanings"]),
                                          "Onyomi": d["on"], "Kunyomi": d["kun"]}})
-        cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"')
+        cards = anki("findCards", query=f'"note:{model}" "{field}:{k}"{only}')
         created = True
+        if only:      # a new note brings its Recall card too: suspended, like the rest of your deck
+            other = anki("findCards", query=f'"note:{model}" "{field}:{k}" -card:{CFG["kanji_card"]}')
+            if other:
+                anki("suspend", cards=other)
     if not cards:
         raise RuntimeError("couldn't find the card after adding it")
     anki("unsuspend", cards=cards)
@@ -5265,7 +5271,8 @@ def kanji_known(k):
     with db() as c:
         c.execute("INSERT OR REPLACE INTO words(word, state, ts) VALUES(?,?,?)", (k, "known", time.time()))
     model, field = CFG["kanji_note_type"], CFG["kanji_field"]
-    new = anki("findCards", query=f'"note:{model}" "{field}:{k}" is:new')
+    only = f' card:{CFG["kanji_card"]}' if CFG.get("kanji_card") else ""      # never wake the flipped Recall card
+    new = anki("findCards", query=f'"note:{model}" "{field}:{k}" is:new{only}')
     if new:
         anki("unsuspend", cards=new)
         anki("setDueDate", cards=new, days="25-40!")
