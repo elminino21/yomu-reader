@@ -550,6 +550,8 @@ function detailWords(el) {
     <div class="kpis"><div class="kpi"><div class="k">Words known</div><div class="v">${n(w.known)}</div><div class="d">${n(w.from_kanji)} kanji · ${n(w.marked)} marked · ${n(w.learned)} learned</div></div>
       <div class="kpi"><div class="k">In progress (✦ checks)</div><div class="v">${n(w.in_progress)}</div></div>
       <div class="kpi"><div class="k">JLPT words N5–N2</div><div class="v">${pct(w.upto_n2.known, w.upto_n2.list)}%</div><div class="d">${n(w.upto_n2.known)} of ${n(w.upto_n2.list)}</div></div></div>
+    <p class="hint">Counted once per word, whatever the spelling (やっぱり = やはり = 矢張り). Hiragana words (とにかく, いきなり) count like any word. Studied kanji count only when they're words on their own (雨, 朝)${w.kanji_not_words ? `: ${n(w.kanji_not_words)} studied kanji aren't` : ""}.</p>
+    <p><button id="kanaCheckBtn" title="Go through the JLPT words written in hiragana and tick the ones you know">✓ Hiragana words: tick the ones you know</button></p>
     <h3>Words you keep looking up <span class="hint" style="text-transform:none;letter-spacing:0">(clicked 2+ times while reading · ${n(D.lookups.lookups || 0)} lookups in all)</span></h3>
     <div id="lkList"></div>
     <h3>Over time</h3>

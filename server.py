@@ -293,6 +293,46 @@ TOK = Dictionary(dict="core").create()
 TOK_LOCK = threading.Lock()
 
 
+def load_jlpt_norm():
+    """{normalized form: level}: やはり / やっぱり / 矢張り are one word (矢張り), whichever way the list or the book spells it."""
+    import csv
+    out = {}
+    for n in (5, 4, 3, 2, 1):
+        f = JLPT_DIR / f"n{n}.csv"
+        if not f.exists():
+            continue
+        for row in csv.DictReader(open(f, encoding="utf-8")):
+            forms = [e.strip().replace("〜", "").replace("～", "") for e in re.split(r"[、;/・，,（）()]", row["expression"])]
+            if not re.search(r"[\u4e00-\u9fff]", row["expression"]):
+                forms.append(row["reading"].strip())
+            for e in filter(None, forms):
+                ms = list(TOK.tokenize(e, SplitMode.B))
+                if len(ms) == 1:
+                    out.setdefault(ms[0].normalized_form(), f"N{n}")
+    return out
+
+
+JLPT_NORM = load_jlpt_norm()
+
+
+def jlpt_of(*keys):
+    """JLPT level of a word, by any of its spellings (written form, dictionary form, normalized form)."""
+    for k in keys:
+        if k and k in JLPT_WORDS:
+            return JLPT_WORDS[k]
+    for k in keys:
+        if k and k in JLPT_NORM:
+            return JLPT_NORM[k]
+    return None
+
+
+def kana_word(s, pos0):
+    """A word written in hiragana that counts like any other word (とにかく, やはり, いきなり): content word, 2+ kana,
+    no kanji, not katakana (loanwords aren't counted). Its key is the normalized form, so とにかく and 兎に角 are one word."""
+    return pos0 in CONTENT_POS and len(s) >= 2 and not has_kanji(s) and bool(re.search(r"[ぁ-ゖ]", s)) \
+        and not re.search(r"[ァ-ヺ]", s)
+
+
 # ---------------------------------------------------------------- text helpers
 
 def is_kanji(c):
@@ -1279,12 +1319,12 @@ def known_history(days=365):
     ev = defaultdict(lambda: [0, 0])          # day -> [kanji, words]
     day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))
     for k, st in IX.kanji.items():
-        if st == "studied":
+        if st == "studied" and jlpt_of(k):        # only kanji that are words on their own (same rule as the totals)
             ev[day(IX.kanji_first.get(k, now))][0] += 1
     with db() as c:
         marked = {r[0]: r[1] for r in c.execute("SELECT word, ts FROM words WHERE state='known' AND word NOT LIKE 'pt:%'")}
     for w, ts in marked.items():
-        if IX.kanji.get(w) != "studied":          # a studied kanji is counted once
+        if not (IX.kanji.get(w) == "studied" and jlpt_of(w)):          # a studied kanji is counted once
             ev[day(ts or now)][1] += 1
     for w, ts in confirms_map().items():
         cc = counted_confirms(ts)
@@ -1313,24 +1353,26 @@ def known_words_stats():
         n = len(counted_confirms(ts))
         (learned if n >= need else growing)[w] = max(ts)
     # kanji you've studied in the 🈁 deck count too (as single-kanji words)
-    kanji = {k: 0 for k, st in IX.kanji.items() if st == "studied"}
+    # (only the ones that are words on their own, 雨 / 朝; a kanji like 呼 isn't a word you can say you know)
+    kanji_all = {k for k, st in IX.kanji.items() if st == "studied"}
+    kanji = {k: 0 for k in kanji_all if jlpt_of(k)}
     known = {**kanji, **learned, **marked}
     sizes = Counter(JLPT_WORDS.values())
     by_level = {lv: {"known": 0, "list": sizes.get(lv, 0)} for lv in ("N5", "N4", "N3", "N2", "N1")}
     off_list = 0
     for w in known:
-        lv = JLPT_WORDS.get(w)
+        lv = jlpt_of(w)
         if lv:
             by_level[lv]["known"] += 1
         else:
             off_list += 1
     recent = sorted(((w, t) for w, t in known.items() if w in marked or w in learned), key=lambda x: -x[1])[:30]
     return {"known": len(known), "marked": len(marked), "learned": len(learned), "in_progress": len(growing),
-            "from_kanji": len(kanji), "kanji_as_jlpt_words": sum(1 for k in kanji if k in JLPT_WORDS),
+            "from_kanji": len(kanji), "kanji_as_jlpt_words": len(kanji), "kanji_not_words": len(kanji_all) - len(kanji),
             "by_level": by_level, "off_list": off_list,
             "upto_n2": {"known": sum(by_level[l]["known"] for l in ("N5", "N4", "N3", "N2")),
                         "list": sum(by_level[l]["list"] for l in ("N5", "N4", "N3", "N2"))},
-            "recent": [{"w": w, "lv": JLPT_WORDS.get(w), "how": "marked" if w in marked else "learned"} for w, _ in recent],
+            "recent": [{"w": w, "lv": jlpt_of(w), "how": "marked" if w in marked else "learned"} for w, _ in recent],
             "kanji_studied": sum(v == "studied" for v in IX.kanji.values())}
 
 
@@ -1590,23 +1632,24 @@ def _book_word_counts(tid):
     f = BW_DIR / f"{tid}.json"
     try:
         d = json.loads(f.read_text(encoding="utf-8"))
-        if d.get("h") == h:
+        if d.get("h") == h and d.get("v") == 2:
             return d
     except (OSError, ValueError):
         pass
+    # keyed by the normalized form (the same key your marks use): とにかく and 兎に角 are one word
     cnt, surf, ex = Counter(), defaultdict(Counter), {}
     for b in bodies:
         for _p, x in split_sentences(b):
             with TOK_LOCK:
-                ms = [(m.surface(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
-            for s, dform, pos in ms:
-                if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(s) \
+                ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+            for s, norm, dform, pos in ms:
+                if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not (has_kanji(s) or kana_word(s, pos[0])) \
                         or all(ch in NUMERALS for ch in s) or is_counter(s):
                     continue
-                cnt[dform] += 1; surf[dform][s] += 1
-                if dform not in ex and 8 <= len(x) <= 60:
-                    ex[dform] = x
-    d = {"h": h, "total": sum(cnt.values()),
+                cnt[norm] += 1; surf[norm][dform] += 1
+                if norm not in ex and 8 <= len(x) <= 60:
+                    ex[norm] = x
+    d = {"h": h, "v": 2, "total": sum(cnt.values()),
          "words": [[w, n, surf[w].most_common(1)[0][0], ex.get(w, "")] for w, n in cnt.most_common()]}
     BW_DIR.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
@@ -1650,10 +1693,75 @@ def vocab_deck(tids, limit=50):
             e = None
         if not e or not e.get("senses"):
             continue                  # not in the dictionary: a name (五郎) or a typo, not a word to learn
-        out.append({"w": w, "s": surf[w], "d": w if has_kanji(w) else surf[w], "n": n, "r": e.get("reading", ""),
+        out.append({"w": w, "s": surf[w], "d": surf[w], "n": n, "r": e.get("reading", ""),
                     "m": "; ".join((e.get("senses") or [])[:3])[:160], "ex": ex.get(w, ""), "learning": manual.get(w) == "learning",
                     "books": [titles.get(t, "") for t in inb[w]][:3]})
     return {"known_pct": round(known_n * 100 / (total or 1), 1), "unknown": unknown, "skipped": len(skip), "words": out}
+
+
+_KANA_ROWS = None
+
+
+def _kana_rows():
+    """[(level, key, hiragana form, meaning)] of the JLPT words you'd normally see in hiragana: the ones the list writes
+    in kana, plus the ones it writes in kanji that the dictionary marks 'usually written in kana' (沢山, 中々, 折角)."""
+    global _KANA_ROWS
+    if _KANA_ROWS is not None:
+        return _KANA_ROWS
+    import csv
+    try:
+        con = dict_con()
+        src = con.execute("SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1").fetchone()
+    except Exception:      # noqa: BLE001
+        con, src = None, None
+
+    def usually_kana(term, rd):
+        if not con or not src:
+            return False
+        for (g,) in con.execute("SELECT gloss FROM term WHERE term=? AND reading=? AND +source_id=?", (term, rd, src[0])):
+            if "usually written using kana" in (g or "") or 'data-sc-code="uk"' in (g or ""):
+                return True
+        return False
+
+    out, seen = [], set()
+    for n in (5, 4, 3, 2, 1):
+        f = JLPT_DIR / f"n{n}.csv"
+        if not f.exists():
+            continue
+        for row in csv.DictReader(open(f, encoding="utf-8")):
+            ex, rd = row["expression"].strip(), hira(row["reading"].strip())
+            first = re.split(r"[、;/・，,（）()]", ex)[0].strip().replace("〜", "").replace("～", "")
+            if re.search(r"[ァ-ヺ]", first) or not first:
+                continue
+            if has_kanji(first):
+                rd1 = re.split(r"[、;/・，,（）()]", rd)[0].strip().replace("〜", "")
+                if not re.fullmatch(r"[ぁ-ゖー]{2,}", rd1) or not usually_kana(first, rd1):
+                    continue
+                shown = rd1
+            else:
+                if len(first) < 2 or not re.search(r"[ぁ-ゖ]", first):
+                    continue
+                shown = first
+            with TOK_LOCK:
+                ms = list(TOK.tokenize(first, SplitMode.B))
+            key = ms[0].normalized_form() if len(ms) == 1 else first
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((f"N{n}", key, shown, row.get("meaning", "")[:60]))
+    _KANA_ROWS = out
+    return out
+
+
+def kana_word_list():
+    """The JLPT words you'd see in hiragana (とにかく, やはり, たくさん), N5 first, for ticking the ones you know.
+    Each is keyed by its normalized form, the same key the reader uses, so a tick counts for every spelling."""
+    manual, confirms = manual_words(), confirms_map()
+    out = []
+    for lv, key, first, meaning in _kana_rows():
+        stt = word_state(key, first, manual, confirms)
+        out.append({"w": key, "s": first, "lv": lv, "m": meaning, "known": bool(stt.get("known")), "st": stt.get("st")})
+    return {"words": out}
 
 
 def vocab_skip(word, undo=False):
@@ -2000,9 +2108,9 @@ def word_state(word, surface, manual, confirms):
 
 
 def word_level(d, w, s, kana_only):
-    for k in (d, s, w):
-        if k and k in JLPT_WORDS:
-            return JLPT_WORDS[k]
+    lv = jlpt_of(d, s, w)
+    if lv:
+        return lv
     if kana_only:
         for k in (d, s):
             if k and hira(k) in JLPT_KANA:
@@ -2082,6 +2190,11 @@ def render_sentence(text, manual, mreadings, confirms=None, names=None):
             item.update({"w": norm, "d": dform, "pos": pos,
                          "r": hira(rd), "ruby": ruby_parts(s, rd),
                          "k": {c: IX.kanji.get(c, "missing") for c in s if is_kanji(c) and c not in "々〆ヶ"}})
+        elif kana_word(s, pos):
+            # a hiragana word: tracked like any word (circles, known, learning), keyed by its normalized form
+            item.update(word_state(norm, s, manual, confirms))
+            item.update({"w": norm, "d": dform, "pos": pos, "r": hira(rd), "kana": True, "track": True,
+                         "lv": word_level(dform, norm, s, True)})
         elif pos in CONTENT_POS and re.search(r"[ぁ-ゖァ-ヺ]", s):
             item.update({"w": norm, "d": dform, "pos": pos, "r": hira(rd), "kana": True,
                          "lv": word_level(dform, norm, s, True)})
@@ -2739,14 +2852,14 @@ def book_key_words(tid, ch=0, limit=30):
         if step > 1 and k % step:
             continue
         with TOK_LOCK:
-            ms = [(m.surface(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
-        for surf, dform, rd, pos in ms:
-            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(surf) or surf in names \
+            ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+        for surf, norm, dform, rd, pos in ms:
+            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not (has_kanji(surf) or kana_word(surf, pos[0])) or surf in names \
                     or all(ch_ in NUMERALS for ch_ in surf) or is_counter(surf):
                 continue
-            if word_state(dform, surf, manual, confirms).get("known"):
+            if word_state(norm, surf, manual, confirms).get("known"):
                 continue
-            cnt[dform] += 1; form.setdefault(dform, (surf, rd))
+            cnt[norm] += 1; form.setdefault(norm, (dform, rd))
     out = []
     for w, n in cnt.most_common(limit * 2):
         if n < 3:
@@ -2760,7 +2873,7 @@ def book_key_words(tid, ch=0, limit=30):
         if not sense:
             continue                  # not in the dictionary: almost always a name
         out.append({"word": w, "reading": hira(e.get("reading") if isinstance(e, dict) and e.get("reading") else form[w][1]),
-                    "times": n * step, "meaning": sense, "lv": JLPT_WORDS.get(w)})
+                    "times": n * step, "meaning": sense, "lv": jlpt_of(w, form[w][0]), "shown": form[w][0]})
         if len(out) >= limit:
             break
     return out
@@ -2949,13 +3062,13 @@ def book_known_pct(c, tid, manual, confirms, budget=40000):
     known = n = 0
     for x in sents[::step]:
         with TOK_LOCK:
-            ms = [(m.surface(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
-        for surf, dform, pos in ms:
-            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not has_kanji(surf) \
+            ms = [(m.surface(), m.normalized_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
+        for surf, norm, pos in ms:
+            if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not (has_kanji(surf) or kana_word(surf, pos[0])) \
                     or all(ch in NUMERALS for ch in surf) or is_counter(surf):
                 continue
             n += 1
-            known += bool(word_state(dform, surf, manual, confirms).get("known"))
+            known += bool(word_state(norm, surf, manual, confirms).get("known"))
     return (round(known * 100 / n) if n >= 50 else None), n
 
 
@@ -6190,6 +6303,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, {"ok": True})
         if p == "/api/lookups":
             return self.send(200, lookups_summary(int(q.get("min", 2))))
+        if p == "/api/kana_words" and method == "GET":
+            return self.send(200, kana_word_list())
         if p == "/api/words/bulk" and method == "POST":
             b = self.body()
             st = b.get("state") if b.get("state") in ("known", "unknown") else None

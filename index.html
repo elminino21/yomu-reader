@@ -2461,7 +2461,8 @@ async function showStats() {
          <td>${n(x.list - x.known)}</td>
          <td><span class="hint">${n(ck)} / ${n(cl)} · ${n(cl - ck)} left</span></td></tr>`; }).join(""); })()}
       </table>
-      <div class="hint">${n(w.kanji_as_jlpt_words)} of your studied kanji are also JLPT words (雨, 朝 …) and count in the bars above${w.off_list ? ` · ${n(w.off_list)} known words/kanji aren't on the JLPT word lists` : ""}</div>
+      <div class="hint">${n(w.kanji_as_jlpt_words)} of your studied kanji are also words on their own (雨, 朝 …) and count above${w.kanji_not_words ? ` · ${n(w.kanji_not_words)} studied kanji that aren't words by themselves don't count as words` : ""}${w.off_list ? ` · ${n(w.off_list)} known words aren't on the JLPT word lists` : ""}. Hiragana words (とにかく, やはり) count too; a mark counts for every spelling (やっぱり = 矢張り).</div>
+      <div class="row" style="margin-top:6px"><button id="kanaCheckBtn" title="Go through the JLPT words written in hiragana and tick the ones you know">✓ Hiragana words: tick the ones you know</button></div>
       ${w.recent.length ? `<div class="chips" style="margin-top:8px">${w.recent.map(x => `<span class="chip" title="${x.how === "learned" ? "learned through the 3 checks" : "marked known"}">${x.how === "learned" ? "✦ " : ""}${esc(x.w)}${x.lv ? ` <b>${x.lv}</b>` : ""}</span>`).join("")}</div>` : `<p class="empty">Click a word while reading and choose Mark known or ✓ I know this.</p>`}`; })()}
     <h3 class="sub">Level of what you read</h3>
     <div class="mixrow"><span>This week</span>${mixBar(a.level_mix)}</div>
@@ -3294,7 +3295,15 @@ function wordHTML(t) {
   if (t.pt) return t.name ? esc(t.s)        // 🇧🇷 Portuguese: plain words, the ones you know dimmed like known Japanese ones
     : `<span class="w pt${t.known ? " kw" : ""}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
   if (!t.w) return t.b == null ? esc(t.s) : `<span class="p" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
-  if (t.kana) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
+  if (t.kana && !t.track) return `<span class="w kana" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
+  if (t.track) {      // a hiragana word: no furigana to hide, but known / checks / learning like any word
+    const kst = {candidate: "cand"}[t.st] || t.st;
+    let kc = showCand && (furi === "smart" || furi === "hover") && ["check", "growing"].includes(kst) ? " " + kst : "";
+    if (t.known) kc += " kw";
+    if (showJL && !t.known && LVN[t.lv] >= LVN[jlLevel]) kc += " jl";
+    if (t.st === "learning") kc += " learn";
+    return `<span class="w kana${kc}" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${esc(t.s)}</span>`;
+  }
   if (t.name) return `<span class="w nm" data-w="${esc(t.w)}" data-b="${t.b}" data-e="${t.e}">${furi !== "none" && !NNF.has(t.s) && (t.ruby || []).some(r => r[1])   // a person's name: reading always on top, no recalling
     ? t.ruby.map(([base, rd]) => rd ? `<ruby>${esc(base)}<rt>${esc(rd)}</rt></ruby>` : esc(base)).join("") : esc(t.s)}</span>`;
   const kanjiSpan = ch => {
@@ -3478,7 +3487,7 @@ async function showKeyWords(tab) {
         <span class="mn">${esc(g.meaning || "")}</span><span class="n">${g.here}× here${g.seen ? "" : " · new to you"}</span></div>`).join("")}</div><div class="detail kwd" hidden></div>`
       : `<p class="hint">No new N1/N2 grammar in this chapter. 🎉</p>`;
     if (t === "words") box.innerHTML = d.length ? `<p class="hint">The words you don't know yet that come up most from here to the end. Learn these few and the rest reads much easier.</p>
-      <table class="kw">${d.map(w => `<tr data-w="${esc(w.word)}"><td class="w"><ruby>${esc(w.word)}<rt>${esc(w.reading)}</rt></ruby></td>
+      <table class="kw">${d.map(w => `<tr data-w="${esc(w.word)}"><td class="w">${/[\u4e00-\u9fff]/.test(w.shown || w.word) ? `<ruby>${esc(w.shown || w.word)}<rt>${esc(w.reading)}</rt></ruby>` : esc(w.shown || w.word)}</td>
         <td class="m">${esc(w.meaning)}${w.lv ? ` <span class="lvb">${esc(w.lv)}</span>` : ""}</td><td class="t">${w.times}×</td>
         <td><button class="kwk" title="I know this word (furigana off from now on)">✓ know it</button></td></tr>`).join("")}</table>`
       : `<p class="hint">You know the words that come up often from here on. 🎉</p>`;
@@ -3974,8 +3983,8 @@ function endReadHTML() {
 function chapterWords(sents) {
   const c = new Map();
   for (const s of (sents || cur.sentences)) for (const t of s.toks) {
-    if (!t.w || t.kana || t.name || t.counter || t.known || !/[\u4e00-\u9fff]/.test(t.s)) continue;
-    const e = c.get(t.w) || {w: t.w, s: t.s, r: t.r, lv: t.lv, st: t.st, n: 0};
+    if (!t.w || (t.kana && !t.track) || t.name || t.counter || t.known || (!t.track && !/[\u4e00-\u9fff]/.test(t.s))) continue;
+    const e = c.get(t.w) || {w: t.w, s: t.track ? (t.d || t.s) : t.s, r: t.track ? "" : t.r, lv: t.lv, st: t.st, n: 0};
     e.n++; c.set(t.w, e);
   }
   return [...c.values()].sort((a, b) => b.n - a.n);
@@ -4000,6 +4009,44 @@ function wordCheck(anchor, sents, label) {
     await refreshText(); loadStatus();
   };
 }
+// ✓ the JLPT words written only in hiragana: tick the ones you already know, level by level
+async function kanaCheck(anchor) {
+  const d = await api("/api/kana_words");
+  let lv = "N5";
+  const sel = new Set();
+  const p = placePop(anchor, `<div class="wcheck"><div class="ah">✓ Hiragana words you already know <span class="hint" id="kcCount"></span></div>
+    <div class="hint">JLPT words usually written in hiragana. Tap the ones you know; a tick counts for every spelling (やはり = 矢張り). Already known ones aren't shown.</div>
+    <div class="row" id="kcLv">${["N5", "N4", "N3", "N2", "N1"].map(l => `<button data-lv="${l}">${l} <span class="hint">${d.words.filter(x => x.lv === l && !x.known).length}</span></button>`).join("")}</div>
+    <div class="wcl" id="kcList"></div>
+    <div class="row"><button class="primary" id="kcGo" disabled>Mark 0 known</button><button id="kcAll">Select all</button><button id="kcNo">Close</button></div></div>`);
+  p.classList.add("wide");
+  const list = () => d.words.filter(x => x.lv === lv && !x.known);
+  const upd = () => { const b = $("#kcGo", p); b.textContent = `Mark ${sel.size} known`; b.disabled = !sel.size; };
+  const draw = () => {
+    const ws = list();
+    p.querySelectorAll("#kcLv button").forEach(b => b.classList.toggle("primary", b.dataset.lv === lv));
+    $("#kcCount", p).textContent = `${lv} · ${ws.length} not known yet`;
+    $("#kcList", p).innerHTML = ws.length ? ws.map(x => `<button class="wc${sel.has(x.w) ? " on" : ""}" data-w="${esc(x.w)}" title="${esc(x.m)}">
+      <span class="ww">${esc(x.s)}</span><span class="wr">${esc(x.m)}</span></button>`).join("") : `<p class="hint">Every ${lv} hiragana word is known. 🎉</p>`;
+    $("#kcList", p).querySelectorAll(".wc").forEach(b => b.onclick = e => { e.stopPropagation(); const w = b.dataset.w; sel.has(w) ? sel.delete(w) : sel.add(w); b.classList.toggle("on", sel.has(w)); upd(); });
+    $("#kcAll", p).textContent = ws.length && ws.every(x => sel.has(x.w)) ? "Select none" : "Select all";
+  };
+  p.querySelectorAll("#kcLv button").forEach(b => b.onclick = e => { e.stopPropagation(); lv = b.dataset.lv; draw(); });
+  $("#kcAll", p).onclick = e => { e.stopPropagation(); const ws = list(), all = !ws.every(x => sel.has(x.w)); ws.forEach(x => all ? sel.add(x.w) : sel.delete(x.w)); draw(); upd(); };
+  $("#kcNo", p).onclick = closePop;
+  $("#kcGo", p).onclick = async e => {
+    e.stopPropagation();
+    const words = [...sel];
+    await api("/api/words/bulk", {words, state: "known"});
+    d.words.forEach(x => { if (sel.has(x.w)) x.known = true; });
+    sel.clear(); upd(); draw();
+    p.querySelectorAll("#kcLv button").forEach(b => b.querySelector(".hint").textContent = d.words.filter(x => x.lv === b.dataset.lv && !x.known).length);
+    toast(`✓ ${words.length} hiragana word${words.length > 1 ? "s" : ""} marked known`);
+    loadStatus();
+  };
+  draw();
+}
+document.addEventListener("click", e => { const b = e.target.closest("#kanaCheckBtn"); if (b) { e.stopPropagation(); kanaCheck(b); } });
 function bindEndRead() {
   const b = $("#readBtn2"); if (b) b.onclick = markRead;
   $("#wcBtn")?.addEventListener("click", e => { e.stopPropagation(); wordCheck(e.currentTarget, null, cur.kind === "book" ? "this chapter" : "this text"); });
@@ -7309,7 +7356,7 @@ function wordPop(wEl) {
   { const sEl = wEl.closest(".s"), i = sEl ? +sEl.dataset.i : null;      // remember what you look up
     api("/api/lookup", {word: t.w || t.s, surface: t.s, reading: t.r, text_id: cur.id, chapter: cur.chapter || 0, idx: i,
       sentence: i != null ? cur.sentences[i].text : ""}).catch(() => {}); }
-  if (t.kana) {
+  if (t.kana && !t.track) {
     const p = placePop(wEl, `${gramRows(wEl)}<div class="big">${esc(t.s)}${sayBtn}${wordLv(t)}</div>${t.d && t.d !== t.s ? `<div class="rd">${esc(t.d)}</div>` : ""}
       <div class="defs"><div class="ld sm"><i class="spin"></i></div></div>`);
     bindSay(p, t); bindGramRows(p);
@@ -7317,7 +7364,10 @@ function wordPop(wEl) {
   }
   const kanjiWord = ["candidate", "check", "growing"].includes(t.st) || t.conf;
   let status, buttons;
-  if (t.st === "candidate") {
+  if (t.track && t.st === "unknown" && !t.conf) {
+    status = ""; t._dots = dots(0, t.need || 3);
+    buttons = `<button data-a="confirm" class="primary" title="Counts 1 of 3: it asks again in about a week; 3 yeses = learned">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
+  } else if (t.st === "candidate") {
     status = ""; t._dots = dots(0, t.need);
     buttons = `<button data-a="confirm" class="primary" title="Counts 1 of 3: it asks again in about a week; 3 yeses = learned">✓ I know this</button><button data-a="known" title="Skip the weekly checks">Know it well</button>`;
   } else if (t.st === "check") {
@@ -7340,7 +7390,7 @@ function wordPop(wEl) {
   const recall = t.st === "learning";   // 🎯 a word you're learning: recall first, then reveal (others always show everything)
   const p = placePop(wEl, `${gramRows(wEl)}
     <div class="big">${esc(t.s)}${sayBtn}${t._dots ? `<span class="wdots" title="Weekly checks: 3 = learned">${t._dots}</span>` : ""}${t._forgot ? `<button data-a="forgot" class="wforgot" title="I forgot this word: furigana comes back and the checks start over">😕</button>` : ""}</div>
-    <div class="rd"${recall ? " hidden" : ""}>${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""} ${wordLv(t)}</div>
+    <div class="rd"${recall ? " hidden" : ""}>${t.track ? `${t.d && t.d !== t.s ? esc(t.d) + " · " : ""}${t.w !== t.s && t.w !== t.d ? `<span title="Same word in kanji: a mark counts for both spellings">${esc(t.w)}</span>` : ""}` : `${esc(t.r)}${t.w !== t.s ? ` · ${esc(t.w)}` : ""}`} ${wordLv(t)}</div>
     ${recall ? `<div class="row"><button data-reveal title="You've studied it: try to recall it first, then check">Show reading & meaning</button></div>` : ""}
     <div class="defs"${recall ? " hidden" : ""}><div class="ld sm"><i class="spin"></i></div></div>
     ${status}
