@@ -26,6 +26,7 @@
   --hl-strong:rgba(70,120,220,.32);--known:#4b7a4b;--pop:#fffdf9;--shadow:0 6px 24px rgba(40,30,20,.14);
   --kn:#23907a;--kn-bg:rgba(35,144,122,.13);--kn-faint:rgba(35,144,122,.4);--spark:#e0a526;
   --jp-main:#2563eb;--jp-main-bg:#e8efff;--jp-other:#b45309;--g-n2:#7c3aed;--g-n1:#dc2626;--g-n3:#1d6fd8;--g-n4:#0f8a5f;      /* Japanese in AI answers: the colours of the Anki grammar cards */
+  --h0:#ece5d9;--h1:#f0c9ad;--h2:#e0a07a;--h3:#c8744a;--h4:#a8502a;--l5:#cfe3d4;--l4:#9cc7aa;--l3:#6aa882;--l2:#3f875f;--l1:#22603f;--lis-ja:#2f6fb5;--lis-ot:#1fa890;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
@@ -33,6 +34,7 @@
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
   --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;--g-n3:#6fb2ff;--g-n4:#5fd3a0;
+  --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;--l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;--lis-ja:#5a86d8;--lis-ot:#1fa28c;
 }}
 :root[data-theme="dark"]{
   --bg:#17181b;--panel:#1f2125;--fg:#e6e1d8;--muted:#978f84;--faint:#4a4740;--line:#2d2f34;
@@ -40,7 +42,9 @@
   --hl-strong:rgba(110,160,255,.34);--known:#86b886;--pop:#24262b;--shadow:0 6px 24px rgba(0,0,0,.5);
   --kn:#5fd4b6;--kn-bg:rgba(95,212,182,.13);--kn-faint:rgba(95,212,182,.35);--spark:#ffd35c;
   --jp-main:#7aa7ff;--jp-main-bg:#1d2a45;--jp-other:#f5b454;--g-n2:#b59cff;--g-n1:#ff7b7b;--g-n3:#6fb2ff;--g-n4:#5fd3a0;
+  --h0:#26282d;--h1:#4a3426;--h2:#7a4d33;--h3:#b06a43;--h4:#e0905f;--l5:#2c4636;--l4:#3c6a4f;--l3:#549069;--l2:#78b48c;--l1:#a6d6b4;--lis-ja:#5a86d8;--lis-ot:#1fa28c;
 }
+#dashView .title{display:flex;align-items:baseline;gap:10px}#dashView .title .sp{flex:1}#dashView .dashweek{font:400 13px -apple-system,sans-serif}#dashView .title .hint{font:400 12px -apple-system,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
 button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
@@ -454,7 +458,18 @@ ruby rt{font-size:.5em;color:var(--muted);font-family:"Hiragino Sans",sans-serif
 .ctl:hover+.s,.ctl.on+.s,.ctl.menuon+.s{background:var(--hl)}
 .ctl.menuon{opacity:1}
 .ctl .b.menu{font-size:13px;padding:0 4px}
-body.shadowing .ctl{opacity:.85}body.shadowing .ctl .b.menu{display:inline-grid;place-items:center;width:18px;height:18px;padding:0;font-size:0;vertical-align:.15em}body.shadowing .ctl .b.menu::before{content:"▶";font-size:11px;line-height:1;color:var(--muted)}
+body.shadowing .ctl{opacity:.9}
+/* ▶ in a double ring (brown outside, dark inside), clear of the text on both sides */
+body.shadowing .ctl .b.menu,.shic{position:relative;display:inline-block;box-sizing:border-box;width:22px;height:22px;padding:0;font-size:0;border-radius:50%;
+  background:var(--pop);border:2px solid var(--accent);box-shadow:inset 0 0 0 1.5px var(--pop),inset 0 0 0 3px var(--fg);vertical-align:baseline}
+body.shadowing .ctl .b.menu{margin:0 9px 0 10px;top:-16px}body.shadowing .ctl .b.menu:hover{background:var(--panel)}
+body.shadowing .ctl .b.menu::before,.shic::before{content:"";position:absolute;left:50%;top:50%;width:7px;height:8px;transform:translate(-38%,-50%);
+  background:var(--fg);clip-path:polygon(0 0,100% 50%,0 100%)}
+body.shadowing:not(.shpaused) .ctl:has(+ .s.playing) .b.menu::before,.shic.pause::before{width:7px;height:8px;transform:translate(-50%,-50%);
+  clip-path:none;background:linear-gradient(90deg,var(--accent) 0 35%,transparent 35% 65%,var(--accent) 65%)}
+body.shadowing .ctl:has(+ .s.playing) .b.menu{border-color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--pop),inset 0 0 0 3px var(--accent)}
+body.shadowing.shpaused .ctl:has(+ .s.playing) .b.menu::before{background:var(--accent)}
+#shmk button[data-sh=toggle]{display:inline-flex;align-items:center;gap:6px}#shmk .shic{width:20px;height:20px;vertical-align:middle}
 body.shadowing .ctl:has(+ .s.playing) .b.menu::before{color:var(--accent)}
 #shmk{position:absolute;z-index:44;display:flex;gap:4px;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:var(--shadow);transition:top .2s}
 #shmk button{font-size:13px;padding:3px 9px;white-space:nowrap}#shmk button.on{border-color:var(--accent);color:var(--accent)}
@@ -2363,6 +2378,42 @@ async function loadKnownChart(range = knownRange) {
   function bindKr() { box.querySelectorAll(".kr button").forEach(b => b.onclick = () => loadKnownChart(+b.dataset.r)); }
 }
 
+// 📊 the Stats dashboard inside the app: stats.html's code and styles, scoped to #dashView, with the app's own
+// panel, title and buttons around it (one front end, whatever the data comes from)
+let DASH_CSS = null;
+function scopeCss(css, scope) {
+  const sh = new CSSStyleSheet(); sh.replaceSync(css);
+  const drop = s => /^(:root|\*|html|body|\.wrap|header|a|button|button:hover|h2|\.hint|#sideShow|#sdrawer|#sdNow|body\.sdopen|#toast|\.toast)(\b|$|[\s:.\[])/.test(s);
+  const walk = rules => [...rules].map(r => {
+    if (r instanceof CSSStyleRule) {
+      const sels = r.selectorText.split(",").map(x => x.trim()).filter(x => !drop(x));
+      return sels.length ? sels.map(x => scope + " " + x).join(",") + "{" + r.style.cssText + "}" : "";
+    }
+    if (r instanceof CSSMediaRule) { const inner = walk(r.cssRules); return inner ? `@media ${r.conditionText}{${inner}}` : ""; }
+    if (r instanceof CSSKeyframesRule) return r.cssText;
+    return "";
+  }).join("\n");
+  return walk(sh.cssRules);
+}
+async function showDash() {
+  leaveViews(); history.replaceState(null, "", "#dash");
+  const v = $("#view");
+  v.innerHTML = `<h2 class="title">📊 Stats</h2>${loadingHTML()}`;
+  const html = await fetch("/stats").then(r => r.ok ? r.text() : null).catch(() => null);
+  if (!html) { v.innerHTML = `<h2 class="title">📊 Stats</h2>` + offlineHTML("Your full stats are on the Mac, which can't be reached right now. They catch up as soon as it's back.", ""); return offlineWire(); }
+  if (location.hash !== "#dash") return;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  if (!DASH_CSS) {
+    DASH_CSS = scopeCss(doc.querySelector("style")?.textContent || "", "#dashView");
+    const s = document.createElement("style"); s.id = "dashCss"; s.textContent = DASH_CSS; document.head.appendChild(s);
+  }
+  v.innerHTML = `<div id="dashView"><h2 class="title">📊 Stats <span class="hint" id="asof"></span><span class="sp"></span><a href="#stats" class="dashweek">This week ›</a></h2>
+    <div class="tiles" id="tiles">${loadingHTML()}</div><div class="detail" id="detail" hidden></div><div id="tip" hidden></div></div>`;
+  const code = [...doc.querySelectorAll("script")].map(s => s.textContent).find(t => t.includes("let D = {}"));
+  if (!code) return;
+  window.YOMU_EMBED = true;
+  const s = document.createElement("script"); s.textContent = "(function(){" + code + "\n})();"; document.body.appendChild(s); s.remove();
+}
 async function showStats() {
   leaveViews(); history.replaceState(null, "", "#stats");
   $("#view").innerHTML = `<h2 class="title">📊 Stats</h2>${loadingHTML()}`;
@@ -2380,7 +2431,7 @@ async function showStats() {
   const card = (label, x, y) => `<div class="kpi"><div class="k">${label}</div><div class="v">${n(x)}</div><div class="d">${delta(x, y)} <span>last week ${n(y)}</span></div></div>`;
   const byDay = {}; d.log.forEach(r => (byDay[r.d] ||= []).push(r));
   $("#view").innerHTML = `
-    <h2 class="title">📊 Stats <a href="/stats" target="yomu-stats" style="font-size:13px;font-weight:400;margin-left:8px">Open the dashboard ↗</a></h2>
+    <h2 class="title">📊 Stats <a href="#dash" style="font-size:13px;font-weight:400;margin-left:8px">Full dashboard ›</a></h2>
     <div class="consist">Consistently reading: <b>${st.consistent_level ? "≈" + st.consistent_level : "—"}</b> <span>· goal N2 · ${st.consistent_level ? "the hardest level that's at least a quarter of your last 30 days" : "read 50+ sentences to see it"}</span></div>
     <h3 class="sub">Calendar</h3>
     <div id="calBox">${loadingHTML()}</div>
@@ -2933,7 +2984,7 @@ function stopShadow() {
   const s = shadow; shadow = null;
   s.audio?.pause(); clearTimeout(s.timer);
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
-  document.body.classList.remove("shadowing");
+  document.body.classList.remove("shadowing", "shpaused");
   $("#shmk")?.remove(); $("#shpv")?.remove();
   if (s.gram && s.gram.join() !== [showN1, showN2, showN3, showN4].join()) { [showN1, showN2, showN3, showN4] = s.gram; applyGrammarMarks(); }
   $("#shcfg")?.remove(); clearInterval(s.cd);
@@ -2996,7 +3047,8 @@ function shMarker() {
   if (!el || !box) { $("#shmk")?.remove(); return; }
   let m = $("#shmk");
   if (!m) { m = document.createElement("div"); m.id = "shmk"; document.body.appendChild(m); }
-  m.innerHTML = `<button data-sh="toggle" class="primary">${shadow.paused ? "▶ Resume" : "⏸ Pause"}</button><button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
+  document.body.classList.toggle("shpaused", !!shadow.paused);
+  m.innerHTML = `<button data-sh="toggle" class="primary"><i class="shic${shadow.paused ? "" : " pause"}"></i>${shadow.paused ? "Resume" : "Pause"}</button><button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
     <button data-sh="cfg" class="${$("#shcfg") ? "on" : ""}" title="Shadowing settings: time to the next sentence, pause length, grammar preview">⋯</button>`;
   const r = el.getClientRects()[0] || el.getBoundingClientRect(), t = box.getBoundingClientRect();
   m.classList.toggle("dockb", t.left < m.offsetWidth + 24);          // no room on the left (phone): a bar at the bottom
@@ -3061,7 +3113,8 @@ document.addEventListener("click", e => {
     return;
   }
   const ctl = shadow && e.target.closest(".ctl .b");
-  if (ctl) { e.stopPropagation(); e.preventDefault(); shJump(+ctl.parentElement.dataset.i); }
+  if (ctl) { e.stopPropagation(); e.preventDefault(); const i = +ctl.parentElement.dataset.i;
+    if (i === shadow.i && ctl.parentElement.nextElementSibling?.classList.contains("playing")) { shToggle(); shMarker(); } else shJump(i); }
 }, true);
 
 // ------------------------------------------------------------ milestones
@@ -7524,7 +7577,7 @@ if (window.YomuNative) { document.documentElement.classList.add("native"); setTi
 $("#newBtn").onclick = showNew;
 $("#nhkBtn").onclick = () => showArticles();
 $("#gramBtn").onclick = () => showGrammarMeet();
-$("#statsBtn").onclick = () => { location.href = "/stats"; };   // same tab: the Stats page has the ☰ menu to come back
+$("#statsBtn").onclick = () => showDash();        // 📊 inside the app, same panel as everything else
 $("#savedBtn").onclick = () => showSaved();
 $("#wordsBtn").onclick = () => showWords();
 $("#watchBtn").onclick = () => showWatch();
@@ -7545,6 +7598,7 @@ addEventListener("hashchange", () => {
   const h = location.hash, m = h.match(/^#t(\d+)/);
   if (h === "#nhk" && !inNHK) showNHK();
   else if (h === "#stats" && !$("#calBox")) showStats();
+  else if (h === "#dash" && !$("#dashView")) showDash();
   else if (h === "#saved" && !$("#savedView")) showSaved();
   else if (h === "#words" && !$("#wordsView")) showWords();
   else if (h.startsWith("#words=")) showWords([+h.slice(7)]);
@@ -7568,6 +7622,7 @@ addEventListener("hashchange", () => {
   if (location.hash.startsWith("#play=")) return playMedia(+location.hash.slice(6));
   if (location.hash === "#nhk") return showNHK();
   if (location.hash === "#stats") return showStats();
+  if (location.hash === "#dash") return showDash();
   if (location.hash === "#saved") return showSaved();
   if (location.hash === "#words") return showWords();
   if (location.hash.startsWith("#words=")) return showWords([+location.hash.slice(7)]);

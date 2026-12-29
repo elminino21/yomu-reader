@@ -205,11 +205,12 @@ function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = 
   tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + "px"; tip.style.top = Math.max(8, e.clientY - h - 10) + "px"; }
 const hideTip = () => tip.hidden = true;
 
+const EMBED = !!window.YOMU_EMBED;    // shown inside the app (#dash): no menu of its own, tabs not in the URL
 // light / dark is set in the reader's ⚙ Settings → Theme
-if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = "dark";
+if (!EMBED && !document.documentElement.dataset.theme) document.documentElement.dataset.theme = "dark";
 
 // ☰ "Reading now" at the bottom of the menu, the same list as the reader's panel (in-progress books, then manga)
-fetch("/api/texts").then(r => r.json()).then(items => {
+if (!EMBED) fetch("/api/texts").then(r => r.json()).then(items => {
   const li = i => {
     const pct = i.sentences ? Math.round(i.read_unique / i.sentences * 100) : 0;
     const meta = i.kind === "manga" ? `📚 vol ${i.chapter + 1}/${i.chapters}${i.pages ? ` · p.${i.page + 1}/${i.pages}` : ""} · ${pct}%`
@@ -227,7 +228,7 @@ fetch("/api/texts").then(r => r.json()).then(items => {
 }).catch(() => {});
 
 let D = {};       // loaded data
-let tab = location.hash.slice(1) || "exam";        // 🎯 the exam plan is the card Stats opens on
+let tab = EMBED ? store.get("dashTab", "exam") : (location.hash.slice(1) || "exam");        // 🎯 the exam plan is the card Stats opens on
 
 async function load() {
   const [stats, summary, daily, known, kanji] = await Promise.all([
@@ -258,7 +259,7 @@ function renderTiles() {
     ...(D.listen ? [["listening", "🎧 Listening today", fmtMin(D.listen.today.seconds, true), `${fmtMin(D.listen.week.seconds)} this week · not counted as reading`, ""]] : []),
   ];
   $("#tiles").innerHTML = tiles.map(([id, k, v, d, extra]) => `<button class="tile${id === tab ? " on" : ""}${id === "listening" ? " lis" : ""}" data-t="${id}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div>${extra}</button>`).join("");
-  $("#tiles").querySelectorAll(".tile").forEach(t => t.onclick = () => { tab = t.dataset.t; store.set("dashTab", tab); history.replaceState(null, "", "#" + tab); renderTiles(); renderDetail(); });
+  $("#tiles").querySelectorAll(".tile").forEach(t => t.onclick = () => { tab = t.dataset.t; store.set("dashTab", tab); if (!EMBED) history.replaceState(null, "", "#" + tab); renderTiles(); renderDetail(); });
 }
 
 function renderDetail() {
