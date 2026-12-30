@@ -950,6 +950,30 @@ def _hot():
 ROW_KEYS = ("id", "struct", "frame_struct", "title", "meaning", "level", "lvguess", "sources", "n", "books", "per10k", "in_deck", "candidate", "frame")
 
 
+QC_LV = {"N5": 0, "N4": 1, "N3": 2, "N2": 3}
+
+
+def qc_order(rows):
+    """"Do you know these?": N5, N4, N3 (every one), then N2 ones found in your books; each level most frequent first.
+    Sets r["qc"] = position (0-based) on those rows, None on the rest."""
+    pick = [r for r in rows if r.get("level") in QC_LV and (r["level"] != "N2" or r.get("books"))]
+    pick.sort(key=lambda r: (QC_LV[r["level"]], -(r.get("per10k") or 0), -(r.get("books") or 0), r["id"]))
+    for r in rows:
+        r["qc"] = None
+    for i, r in enumerate(pick):
+        r["qc"] = i
+    return pick
+
+
+def learn_tier(r, total_books):
+    """To learn order: ✗ not yet first, then unmarked N3/N2 patterns used in many of your books, then the rest."""
+    if r.get("notyet"):
+        return 0
+    if not r.get("known") and r.get("level") in ("N3", "N2") and (r.get("books") or 0) >= max(3, 0.02 * total_books):
+        return 1
+    return 2
+
+
 def listing():
     a = assemble()
     recent, reading = _hot()
@@ -958,10 +982,15 @@ def listing():
     for e in a["entries"]:
         r = {k: e.get(k) for k in ROW_KEYS}
         r.update(score=score(e, a["total_books"], recent | reading), npts=len(e["points"]),
-                 star=any(k in mk["star"] for k in e["aliases"]), known=any(k in mk["known"] for k in e["aliases"]))
+                 star=any(k in mk["star"] for k in e["aliases"]), known=any(k in mk["known"] for k in e["aliases"]),
+                 notyet=any(k in mk["notyet"] for k in e["aliases"]))
         out.append(r)
-    out.sort(key=lambda x: -x["score"])
-    return {"patterns": out, "status": status(), "total_books": a["total_books"]}
+    for r in out:
+        r["tier"] = learn_tier(r, a["total_books"])
+    out.sort(key=lambda x: (x["tier"], -x["score"]))
+    qc = qc_order(out)
+    return {"patterns": out, "status": status(), "total_books": a["total_books"],
+            "qc": {"total": len(qc), "done": sum(1 for r in qc if r["known"] or r["notyet"])}}
 
 
 def find(pid_):
@@ -1026,7 +1055,8 @@ def page(pid_, offset=0, limit=40):
     a = assemble()
     out = {k: v for k, v in e.items() if k not in ("tids", "examples", "aliases")}
     out.update(score=score(e, a["total_books"], recent | reading), star=any(k in mk["star"] for k in e["aliases"]),
-               known=any(k in mk["known"] for k in e["aliases"]), examples=uniq[offset:offset + limit],
+               known=any(k in mk["known"] for k in e["aliases"]), notyet=any(k in mk["notyet"] for k in e["aliases"]),
+               examples=uniq[offset:offset + limit],
                ex_total=len(uniq), offset=offset, sentences=a["sentences"], total_books=a["total_books"])
     if e.get("frame_id"):
         try:
@@ -1040,17 +1070,23 @@ def page(pid_, offset=0, limit=40):
 
 
 def mark(pid_, kind, on):
-    if kind not in ("star", "known"):
+    """kind: star (☆ shortlist) · known (✓) · notyet (✗ from "Do you know these?"; boosted in To learn).
+    known and notyet exclude each other."""
+    if kind not in ("star", "known", "notyet"):
         raise ValueError("kind")
     e = find(pid_)
     if not e:
         return {"error": "no such pattern"}
     keys = e["aliases"]
+    kinds = [kind] + ([{"known": "notyet", "notyet": "known"}[kind]] if on and kind != "star" else [])
     with S.db() as c:
-        c.executemany("DELETE FROM pattern_marks WHERE key=? AND kind=?", [(k, kind) for k in keys])
+        c.executemany("DELETE FROM pattern_marks WHERE key=? AND kind=?", [(k, kd) for k in keys for kd in kinds])
         if on:
             c.execute("INSERT OR REPLACE INTO pattern_marks(key, kind, ts) VALUES(?,?,?)", (keys[0], kind, time.time()))
-    return {"ok": True, kind: bool(on)}
+    out = {"ok": True, kind: bool(on)}
+    if len(kinds) > 1:
+        out[kinds[1]] = False
+    return out
 
 
 def route(h, method, p, q):
@@ -1061,7 +1097,10 @@ def route(h, method, p, q):
         return h.send(200 if d else 404, d or {"error": "no such pattern"}) or True
     if p == "/api/grammar/patterns/mark" and method == "POST":
         b = h.body()
-        return h.send(200, mark(b.get("id") or "", b.get("kind") or "", bool(b.get("on")))) or True
+        try:
+            return h.send(200, mark(b.get("id") or "", b.get("kind") or "", bool(b.get("on")))) or True
+        except ValueError:
+            return h.send(400, {"error": "unknown mark kind"}) or True
     if p == "/api/grammar/patterns/rebuild" and method == "POST":
         import jobs
         b = h.body()

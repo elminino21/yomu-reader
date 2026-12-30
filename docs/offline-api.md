@@ -165,6 +165,7 @@ shape matters because the UI reads fields from it.
 | (manga only) page read | `POST /api/texts/<tid>/read` | `{chapter, idx: [ints]}` | same |
 | word lookup log | `POST /api/lookup` | see §3 | `{"ok": true}` |
 | 🎧 listening log (read-along / 🗣 shadow sentences heard; batched every ~20 s and on pause / close) | `POST /api/listen` | `{items: [{uid, kind: "readalong"\|"shadow", text_id, chapter, idx, seconds, ts, src}]}` | `{"ok": true}` — the page also keeps unsent items in its own localStorage outbox and resends them (items dedupe by `uid`), so a 503 loses nothing |
+| 🗣 Try it: a sentence to check on a 🧩 pattern page | `POST /api/grammar/pattern/check` | `{uid, id, prompt, answer, spoken, ts}` | **don't queue it in the shell, answer 503**: the page keeps the attempt in its localStorage outbox (`ptQ`) until the Mac answers 200 (dedupe by `uid`), resends every 30 s / on `online`, then polls `GET /api/grammar/pattern/practice?id=` for the verdict. Pattern pages (`ppc:<id>`) and their prompts (`ppp:<id>`) are kept in localStorage for offline viewing |
 
 Note `sendBeacon` sends `Content-Type: application/json` as a Blob POST; `shouldInterceptRequest` can't read POST
 bodies on Android — the app needs the usual workaround (a JS shim that mirrors `fetch`/`sendBeacon` bodies to the
