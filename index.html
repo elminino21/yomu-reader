@@ -6942,7 +6942,7 @@ async function openGrammar(i, btn) {
   panel.className = "gpanel"; panel.dataset.si = i;     // its sentence (the grammar page's "back to the book" uses it)
   panel.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
   if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
-  else $("#s" + i).closest("p").after(panel);
+  else { $("#s" + i).closest("p").after(panel); keepInView(panel); }
   await fillGrammar(i, panel);
 }
 
@@ -7170,6 +7170,21 @@ function mdLite(t) {
   if (ul) out.push("</ul>");
   return out.join("");
 }
+// an inline panel opened under a sentence low on the screen: scroll just enough that it's on screen (its head stays
+// visible), again as its first answers make it taller, until you scroll yourself
+function keepInView(panel) {
+  let user = false;
+  const mark = () => { user = true; };
+  addEventListener("wheel", mark, {passive: true, once: true}); addEventListener("touchmove", mark, {passive: true, once: true});
+  const fit = () => {
+    if (user || !panel.isConnected || panel.classList.contains("enl")) return;
+    const vh = window.visualViewport ? visualViewport.height : innerHeight, r = panel.getBoundingClientRect();
+    const by = Math.min(r.bottom - vh + 12, r.top - 60);
+    if (by > 4) scrollBy({top: by, behavior: "smooth"});
+  };
+  requestAnimationFrame(fit);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(fit)); ro.observe(panel); setTimeout(() => ro.disconnect(), 20000); }
+}
 function openAI(i, mode) {
   closeGrammar(); closePop();
   const s = cur.sentences[i], key = `${cur.id}:${cur.chapter || 0}:${i}`;
@@ -7177,7 +7192,7 @@ function openAI(i, mode) {
   const panel = document.createElement("div");
   panel.className = "gpanel aipanel";
   if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
-  else $("#s" + i).closest("p").after(panel);
+  else { $("#s" + i).closest("p").after(panel); keepInView(panel); }
   $("#s" + i).classList.add("resumed");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="big" title="Read the tutor in a big window (Esc to shrink it back)">⤢ Enlarge</button><button class="x">Close</button></div>
@@ -7974,7 +7989,7 @@ setTimeout(async () => {
 // ------------------------------------------------------------ popovers (word / kanji)
 let pop = null;
 function closePop() {
-  pop?.remove(); pop = null;
+  pop?._unanchor?.(); pop?.remove(); pop = null;
   document.querySelectorAll(".trfocus").forEach(e => e.classList.remove("trfocus"));
   document.querySelectorAll(".ctl.menuon").forEach(e => e.classList.remove("menuon"));
 }
@@ -8096,10 +8111,36 @@ function placePop(el, html) {
     pop.style.maxHeight = (r.top - 16) + "px"; pop.style.overflow = "auto";
     return pop;
   }
-  const left = Math.min(scrollX + r.left, scrollX + innerWidth - pop.offsetWidth - 12);
-  pop.style.left = Math.max(8, left) + "px";
-  pop.style.top = (scrollY + r.bottom + 6) + "px";
+  anchorPop(pop, el);
   return pop;
+}
+// keep a pop next to its word / sentence and inside what you can see: below it, or above when there's no room below
+// (the side is chosen once, so it doesn't jump); taller than the room → it scrolls inside; follows its content as it
+// grows (definitions loading, buttons enabled) and the phone keyboard / visual viewport
+function anchorPop(p, el) {
+  let side = null;
+  const place = () => {
+    if (!p.isConnected || !el.isConnected) return;
+    const vv = window.visualViewport, vh = vv ? vv.height : innerHeight, vw = vv ? vv.width : innerWidth;
+    const oy = vv ? vv.offsetTop : 0, ox = vv ? vv.offsetLeft : 0;
+    const r = el.getBoundingClientRect();
+    p.style.maxHeight = ""; p.style.overflowY = "";
+    const h = p.offsetHeight, w = p.offsetWidth;
+    const below = vh + oy - r.bottom - 14, above = r.top - oy - 14;
+    if (!side) side = h <= below || below >= above ? "below" : "above";
+    const room = Math.max(120, side === "below" ? below : above);
+    if (h > room) { p.style.maxHeight = room + "px"; p.style.overflowY = "auto"; }
+    const ph = Math.min(h, room);
+    const top = side === "below" ? r.bottom + 6 : r.top - 6 - ph;
+    p.style.top = (scrollY + Math.max(oy + 6, top)) + "px";
+    p.style.left = (scrollX + Math.max(ox + 8, Math.min(r.left, ox + vw - w - 8))) + "px";
+  };
+  place();
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(place)); ro.observe(p); p._ro = ro; }
+  const vvf = () => place();
+  window.visualViewport?.addEventListener("resize", vvf);
+  p._unanchor = () => { p._ro?.disconnect(); window.visualViewport?.removeEventListener("resize", vvf); };
+  p._place = place;
 }
 
 function tokenFor(wEl) {          // null for a word outside a sentence of the open text (e.g. ⚙ Settings' sample line)
@@ -8567,12 +8608,11 @@ function drawKanji(root, paths) {
 
 function placeKanji(p, kEl) {
   if (kanjiBig) {   // big: centred panel on screen
+    p._unanchor?.(); p._unanchor = null; p.style.maxHeight = ""; p.style.overflowY = "";
     p.style.left = Math.max(8, scrollX + (innerWidth - p.offsetWidth) / 2) + "px";
     p.style.top = (scrollY + Math.max(16, (innerHeight - p.offsetHeight) / 2)) + "px";
   } else {
-    const r = kEl.getBoundingClientRect();
-    p.style.left = Math.max(8, Math.min(scrollX + r.left, scrollX + innerWidth - p.offsetWidth - 12)) + "px";
-    p.style.top = (scrollY + r.bottom + 6) + "px";
+    p._unanchor?.(); anchorPop(p, kEl);
   }
 }
 
