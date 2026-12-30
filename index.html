@@ -790,7 +790,43 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .bwcard .row{justify-content:center;gap:8px;margin-top:8px}
 .bki b{font:600 24px "Hiragino Mincho ProN",serif;cursor:pointer}.bki .m{flex:1;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bki .n{font-size:11px;color:var(--muted)}.bki.done{opacity:.5}.bki button{padding:2px 8px;font-size:12px}
-.gsearch{margin:8px 0 18px}.gsearch input{width:100%;box-sizing:border-box;font-size:17px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.gsearch{margin:8px 0 18px}.gsearch input{width:100%;box-sizing:border-box;font-size:17px;padding:10px 14px 10px 42px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+/* search boxes: a Material search glyph inside the left of the input */
+.srchbox{position:relative;display:block}.srchbox .srch-ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.srchbox input{width:100%;box-sizing:border-box;padding-left:42px}.srchbox.sm .srch-ic{left:9px;width:18px;height:18px}.srchbox.sm input{padding-left:34px}
+.gsr-r.kb{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+/* 📚 all grammar N5→N1 (levels → lessons) and 🧩 sentence patterns */
+#gmeet .gmmodes,#gmeet .splv{flex-wrap:wrap}#gmeet .gmmodes{margin:4px 0 12px}
+.cmp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 10px}.cmp-bar .srchbox{flex:1 1 220px}
+.cmp-bar input{font-size:15px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);margin:0}
+.foldbtns{display:flex;gap:6px;margin-left:auto}.foldbtns button{font-size:12.5px;padding:4px 10px;border-radius:999px;margin:0}
+.cmp details>summary,.spw details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cmp details>summary::-webkit-details-marker,.spw details>summary::-webkit-details-marker{display:none}
+.cmp details>summary::before,.spw details>summary::before{content:"▸";color:var(--muted);font-size:12px;width:12px;flex:none;transition:transform .15s}
+.cmp details[open]>summary::before,.spw details[open]>summary::before{transform:rotate(90deg)}
+.cmp-lv{--gc:var(--accent);border:1px solid var(--line);border-left:4px solid var(--gc);border-radius:10px;margin:0 0 10px;background:var(--panel)}
+.cmp-lv[data-lv="N5"]{--gc:#4caf7a}.cmp-lv[data-lv="N4"]{--gc:#3fa7c9}.cmp-lv[data-lv="N3"]{--gc:#7b8cf0}.cmp-lv[data-lv="N2"]{--gc:#c07ae6}.cmp-lv[data-lv="N1"]{--gc:#e8697a}
+.cmp-lv>summary{padding:10px 12px}.cmp-h{font-size:19px;color:var(--gc)}.cmp .cnt{font-size:12px;color:var(--muted)}
+.cmp-ls{border-top:1px solid var(--line);background:var(--bg)}.cmp-ls>summary{padding:8px 12px 8px 22px;font-size:14px}
+.cmp-ls .prev{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font:14px "Hiragino Mincho ProN",serif}
+.cmp-ls .gmlist{padding:0 8px 6px 30px}.cmp-n{font-size:11px;color:var(--muted);min-width:2.2em;text-align:right}
+.spw .sp-th{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--panel)}.sp-th>summary{padding:10px 12px;font-size:16px}
+.spc{border-top:1px solid var(--line);background:var(--bg)}.spc>summary{padding:9px 12px 9px 22px}.spc .spt{font-weight:600;font-size:15px}
+.spb{padding:2px 16px 14px 34px;font-size:15px;line-height:1.6}
+.sps{font:600 19px/2.1 "Hiragino Mincho ProN","Yu Mincho",serif;margin:4px 0 6px}.sps .fx{white-space:pre-wrap}
+.slot{display:inline-block;font:600 12.5px/1.5 -apple-system,system-ui,sans-serif;padding:1px 8px;border-radius:7px;margin:0 2px;vertical-align:.15em;border:1px solid var(--sc);color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent)}
+.slot.s0{--sc:#3f8fd8}.slot.s1{--sc:#d0782f}.slot.s2{--sc:#2e9e6a}.slot.s3{--sc:#b55bd6}.slot.s4{--sc:#c9455a}.slot.s5{--sc:#8a8a2a}
+.spl{list-style:none;padding:0;margin:4px 0 10px;font-size:13.5px;color:var(--muted)}.spl li{margin:3px 0}.spl .slot{margin-left:0}
+.spx{margin:6px 0 10px}.spm .ex,.spb .ex{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);font:17px/1.6 "Hiragino Mincho ProN",serif}
+.spb .ex small{display:block;font:13px -apple-system,sans-serif;color:var(--muted)}.spb .gsec{margin-top:12px}.spb .rel{margin-top:10px}
+.splv{margin:0}
+.cmp [hidden],.gpsearch [hidden],#gsr[hidden]{display:none!important}
+/* point page: search in the top bar */
+.gpbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.gpsearch{position:relative}
+.gps-btn{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;color:var(--muted)}
+.gpsearch.on{flex:1 1 260px;max-width:460px}.gps-in input{font-size:15px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);margin:0}
+.gps-res{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:60vh;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);font-size:15px;line-height:1.4}
+@media (max-width:640px){.spb{padding:2px 10px 12px 14px}.cmp-ls .gmlist{padding:0 4px 6px 8px}.cmp-ls>summary,.spc>summary{padding-left:12px}.sps{font-size:17px}.foldbtns{margin-left:0}.gpsearch.on{flex-basis:100%;max-width:none}}
 .gmh{margin:14px 0 4px;font-size:15px}.xtag.intag{border-style:solid;border-color:var(--known);color:var(--known)}
 .xtag.pattag{border-style:solid;opacity:.75}
 .gsw{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:500 12px -apple-system,sans-serif;color:var(--muted);margin:0 6px;vertical-align:middle;user-select:none}
@@ -3389,51 +3425,193 @@ async function showCharacters() {
   if (r.error || !r.data) { box.innerHTML = `<p class="hint">Couldn't list them: ${esc(r.error || "no answer")}</p>`; return; }
   box.innerHTML = whoHTML(r.data) + `<p class="hint">Only from the chapters you've read (up to this one). Made by Claude, so a reading can be off.</p>`;
 }
-// 📈 the N1/N2 grammar you actually meet: across the library, how you feel about each point
-const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null};
+// 📈 Grammar: the points you meet across the library · 📚 every point N5→N1 in lessons · 🧩 sentence patterns (文型)
+const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null, mode: store.get("gmMode", "meet"), cq: "", spLv: store.get("gmSpLv", "")};
+const SEARCH_SVG = `<svg class="srch-ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>`;
+const srchInput = (id, ph, val = "", cls = "") => `<span class="srchbox ${cls}">${SEARCH_SVG}<input${id ? ` id="${id}"` : ""} type="search" placeholder="${ph}" value="${esc(val)}" autocomplete="off" spellcheck="false"></span>`;
+const gsRowHTML = p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag">reference</span>` : p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`;
+// one grammar search for the Grammar page and the point pages: typing searches, ↑/↓ move, Enter opens, a click opens
+function grammarSearch(input, out, onQuery) {
+  let t = 0, sel = -1;
+  const rows = () => [...out.querySelectorAll(".gsr-r")];
+  const mark = () => rows().forEach((r, i) => r.classList.toggle("kb", i === sel));
+  const run = async () => {
+    const q = input.value.trim(); onQuery?.(q); sel = -1;
+    if (!q) { out.innerHTML = ""; out.hidden = true; return; }
+    const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(e => ({results: [], error: e.message}));
+    if (input.value.trim() !== q) return;
+    out.hidden = false;
+    out.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac or the grammar pack.</p>`
+      : r.results.length ? `<div class="gmlist">${r.results.map(gsRowHTML).join("")}</div>` : lostHTML(`No grammar point matches “${esc(q)}”.`);
+    rows().forEach(row => row.onclick = () => goGrammar(row.dataset.p));
+  };
+  input.oninput = () => { clearTimeout(t); t = setTimeout(run, 180); };
+  input.addEventListener("keydown", e => {
+    const rs = rows();
+    if (e.key === "ArrowDown" && rs.length) { e.preventDefault(); sel = Math.min(rs.length - 1, sel + 1); mark(); rs[sel].scrollIntoView({block: "nearest"}); }
+    else if (e.key === "ArrowUp" && rs.length) { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); rs[sel].scrollIntoView({block: "nearest"}); }
+    else if (e.key === "Enter" && rs.length) { e.preventDefault(); goGrammar(rs[Math.max(0, sel)].dataset.p); }
+  });
+  return {run};
+}
+// kana → romaji (Hepburn-ish), only for filtering the list by "mono no", "tara"…
+const KR = (() => {
+  const b = "あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa をo んn がga ぎgi ぐgu げge ごgo ざza じji ずzu ぜze ぞzo だda ぢji づzu でde どdo ばba びbi ぶbu べbe ぼbo ぱpa ぴpi ぷpu ぺpe ぽpo ぁa ぃi ぅu ぇe ぉo ゃya ゅyu ょyo ゔvu";
+  const m = {}; b.split(" ").forEach(x => m[x[0]] = x.slice(1));
+  return m;
+})();
+function romaji(s) {
+  s = (s || "").replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], n = s[i + 1];
+    if (c === "っ") { const r = KR[n] || ""; out += r ? (r.startsWith("ch") ? "t" : r[0]) : ""; continue; }
+    if (c === "ー") continue;
+    let r = KR[c];
+    if (r === undefined) { out += c.toLowerCase(); continue; }
+    if (n && "ゃゅょ".includes(n) && r.endsWith("i")) { r = (/^(shi|chi|ji)$/.test(r) ? r.slice(0, -1) : r.slice(0, -1) + "y") + KR[n].slice(1); i++; }
+    out += r;
+  }
+  return out;
+}
 async function showGrammarMeet() {
   leaveViews(); history.replaceState(null, "", "#grammar");
-  $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar you meet</h2>${loadingHTML()}</div>`;
+  $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar</h2>${loadingHTML()}</div>`;
+  const mode = GM.mode;
   // offline (phone app without the Mac and no saved copy): still show the search box, it works from the grammar pack
-  const d = await api("/api/grammar/library?levels=" + GM.lv).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
-  const root = $("#gmeet"); if (!root || !d) return;
+  const d = mode === "sp" ? null : await api("/api/grammar/library?levels=" + (mode === "all" ? "N1,N2,N3,N4,N5" : GM.lv)).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
+  const root = $("#gmeet"); if (!root || GM.mode !== mode) return;
+  const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
+  root.innerHTML = `<h2 class="title">📈 Grammar <a href="#grammar-checkin" class="cklink" style="font:500 14px -apple-system,sans-serif;margin-left:10px">📅 Weekly check-in${GCK.badge ? `<span class="ckbadge">${GCK.badge}</span>` : ""}</a></h2>
+    <div class="gsearch">${srchInput("gsq", "Search grammar", GM.q || "")}<div id="gsr"></div></div>
+    <div class="ltabs gmmodes">${[["meet", "📈 Grammar you meet"], ["all", "📚 All grammar N5–N1"], ["sp", "🧩 Sentence patterns"]].map(l => chip("mode", l, mode)).join("")}</div>
+    <div id="gmbody"></div>`;
+  const gs = grammarSearch($("#gsq"), $("#gsr"), q => { GM.q = q; });
+  if (GM.q) gs.run();
+  if (GM.focus !== false && mode === "meet") setTimeout(() => $("#gsq")?.focus(), 50);
+  root.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { GM.mode = b.dataset.mode; store.set("gmMode", GM.mode); showGrammarMeet(); });
+  const body = $("#gmbody");
+  if (mode === "all") return grammarCompendium(body, d);
+  if (mode === "sp") return sentencePatterns(body);
   const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.pattern && !p.hidden : GM.show === "pat" ? p.pattern : GM.show === "new" ? !p.hidden && !p.seen && p.books && !p.pattern : true)
     .filter(p => GM.show === "pat" || !p.pattern);
   const max = Math.max(1, ...d.points.map(p => p.books));
-  const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
-  root.innerHTML = `<h2 class="title">📈 Grammar <a href="#grammar-checkin" class="cklink" style="font:500 14px -apple-system,sans-serif;margin-left:10px">📅 Weekly check-in${GCK.badge ? `<span class="ckbadge">${GCK.badge}</span>` : ""}</a></h2>
-    <div class="gsearch"><input id="gsq" type="search" placeholder="🔎 Search grammar: ものの · although · mono no · にもかかわらず" value="${esc(GM.q || "")}" autocomplete="off"><div id="gsr"></div></div>
-    <h3 class="gmh">Grammar you meet</h3>
-    ${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac (search above still works once the grammar pack is on this phone)" : "the list as it was when this phone last synced with the Mac"}.</p>` : ""}
-    <p class="hint">Every N1/N2 point, ranked by how many of your books use it${d.scanned < d.total ? ` · still counting the library: ${d.scanned}/${d.total} books so far, so numbers will grow` : ""}.
-      The ones near the top are the ones that pay off. Mark what you're <b>✓ comfortable</b> with (hidden from previews), and <b>🛑 weak</b> what gives you trouble (Anki prioritizes it).
-      “not in deck” points are extras from Hanabira's free list, just so you notice them.</p>
+  body.innerHTML = `
+    ${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac" : "the list as of the last sync"}.</p>` : ""}
+    ${d.scanned < d.total ? `<p class="hint">Still counting the library: ${d.scanned}/${d.total} books.</p>` : ""}
     <div class="ltabs gmtabs">${[["N1,N2", "N1 + N2"], ["N2", "N2"], ["N1", "N1"]].map(l => chip("lv", l, GM.lv)).join("")}<span class="sp"></span>
       ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["pat", "📌 Patterns"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
-    ${GM.show === "pat" ? `<p class="hint">📌 Patterns: common chains like 〜てはいるが that books use but no JLPT list names. Found in your library or saved with 📌 in Ask AI; Claude wrote the explanations. Never in Anki or the N2 stats.</p>` : ""}
     <div class="gmlist">${pts.slice(0, 300).map(p => `<div class="gmr${GM.open === p.point ? " on" : ""}" data-p="${esc(p.point)}">
         <span class="lv">${p.level || (p.pattern ? "📌" : "")}</span><b class="pt">${esc(p.point)}</b>${p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
         <span class="mn">${esc(p.meaning || "")}</span>
         <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
         <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
         ${GM.open === p.point ? `<div class="detail gmd"></div>` : ""}`).join("") || `<p class="empty">Nothing here.</p>`}</div>`;
-  const gsq = $("#gsq"), gsr = $("#gsr"); let gst = 0;
-  const runSearch = async () => {
-    const q = gsq.value.trim(); GM.q = q;
-    if (!q) { gsr.innerHTML = ""; return; }
-    const r = await api("/api/grammar/search?q=" + encodeURIComponent(q)).catch(e => ({results: [], error: e.message}));
-    if (gsq.value.trim() !== q) return;
-    gsr.innerHTML = r.error ? `<p class="hint">📴 Grammar search needs the Mac, or the grammar pack on this phone (it downloads by itself at the next sync).</p>` : r.results.length ? `<div class="gmlist">${r.results.map(p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag" title="In your Anki grammar deck">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`).join("")}</div><div class="detail gsd" hidden></div>`
-      : lostHTML(`No grammar point matches “${esc(q)}”.`);
-    gsr.querySelectorAll(".gsr-r").forEach(row => row.onclick = () => goGrammar(row.dataset.p));
+  body.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
+  body.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
+  body.querySelectorAll(".gmr").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
+  const det = body.querySelector(".gmd"); if (det) showPoint(det, GM.open);
+}
+// open/closed <details>, remembered per key (levels, lessons, themes, patterns); expand/collapse all saves every one
+function foldWire(box, storeKey) {
+  const st = store.get(storeKey, {});
+  box.querySelectorAll("details[data-k]").forEach(dt => {
+    dt.open = !!st[dt.dataset.k];
+    dt.addEventListener("toggle", () => { if (box.dataset.filtering) return; const s = store.get(storeKey, {}); if (dt.open) s[dt.dataset.k] = 1; else delete s[dt.dataset.k]; store.set(storeKey, s); });
+  });
+  box.querySelectorAll("[data-fold]").forEach(b => b.onclick = () => {
+    const open = b.dataset.fold === "open", s = {};
+    box.querySelectorAll("details[data-k]").forEach(dt => { if (dt.closest("[hidden]")) return; dt.open = open; if (open) s[dt.dataset.k] = 1; });
+    store.set(storeKey, open ? {...store.get(storeKey, {}), ...s} : {});
+  });
+}
+const FOLD_BTNS = `<span class="foldbtns"><button data-fold="open">Expand all</button><button data-fold="close">Collapse all</button></span>`;
+// 📚 every point N5 → N1, each level in lessons of ~10 in your deck's order (like Bunpro's grammar index)
+function grammarCompendium(body, d) {
+  const LVS = ["N5", "N4", "N3", "N2", "N1"];
+  const pts = (d.points || []).filter(p => !p.pattern && LVS.includes(p.level));
+  pts.forEach((p, i) => { p._o = p.ord ?? 1e6 + i; p._r = romaji(p.point).replace(/[^a-z]/g, ""); });
+  pts.sort((a, b) => a._o - b._o);
+  const lessons = list => {           // ~10 per lesson; a short tail (under 4) joins the lesson before it
+    const out = [];
+    for (let i = 0; i < list.length; i += 10) out.push(list.slice(i, i + 10));
+    if (out.length > 1 && out[out.length - 1].length < 4) out[out.length - 2].push(...out.pop());
+    return out;
   };
-  gsq.oninput = () => { clearTimeout(gst); gst = setTimeout(runSearch, 180); };
-  if (GM.q) runSearch();
-  if (GM.focus !== false) setTimeout(() => gsq.focus(), 50);
-  root.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
-  root.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
-  root.querySelectorAll(".gmr").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
-  const det = root.querySelector(".gmd"); if (det) showPoint(det, GM.open);
+  const row = (p, n) => `<div class="gmr cmp-r" data-p="${esc(p.point)}" data-s="${esc((p.point + " " + (p.meaning || "")).toLowerCase())}" data-r="${p._r}">
+      <span class="cmp-n">${n}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.hidden ? `<span class="xtag intag">✓</span>` : ""}
+      <span class="mn">${esc(p.meaning || "")}</span>${p.books ? `<span class="n">${p.books} books</span>` : ""}</div>`;
+  body.innerHTML = `${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac" : "the list as of the last sync"}.</p>` : ""}
+    <div class="cmp-bar">${srchInput("cmpq", "Filter: point, meaning or romaji", GM.cq, "sm")}${FOLD_BTNS}</div>
+    <div class="cmp">${LVS.map(lv => {
+      const L = pts.filter(p => p.level === lv); if (!L.length) return "";
+      let n = 0;
+      const ls = lessons(L);
+      return `<details class="cmp-lv" data-k="${lv}" data-lv="${lv}"><summary><b class="cmp-h">${lv}</b><span class="cnt">${L.length} points · ${ls.length} lessons</span></summary>
+        ${ls.map((ps, li) => `<details class="cmp-ls" data-k="${lv}:${li + 1}"><summary><b>Lesson ${li + 1}</b><span class="prev">${ps.slice(0, 4).map(p => esc(p.point)).join(" · ")}${ps.length > 4 ? " …" : ""}</span><span class="cnt">${ps.length}</span></summary>
+          <div class="gmlist">${ps.map(p => row(p, ++n)).join("")}</div></details>`).join("")}</details>`;
+    }).join("")}<p class="empty cmp-none" hidden>Nothing matches.</p></div>`;
+  const box = body;
+  foldWire(box, "gmCmpOpen");
+  box.querySelectorAll(".cmp-r").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
+  const q = $("#cmpq"), cmp = box.querySelector(".cmp");
+  const filter = () => {
+    const s = q.value.trim().toLowerCase(); GM.cq = q.value;
+    const sr = s.replace(/[^a-z]/g, "");
+    if (!s) {                                          // back to the remembered open/closed state
+      delete box.dataset.filtering;
+      cmp.querySelectorAll(".cmp-r, details").forEach(x => x.hidden = false);
+      const st = store.get("gmCmpOpen", {});
+      cmp.querySelectorAll("details[data-k]").forEach(dt => dt.open = !!st[dt.dataset.k]);
+      cmp.querySelector(".cmp-none").hidden = true;
+      return;
+    }
+    box.dataset.filtering = "1";
+    let any = false;
+    cmp.querySelectorAll(".cmp-ls").forEach(ls => {
+      let hit = 0;
+      ls.querySelectorAll(".cmp-r").forEach(r => { const ok = r.dataset.s.includes(s) || (sr.length >= 2 && r.dataset.r.includes(sr)); r.hidden = !ok; hit += ok; });
+      ls.hidden = !hit; ls.open = !!hit;
+    });
+    cmp.querySelectorAll(".cmp-lv").forEach(lv => { const ok = !!lv.querySelector(".cmp-ls:not([hidden])"); lv.hidden = !ok; lv.open = ok; any ||= ok; });
+    cmp.querySelector(".cmp-none").hidden = any;
+  };
+  let t = 0; q.oninput = () => { clearTimeout(t); t = setTimeout(filter, 120); };
+  if (GM.cq) filter();
+}
+// 🧩 sentence patterns (文型): the layout with role slots, the rule, two model sentences, real sentences from your books
+async function sentencePatterns(body) {
+  body.innerHTML = loadingHTML();
+  const d = GM.sp || await api("/api/grammar/sentence_patterns").catch(() => null);
+  if (!$("#gmbody") || GM.mode !== "sp") return;
+  if (!d?.patterns) { body.innerHTML = `<p class="hint">📴 Sentence patterns need the Mac.</p>`; return; }
+  GM.sp = d;
+  const lvs = ["N5", "N4", "N3", "N2"].filter(l => d.patterns.some(p => p.level === l));
+  const pats = d.patterns.filter(p => !GM.spLv || p.level === GM.spLv);
+  const card = p => {
+    const names = (p.slots || []).map(s => s[0]);
+    const slotIx = t => { let i = names.findIndex(n => n === t || t.startsWith(n) || n.split(" / ").includes(t)); return i < 0 ? names.length + (t.length % 3) : i; };
+    const struct = p.structure.split(/(\[[^\]]+\])/).map(x => /^\[.*\]$/.test(x) ? `<span class="slot s${slotIx(x.slice(1, -1)) % 6}">${esc(x.slice(1, -1))}</span>` : `<span class="fx">${esc(x)}</span>`).join("");
+    return `<details class="spc" data-k="${esc(p.id)}"><summary><span class="lv">${p.level}</span><b class="spt">${esc(p.title)}</b></summary>
+      <div class="spb">
+        <div class="sps">${struct}</div>
+        ${p.slots?.length ? `<ul class="spl">${p.slots.map((s, i) => `<li><span class="slot s${i % 6}">${esc(s[0])}</span> ${esc(s[1])}</li>`).join("")}</ul>` : ""}
+        <p class="spx">${esc(p.explain)}</p>
+        <div class="spm">${p.models.map(m => `<div class="ex"><span class="jp">${esc(m.jp)}</span><small>${esc(m.en)}</small></div>`).join("")}</div>
+        ${p.examples?.length ? `<div class="gsec">From your books</div>${p.examples.map(x => `<div class="ex">${markSpans(x)}${x.search ? ` <span class="xtag" title="Found by text search">≈</span>` : ""}<small>${esc(x.title)} · <a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open there</a></small></div>`).join("")}` : ""}
+        ${p.points?.length ? `<div class="rel">${p.points.map(x => `<button data-p="${esc(x.point)}">${x.level ? x.level + " " : ""}${esc(x.point)}</button>`).join("")}</div>` : ""}
+      </div></details>`;
+  };
+  body.innerHTML = `<div class="cmp-bar"><span class="ltabs splv">${[["", "All"], ...lvs.map(l => [l, l])].map(l => `<button data-splv="${l[0]}" class="${GM.spLv === l[0] ? "on" : ""}">${l[1]}</button>`).join("")}</span>${FOLD_BTNS}</div>
+    <div class="spw">${d.themes.map(th => {
+      const ps = pats.filter(p => p.theme === th); if (!ps.length) return "";
+      return `<details class="sp-th" data-k="t:${esc(th)}"><summary><b>${esc(th)}</b><span class="cnt">${ps.length}</span></summary>${ps.map(card).join("")}</details>`;
+    }).join("")}</div>`;
+  foldWire(body, "gmSpOpen");
+  body.querySelectorAll("[data-splv]").forEach(b => b.onclick = () => { GM.spLv = b.dataset.splv; store.set("gmSpLv", GM.spLv); sentencePatterns(body); });
+  body.querySelectorAll(".rel button").forEach(b => b.onclick = () => goGrammar(b.dataset.p));
+  body.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault();
+    await openText(+a.dataset.goto, false, +a.dataset.ch); setTimeout(() => $("#s" + a.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
 }
 // 文 + 🔑 before a chapter: a small note that fades by itself; nothing pops over the text
 const previewed = new Set();
@@ -6807,6 +6985,24 @@ function mixBar(m) {
   return `<div class="mixbar" title="${esc(mixLine(m))}"><i style="width:${w("again")};background:#d9534f"></i><i style="width:${w("hard")};background:#e8a33c"></i><i style="width:${w("good")};background:#5cb85c"></i><i style="width:${w("easy")};background:#3b82f6"></i></div>`;
 }
 
+// 🔎 search from a point's own page: the button (or "/") opens a box in the top bar; Esc or a click outside closes it
+function gpSearchWire(root) {
+  const w = root.querySelector(".gpsearch"); if (!w) return;
+  const btn = w.querySelector(".gps-btn"), box = w.querySelector(".gps-in"), inp = box.querySelector("input"), res = w.querySelector(".gps-res");
+  grammarSearch(inp, res);
+  const open = () => { btn.hidden = true; box.hidden = false; w.classList.add("on"); inp.focus(); inp.select(); };
+  const close = () => { box.hidden = true; res.hidden = true; btn.hidden = false; w.classList.remove("on"); };
+  btn.onclick = e => { e.stopPropagation(); open(); };
+  inp.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } });
+  w._open = open; w._close = close;
+}
+document.addEventListener("keydown", e => {
+  const w = document.querySelector(".gpage .gpsearch"); if (!w || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { e.preventDefault(); w._open?.(); }
+});
+document.addEventListener("pointerdown", e => {
+  const w = document.querySelector(".gpage .gpsearch.on"); if (w && !w.contains(e.target)) w._close?.();
+});
 async function showGrammarPage(point) {
   leaveViews(); GP.point = point;
   $("#view").innerHTML = `<div class="gpage">${loadingHTML()}</div>`;
@@ -6822,7 +7018,8 @@ async function showGrammarPage(point) {
   const due = a.next_due_days == null ? null : a.next_due_days === 0 ? "today" : a.next_due_days === 1 ? "tomorrow" : `${a.next_due} (in ${a.next_due_days} days)`;
   const ex = d.all_examples || [], bk = d.book_examples || [];
   root.innerHTML = `
-    ${GRET ? `<a href="#" class="gback gret" data-gret title="Back to the sentence you were reading">← 📖 Back to ${esc(GRET.title)} (sentence ${GRET.idx + 1})</a>` : ""}<a href="#grammar" class="gback">← 📈 Grammar</a>
+    <div class="gpbar">${GRET ? `<a href="#" class="gback gret" data-gret title="Back to the sentence you were reading">← 📖 Back to ${esc(GRET.title)} (sentence ${GRET.idx + 1})</a>` : ""}<a href="#grammar" class="gback">← 📈 Grammar</a>
+      <span class="gpsearch"><button class="gps-btn" title="Search grammar (/)" aria-label="Search grammar">${SEARCH_SVG}</button><span class="gps-in" hidden>${srchInput("", "Search grammar", "", "sm")}</span><div class="gps-res" hidden></div></span></div>
     <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1>${esc(d.point)}</h1>
       ${d.ref ? `<span class="xtag" title="From Hanabira's free list; not in your Anki deck">reference</span>` : d.pattern ? `<span class="xtag pattag">📌 pattern</span> <button data-patdel title="Delete this pattern (it was written by Claude; nothing in Anki)">🗑 Remove pattern</button>` : d.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}
       ${d.low ? `<span class="xtag lowtag" title="The matcher can't find this point reliably in real text, so it isn't highlighted while you read and isn't counted as seen">low-confidence match</span>` : ""}
@@ -6906,6 +7103,7 @@ async function showGrammarPage(point) {
     toast(op === "pause" ? "⏸ Sent to Anki (picked up within 30 s while Anki is open)" : "▶ Sent to Anki"); reload();
   });
   root.querySelector("[data-watch]")?.addEventListener("change", async e => { await api("/api/grammar/checkin", {point, decision: e.target.checked ? "watch" : "unwatch"}); toast(e.target.checked ? "The check-in will suggest a reset when you keep missing it" : "Off"); });
+  gpSearchWire(root);
 }
 
 // ------------------------------------------------------------ 📅 weekly grammar check-in: fewer low-value cards, more time to read

@@ -3490,6 +3490,9 @@ def grammar_library(levels):
         done = c.execute("SELECT COUNT(*) FROM grammar_lib_done d JOIN texts t ON t.id=d.text_id WHERE t.removed IS NULL AND d.sig=?",
                          (grammar_lib_sig(),)).fetchone()[0]
         total = c.execute("SELECT COUNT(*) FROM texts WHERE removed IS NULL AND kind IN ('book','manga')").fetchone()[0]
+    # 📚 compendium order: your deck's order (first note id = when the deck added it), then the extras in list order
+    order = sorted(range(len(IX.points)), key=lambda i, ks=list(IX.points.values()): (0, min(ks[i]["notes"]), i) if ks[i].get("notes") else (1, 0, i))
+    ordof = {k: n for n, k in zip(range(len(order)), (list(IX.points)[i] for i in order))}
     out = []
     for p, e in IX.points.items():
         pat = e.get("extra") == "pattern"          # 📌 always listed (they have no level), under their own filter
@@ -3498,7 +3501,7 @@ def grammar_library(levels):
         n, books = lib.get(p, (0, 0))
         out.append({"point": p, "level": e["level"], "meaning": e["meaning"], "extra": bool(e.get("extra")), "pattern": pat,
                     "lib": n, "books": books, "seen": seen.get(p, 0), "hidden": p in hidden, "weak": weak.get(p), "low": grammar_low(p),
-                    "notes": len(e["notes"]), "reviewed": e["reviewed"]})
+                    "notes": len(e["notes"]), "reviewed": e["reviewed"], "ord": ordof[p]})
     out.sort(key=lambda x: (-x["books"], -x["lib"], x["point"]))
     return {"points": out, "scanned": done, "total": total}
 

@@ -1,0 +1,2155 @@
+{
+ "about": "🧩 Sentence patterns (文型): how a sentence is laid out, with labelled role slots. Shown on the Grammar page. 'points' = grammar point names from the deck/library whose real book sentences are used as examples ('filter' = a regex the sentence must also match); 'regex' = a text search over the library's example sentences when the linked points give too few. A named group (?P<g>…) marks what gets highlighted.",
+ "themes": [
+  "Basic frames",
+  "Giving & receiving",
+  "Requests",
+  "Passive & causative",
+  "Potential",
+  "Conditionals",
+  "Time & sequence",
+  "Comparison",
+  "Purpose & reason",
+  "Quoting & thinking",
+  "Noun clauses",
+  "Aspect: ている・てある・ておく…",
+  "Appearance & hearsay",
+  "Respectful & humble",
+  "Obligation & permission",
+  "Intention & change",
+  "Listing & proportion"
+ ],
+ "patterns": [
+  {
+   "id": "topic-wa-ga",
+   "theme": "Basic frames",
+   "level": "N5",
+   "title": "は (topic) vs が (subject)",
+   "structure": "[topic]は [comment]。 / [subject]が [predicate]。",
+   "slots": [
+    [
+     "topic",
+     "what the sentence is about (known, or contrasted)"
+    ],
+    [
+     "comment",
+     "what you say about it"
+    ],
+    [
+     "subject",
+     "who/what does it: new or identified information"
+    ],
+    [
+     "predicate",
+     "the verb / adjective / noun + だ"
+    ]
+   ],
+   "explain": "は sets the topic: 'as for X…'. が marks the subject when it is new information or the answer to 'who/what?'. Question words take が, never は (誰が来ましたか), and the answer keeps が (田中さんが来ました). Inside a clause that modifies a noun, the subject takes が (or の), not は.",
+   "models": [
+    {
+     "jp": "私は学生です。",
+     "en": "I'm a student. (As for me: student.)"
+    },
+    {
+     "jp": "誰が窓を開けたの？　――弟が開けたよ。",
+     "en": "Who opened the window? – My little brother did."
+    }
+   ],
+   "points": [],
+   "regex": "(?P<g>(誰|だれ|何|なに|どれ|どっち|どちら)が)"
+  },
+  {
+   "id": "exist-aru-iru",
+   "theme": "Basic frames",
+   "level": "N5",
+   "title": "Existence: AにBがある / いる",
+   "structure": "[place]に [thing/being]が ある・いる。 / [thing/being]は [place]に ある・いる。",
+   "slots": [
+    [
+     "place",
+     "where it is"
+    ],
+    [
+     "thing/being",
+     "ある for things and plants, いる for people and animals"
+    ]
+   ],
+   "explain": "ある is used for inanimate things, いる for people and animals. 'There is a B at A' introduces something new: AにBがある. 'B is at A' talks about something already known: BはAにある. Possession works the same way: 私には兄が二人いる.",
+   "models": [
+    {
+     "jp": "机の上に本があります。",
+     "en": "There's a book on the desk."
+    },
+    {
+     "jp": "猫は庭にいるよ。",
+     "en": "The cat is in the garden."
+    }
+   ],
+   "points": [
+    "がある",
+    "がいる"
+   ],
+   "regex": "に[^。「」、]{1,10}?(?P<g>が(ある|あった|あります|ありました|いる|いた|います|いました))"
+  },
+  {
+   "id": "double-subject",
+   "theme": "Basic frames",
+   "level": "N4",
+   "title": "AはBが〜 (likes, skills, body parts)",
+   "structure": "[person/thing]は [object/part]が [好き・上手・分かる・ほしい・長い…]。",
+   "slots": [
+    [
+     "person/thing",
+     "the topic"
+    ],
+    [
+     "object/part",
+     "what is liked, wanted, understood, or the part described"
+    ]
+   ],
+   "explain": "With 好き・嫌い・上手・下手・分かる・ほしい・できる, the thing liked or wanted takes が, not を. The same frame describes a feature of the topic: 象は鼻が長い (elephants have long noses). The topic is often dropped when it is 'I'.",
+   "models": [
+    {
+     "jp": "私は猫が好きです。",
+     "en": "I like cats."
+    },
+    {
+     "jp": "象は鼻が長い。",
+     "en": "Elephants have long trunks."
+    }
+   ],
+   "points": [
+    "のが好き",
+    "のが上手"
+   ],
+   "regex": "は[^。「」、]{1,8}?(?P<g>が(好き|嫌い|上手|下手|得意|苦手|欲しい|ほしい|分かる|わかる|分から|わから))"
+  },
+  {
+   "id": "give-ageru",
+   "theme": "Giving & receiving",
+   "level": "N5",
+   "title": "あげる: giving outward (I give / someone gives someone else)",
+   "structure": "[giver]は [receiver]に [thing]を あげる。",
+   "slots": [
+    [
+     "giver",
+     "me, my side, or a third person"
+    ],
+    [
+     "receiver",
+     "never me or my in-group"
+    ],
+    [
+     "thing",
+     "what is given"
+    ]
+   ],
+   "explain": "The giver is the topic and the thing moves away from the speaker's side. あげる is never used when the receiver is you: for that, use くれる. To an equal or a third person あげる is fine; to a superior use さしあげる, and for animals, plants or younger family members casual speech uses やる.",
+   "models": [
+    {
+     "jp": "私は友達に本をあげました。",
+     "en": "I gave my friend a book."
+    },
+    {
+     "jp": "姉は弟にケーキをあげた。",
+     "en": "My older sister gave our little brother some cake."
+    }
+   ],
+   "points": [
+    "あげる"
+   ],
+   "regex": "(?<!声)(?<!眉)(?<!眼)(?<!首)(?<!肩)(?<!腕)(?<!手)(?<!顔)(?<!腰)(?<!鳴)(?<!音)(?<!名乗り)(?<!血)(?<!煙)(?<!水)(?<!腕)(?<!頭)(?<!目)(?<!線)(?<!度)(?<!歓声)(?<!成果)(?<!効果)(?<!利益)(?<!声)(?P<g>[をにも]あげ(る|た|ます|まし|よう|ない))"
+  },
+  {
+   "id": "give-kureru",
+   "theme": "Giving & receiving",
+   "level": "N5",
+   "title": "くれる: someone gives to me (or my side)",
+   "structure": "[giver]が/は [me / my side]に [thing]を くれる。",
+   "slots": [
+    [
+     "giver",
+     "anyone but me"
+    ],
+    [
+     "me / my side",
+     "me, my family, my group: often left out"
+    ],
+    [
+     "thing",
+     "what is given"
+    ]
+   ],
+   "explain": "くれる describes giving toward the speaker: the receiver is me or someone in my in-group, so 私に is usually omitted. The giver is the subject. From a superior, use くださる.",
+   "models": [
+    {
+     "jp": "友達が（私に）誕生日のプレゼントをくれた。",
+     "en": "A friend gave me a birthday present."
+    },
+    {
+     "jp": "祖母は妹にセーターをくれました。",
+     "en": "Grandma gave my little sister a sweater."
+    }
+   ],
+   "points": [
+    "くれる"
+   ],
+   "regex": "(?P<g>[をもが]くれ(る|た|ます|まし|ない|なかっ|ませ|たら))"
+  },
+  {
+   "id": "give-morau",
+   "theme": "Giving & receiving",
+   "level": "N5",
+   "title": "もらう: I receive (seen from the receiver)",
+   "structure": "[receiver]は [giver]に/から [thing]を もらう。",
+   "slots": [
+    [
+     "receiver",
+     "the topic: usually me or my side"
+    ],
+    [
+     "giver",
+     "marked with に or から (から for companies, schools…)"
+    ],
+    [
+     "thing",
+     "what is received"
+    ]
+   ],
+   "explain": "The same event as くれる, told from the receiver's side: the receiver is the topic, the giver takes に or から. Use から when the giver is an organisation. From a superior, use いただく.",
+   "models": [
+    {
+     "jp": "私は友達に本をもらいました。",
+     "en": "I got a book from my friend."
+    },
+    {
+     "jp": "妹は父から時計をもらった。",
+     "en": "My little sister got a watch from Dad."
+    }
+   ],
+   "points": [
+    "もらう"
+   ],
+   "regex": "(に|から)[^。「」、]{0,15}?(?P<g>をもら(う|った|い|え|わ|お))"
+  },
+  {
+   "id": "give-keigo",
+   "theme": "Giving & receiving",
+   "level": "N4",
+   "title": "さしあげる・くださる・いただく: giving with superiors",
+   "structure": "[me]は [superior]に [thing]を さしあげる。 / [superior]が [me]に [thing]を くださる。 / [me]は [superior]に/から [thing]を いただく。",
+   "slots": [
+    [
+     "me",
+     "me or my side"
+    ],
+    [
+     "superior",
+     "teacher, boss, customer…"
+    ],
+    [
+     "thing",
+     "what is given"
+    ]
+   ],
+   "explain": "The polite versions follow the same directions: さしあげる = あげる (to a superior), くださる = くれる (from a superior), いただく = もらう (from a superior). さしあげる can sound pushy said straight to the person, so people often avoid it. ください (please give me) is the command form of くださる.",
+   "models": [
+    {
+     "jp": "先生が私に辞書をくださいました。",
+     "en": "My teacher gave me a dictionary."
+    },
+    {
+     "jp": "社長からお土産をいただきました。",
+     "en": "I received a souvenir from the company president."
+    }
+   ],
+   "points": [],
+   "regex": "(?P<g>を(くださ[いっるれ]|いただ[いきくけ]|差し上げ|さしあげ))"
+  },
+  {
+   "id": "te-ageru",
+   "theme": "Giving & receiving",
+   "level": "N4",
+   "title": "〜てあげる: doing a favour for someone",
+   "structure": "[doer]は [beneficiary]に [action]てあげる。",
+   "slots": [
+    [
+     "doer",
+     "me or my side, or a third person"
+    ],
+    [
+     "beneficiary",
+     "who benefits: に, or の + their thing (友達の荷物を持つ)"
+    ],
+    [
+     "action",
+     "verb in て-form"
+    ]
+   ],
+   "explain": "Same direction as あげる: the favour goes outward. How the beneficiary is marked depends on the verb: 弟に教えてあげる, but 友達の荷物を持ってあげる. Said directly to a superior it sounds condescending; use お〜します instead (お持ちします).",
+   "models": [
+    {
+     "jp": "私は弟に宿題を教えてあげた。",
+     "en": "I helped my little brother with his homework."
+    },
+    {
+     "jp": "おばあさんの荷物を持ってあげました。",
+     "en": "I carried an old woman's bags for her."
+    }
+   ],
+   "points": [
+    "てあげる"
+   ]
+  },
+  {
+   "id": "te-kureru",
+   "theme": "Giving & receiving",
+   "level": "N4",
+   "title": "〜てくれる: someone does something for me",
+   "structure": "[doer]が [me / my side]に [action]てくれる。",
+   "slots": [
+    [
+     "doer",
+     "the person doing the favour (subject)"
+    ],
+    [
+     "me / my side",
+     "the beneficiary: usually left out"
+    ],
+    [
+     "action",
+     "verb in て-form"
+    ]
+   ],
+   "explain": "Someone does something that benefits me or my side, and the sentence carries a sense of gratitude. Without てくれる the same fact sounds neutral or even unwelcome. From a superior: 〜てくださる.",
+   "models": [
+    {
+     "jp": "母がお弁当を作ってくれた。",
+     "en": "My mum made me a packed lunch."
+    },
+    {
+     "jp": "友達が駅まで送ってくれました。",
+     "en": "My friend took me to the station."
+    }
+   ],
+   "points": [
+    "てくれる"
+   ]
+  },
+  {
+   "id": "te-morau",
+   "theme": "Giving & receiving",
+   "level": "N4",
+   "title": "〜てもらう: I get / have someone do something",
+   "structure": "[receiver]は [doer]に [action]てもらう。",
+   "slots": [
+    [
+     "receiver",
+     "the one who benefits (topic): usually me"
+    ],
+    [
+     "doer",
+     "who does it, marked with に"
+    ],
+    [
+     "action",
+     "verb in て-form"
+    ]
+   ],
+   "explain": "Told from the beneficiary's side: 'I had X do it for me'. The doer is marked with に. It can mean you asked for it (先生にチェックしてもらう) or simply that you received the favour. From a superior: 〜ていただく.",
+   "models": [
+    {
+     "jp": "私は友達に写真を撮ってもらった。",
+     "en": "I had a friend take my photo."
+    },
+    {
+     "jp": "父に車で駅まで送ってもらいました。",
+     "en": "My dad gave me a ride to the station."
+    }
+   ],
+   "points": [
+    "てもらう"
+   ]
+  },
+  {
+   "id": "te-kudasaru-itadaku",
+   "theme": "Giving & receiving",
+   "level": "N4",
+   "title": "〜てくださる・〜ていただく: favours from superiors",
+   "structure": "[superior]が [action]てくださる。 / [me]は [superior]に [action]ていただく。",
+   "slots": [
+    [
+     "superior",
+     "teacher, boss, customer…"
+    ],
+    [
+     "me",
+     "the beneficiary"
+    ],
+    [
+     "action",
+     "verb in て-form"
+    ]
+   ],
+   "explain": "The polite versions of てくれる and てもらう. Both describe the same favour: くださる makes the superior the subject, いただく makes me the subject. 〜ていただく is very common in business Japanese.",
+   "models": [
+    {
+     "jp": "先生が作文を直してくださいました。",
+     "en": "My teacher corrected my essay (for me)."
+    },
+    {
+     "jp": "部長に資料を見ていただきました。",
+     "en": "I had the department head look over the documents."
+    }
+   ],
+   "points": [
+    "てくださる",
+    "ていただく"
+   ]
+  },
+  {
+   "id": "req-tekudasai",
+   "theme": "Requests",
+   "level": "N5",
+   "title": "〜てください / 〜ないでください",
+   "structure": "[(listener)]、[action]てください。 / [action]ないでください。",
+   "slots": [
+    [
+     "listener",
+     "who you ask (often omitted)"
+    ],
+    [
+     "action",
+     "て-form / ない-form"
+    ]
+   ],
+   "explain": "A polite request or instruction: 'please do / please don't'. It is polite but still direct, so for real favours, especially to superiors, the question forms in the next pattern are softer.",
+   "models": [
+    {
+     "jp": "ここに名前を書いてください。",
+     "en": "Please write your name here."
+    },
+    {
+     "jp": "教室で食べないでください。",
+     "en": "Please don't eat in the classroom."
+    }
+   ],
+   "points": [
+    "ないでください",
+    "てください"
+   ],
+   "regex": "(?P<g>(て|で)(ください|下さい))"
+  },
+  {
+   "id": "req-soft",
+   "theme": "Requests",
+   "level": "N4",
+   "title": "Softer requests: 〜てくれる？ → 〜ていただけませんか",
+   "structure": "[action]て くれる？ / くれませんか / もらえませんか / いただけませんか。",
+   "slots": [
+    [
+     "action",
+     "て-form of what you want done"
+    ]
+   ],
+   "explain": "Asking as a question is softer than てください. From casual to most polite: 〜てくれる？ → 〜てくれませんか → 〜てもらえませんか → 〜ていただけませんか. The negative questions (ませんか) sound more polite than the positive ones (ますか).",
+   "models": [
+    {
+     "jp": "ちょっと手伝ってくれる？",
+     "en": "Can you give me a hand? (casual)"
+    },
+    {
+     "jp": "もう一度説明していただけませんか。",
+     "en": "Could you please explain it once more?"
+    }
+   ],
+   "points": [
+    "ていただけませんか",
+    "てくれない・てもらえない"
+   ],
+   "regex": "(?P<g>(て|で)(くれ(る|ない|ます|ません)|もらえ(る|ない|ます|ません)|いただけ(る|ない|ます|ません))[か？?])"
+  },
+  {
+   "id": "req-sasete",
+   "theme": "Requests",
+   "level": "N4",
+   "title": "〜させてください: let me do it",
+   "structure": "[(me)]に [action-causative]て ください / もらえますか / いただきます。",
+   "slots": [
+    [
+     "me",
+     "the one who wants to act"
+    ],
+    [
+     "action-causative",
+     "causative て-form: 行かせて, 食べさせて, させて"
+    ]
+   ],
+   "explain": "Causative + てください asks for permission: 'please let me…'. 〜させていただく is the humble version, used to announce your own action politely (発表させていただきます: 'I will now give my presentation').",
+   "models": [
+    {
+     "jp": "その仕事、私にやらせてください。",
+     "en": "Please let me do that job."
+    },
+    {
+     "jp": "今日は早めに帰らせていただきます。",
+     "en": "If you'll allow me, I'll leave early today."
+    }
+   ],
+   "points": [
+    "させてもらう"
+   ],
+   "regex": "(?P<g>(さ|か|が|た|ま|ば|な|ら|わ)せて(ください|下さい|いただ|もら|くれ))"
+  },
+  {
+   "id": "passive-direct",
+   "theme": "Passive & causative",
+   "level": "N4",
+   "title": "Direct passive: X is done by Y",
+   "structure": "[receiver of action]は [doer]に [verb-passive]。",
+   "slots": [
+    [
+     "receiver of action",
+     "the one the action happens to (topic)"
+    ],
+    [
+     "doer",
+     "marked with に (によって for creators / formal writing)"
+    ],
+    [
+     "verb-passive",
+     "書かれる, 食べられる, される, 来られる"
+    ]
+   ],
+   "explain": "The person or thing affected becomes the topic and the doer takes に. For creating something (written, built, discovered) and in formal writing, the doer takes によって: この絵はピカソによって描かれた. The passive form looks like the potential for ichidan verbs (食べられる), so context decides.",
+   "models": [
+    {
+     "jp": "弟は先生にほめられた。",
+     "en": "My little brother was praised by his teacher."
+    },
+    {
+     "jp": "この本は多くの人に読まれている。",
+     "en": "This book is read by many people."
+    }
+   ],
+   "points": [
+    "れる・られる(受身)"
+   ]
+  },
+  {
+   "id": "passive-suffering",
+   "theme": "Passive & causative",
+   "level": "N4",
+   "title": "Suffering passive: something happens to me (and I'm bothered)",
+   "structure": "[affected person]は [doer]に [(their thing)を] [verb-passive]。",
+   "slots": [
+    [
+     "affected person",
+     "the one who suffers (often me, omitted)"
+    ],
+    [
+     "doer",
+     "who/what causes it, with に"
+    ],
+    [
+     "their thing",
+     "a body part or belonging: stays with を"
+    ],
+    [
+     "verb-passive",
+     "passive form"
+    ]
+   ],
+   "explain": "Japanese can use the passive to say you were inconvenienced, even with intransitive verbs: 雨に降られた (I got rained on). When your belonging or body part is affected, it keeps を and you are the subject: 私は足を踏まれた, not 私の足は踏まれた. This shows the speaker's feeling of being troubled.",
+   "models": [
+    {
+     "jp": "昨日、帰り道で雨に降られた。",
+     "en": "I got caught in the rain on my way home yesterday."
+    },
+    {
+     "jp": "電車の中で足を踏まれました。",
+     "en": "Someone stepped on my foot on the train."
+    }
+   ],
+   "points": [],
+   "regex": "(?P<g>(雨に降ら|に泣か|に死な|に来ら|に先を越さ|を(盗ま|踏ま|壊さ|汚さ|奪わ|切ら|殴ら|噛ま|かま|刺さ|叩か|たたか))れ)"
+  },
+  {
+   "id": "causative",
+   "theme": "Passive & causative",
+   "level": "N4",
+   "title": "Causative: make / let someone do",
+   "structure": "[causer]は [doer]に/を [verb-causative]。",
+   "slots": [
+    [
+     "causer",
+     "who makes / lets (topic)"
+    ],
+    [
+     "doer",
+     "who actually does it: に with a transitive verb (it already has a を), に or を with an intransitive one"
+    ],
+    [
+     "verb-causative",
+     "書かせる, 食べさせる, させる, 来させる"
+    ]
+   ],
+   "explain": "The causer makes or lets the doer act. If the verb already has an object with を, the doer takes に (子どもに野菜を食べさせる). With intransitive verbs the doer can take を, which tends to sound like forcing, or に, which tends to mean letting. Whether it's 'make' or 'let' usually comes from context.",
+   "models": [
+    {
+     "jp": "母は弟に部屋を掃除させた。",
+     "en": "Mum made my little brother clean his room."
+    },
+    {
+     "jp": "子どもたちを公園で自由に遊ばせた。",
+     "en": "We let the children play freely in the park."
+    }
+   ],
+   "points": [
+    "させる(使役)"
+   ]
+  },
+  {
+   "id": "causative-passive",
+   "theme": "Passive & causative",
+   "level": "N4",
+   "title": "Causative-passive: be made to do",
+   "structure": "[person]は [causer]に [verb-causative-passive]。",
+   "slots": [
+    [
+     "person",
+     "the one forced to act (topic)"
+    ],
+    [
+     "causer",
+     "who forces it, with に"
+    ],
+    [
+     "verb-causative-passive",
+     "食べさせられる, 行かせられる → 行かされる, させられる"
+    ]
+   ],
+   "explain": "Causative + passive: 'I was made to do it' (against my will). Godan verbs usually shorten せられる to される (行かされる, 待たされる), except verbs ending in す (話させられる).",
+   "models": [
+    {
+     "jp": "子どものころ、母に野菜を食べさせられた。",
+     "en": "As a kid, my mum made me eat vegetables."
+    },
+    {
+     "jp": "駅で一時間も待たされました。",
+     "en": "I was kept waiting a whole hour at the station."
+    }
+   ],
+   "points": [
+    "させられる(使役受身)"
+   ],
+   "filter": "(させられ|(か|ま|わ|が)され)",
+   "regex": "(?P<g>(させられ|(?<=[かまわが])され)(る|た|て|ます|まし))"
+  },
+  {
+   "id": "potential",
+   "theme": "Potential",
+   "level": "N4",
+   "title": "Potential: can do (〜える・〜られる・ことができる)",
+   "structure": "[person]は [thing]が [verb-potential]。 / [person]は [verb-dictionary] ことができる。",
+   "slots": [
+    [
+     "person",
+     "who is able (topic)"
+    ],
+    [
+     "thing",
+     "the object: が is usual (を is also heard)"
+    ],
+    [
+     "verb-potential",
+     "読める, 食べられる (食べれる in speech), できる, 来られる"
+    ]
+   ],
+   "explain": "Godan verbs change the final u to e + る (読む → 読める), ichidan verbs add られる (食べられる; casual speech drops ら: 食べれる), する → できる. The object usually switches from を to が. 〜ことができる means the same and sounds more formal or written.",
+   "models": [
+    {
+     "jp": "私は漢字が少し読めます。",
+     "en": "I can read a little kanji."
+    },
+    {
+     "jp": "この部屋では写真を撮ることができません。",
+     "en": "You can't take photos in this room."
+    }
+   ],
+   "points": [
+    "ことができる",
+    "が (with potential verbs)"
+   ]
+  },
+  {
+   "id": "cond-to",
+   "theme": "Conditionals",
+   "level": "N4",
+   "title": "〜と: whenever X, Y (natural result)",
+   "structure": "[condition (dictionary / ない form)]と、[natural result]。",
+   "slots": [
+    [
+     "condition",
+     "plain non-past form"
+    ],
+    [
+     "natural result",
+     "what always / automatically follows"
+    ]
+   ],
+   "explain": "と links a condition to a result that follows naturally or every time: nature, machines, directions, habits. The result can't be a request, an invitation or your intention (×駅に着くと電話してください: use たら). In past-tense stories, 〜と〜た means 'when I did X, I found / Y happened'.",
+   "models": [
+    {
+     "jp": "春になると、桜が咲く。",
+     "en": "When spring comes, the cherry trees bloom."
+    },
+    {
+     "jp": "このボタンを押すと、ドアが開きます。",
+     "en": "Press this button and the door opens."
+    }
+   ],
+   "points": [
+    "と"
+   ],
+   "regex": "(る|う|く|す|つ|む|ぶ|ぬ|ぐ|ない|です|ます)(?P<g>と、)"
+  },
+  {
+   "id": "cond-ba",
+   "theme": "Conditionals",
+   "level": "N4",
+   "title": "〜ば: if X (the condition that's needed)",
+   "structure": "[condition-ば]、[result]。",
+   "slots": [
+    [
+     "condition-ば",
+     "読めば, 高ければ, 静かなら(ば), 学生なら(ば)"
+    ],
+    [
+     "result",
+     "what follows if the condition is met"
+    ]
+   ],
+   "explain": "ば puts the weight on the condition: 'if (only) X, then Y'. It's common for general truths and advice (〜ばいい: 'you just need to…'). When the ば-clause is an action verb, the result normally isn't a request or your own intention; use たら there. With adjectives, ある/ない and potential verbs this limit does not apply.",
+   "models": [
+    {
+     "jp": "安ければ、買います。",
+     "en": "If it's cheap, I'll buy it."
+    },
+    {
+     "jp": "この薬を飲めば、すぐよくなりますよ。",
+     "en": "If you take this medicine, you'll soon feel better."
+    }
+   ],
+   "points": [
+    "ば"
+   ],
+   "regex": "(?<!例)(?<!たと)(?<!言)(?<!い)(?<!わ)(?P<g>(え|け|げ|せ|て|ね|べ|め|れ)ば)、"
+  },
+  {
+   "id": "cond-tara",
+   "theme": "Conditionals",
+   "level": "N4",
+   "title": "〜たら: if / once / when X happens",
+   "structure": "[condition-たら]、[result]。",
+   "slots": [
+    [
+     "condition-たら",
+     "た-form + ら: 着いたら, 高かったら, 雨だったら"
+    ],
+    [
+     "result",
+     "anything, including requests, plans, invitations"
+    ]
+   ],
+   "explain": "たら is the most flexible conditional: 'if X' or 'once X has happened'. Unlike と and ば, the result can be a request, a plan or an invitation (着いたら電話して). In past-tense narration, 〜たら〜た means 'when I did X, I found Y'.",
+   "models": [
+    {
+     "jp": "駅に着いたら、電話してください。",
+     "en": "Call me when you get to the station."
+    },
+    {
+     "jp": "窓を開けたら、雪が降っていた。",
+     "en": "When I opened the window, it was snowing."
+    }
+   ],
+   "points": [
+    "たら"
+   ],
+   "filter": "(?<!とし)(?<!そし)(?<!と)(た|だ)ら"
+  },
+  {
+   "id": "cond-nara",
+   "theme": "Conditionals",
+   "level": "N4",
+   "title": "〜なら: if that's the case / if it's about X",
+   "structure": "[topic / situation]なら、[advice / opinion]。",
+   "slots": [
+    [
+     "topic / situation",
+     "a noun, or a plain-form clause (often what the other person just said)"
+    ],
+    [
+     "advice / opinion",
+     "your suggestion or judgment about it"
+    ]
+   ],
+   "explain": "なら picks up a topic or situation, often from what the listener said, and gives advice or an opinion about it. The result can happen before the なら clause: 京都へ行くなら、切符を早めに買っておいた方がいい.",
+   "models": [
+    {
+     "jp": "日本語を勉強するなら、この本がいいですよ。",
+     "en": "If you're going to study Japanese, this book is good."
+    },
+    {
+     "jp": "寿司なら、あの店がおいしい。",
+     "en": "If it's sushi you want, that place is good."
+    }
+   ],
+   "points": [
+    "なら"
+   ],
+   "regex": "(?<!よう)(?<!ぜ)(?<!さ)(?P<g>なら)、"
+  },
+  {
+   "id": "cond-karatoitte",
+   "theme": "Conditionals",
+   "level": "N2",
+   "title": "〜からといって〜わけではない: just because X doesn't mean Y",
+   "structure": "[reason (plain form)]からといって、[expected conclusion]わけではない / とは限らない。",
+   "slots": [
+    [
+     "reason",
+     "a fact"
+    ],
+    [
+     "expected conclusion",
+     "what people might assume from it"
+    ]
+   ],
+   "explain": "Rejects an easy conclusion: 'just because X, it doesn't follow that Y'. The second half is usually negative: わけではない, とは限らない, 〜ない.",
+   "models": [
+    {
+     "jp": "高いからといって、品質がいいとは限らない。",
+     "en": "Just because it's expensive doesn't mean the quality is good."
+    },
+    {
+     "jp": "日本人だからといって、敬語が完璧なわけではない。",
+     "en": "Being Japanese doesn't mean your keigo is perfect."
+    }
+   ],
+   "points": [
+    "からといって"
+   ]
+  },
+  {
+   "id": "time-toki",
+   "theme": "Time & sequence",
+   "level": "N4",
+   "title": "〜とき: when (the tense shows the order)",
+   "structure": "[clause]とき、[main clause]。",
+   "slots": [
+    [
+     "clause",
+     "plain form: dictionary form = before / during, た-form = after it happened"
+    ],
+    [
+     "main clause",
+     "what happens at that time"
+    ]
+   ],
+   "explain": "The verb before とき tells you the order. 日本へ行くとき、カメラを買った: I bought it before going (or on the way). 日本へ行ったとき、カメラを買った: I bought it in Japan, after arriving. Nouns take の (子どものとき), な-adjectives take な (暇なとき).",
+   "models": [
+    {
+     "jp": "日本へ行くとき、新しいカメラを買いました。",
+     "en": "I bought a new camera before going to Japan."
+    },
+    {
+     "jp": "日本へ行ったとき、新しいカメラを買いました。",
+     "en": "When I went to Japan, I bought a new camera (there)."
+    }
+   ],
+   "points": [
+    "とき"
+   ],
+   "regex": "(る|た|だ|い|な|の)(?P<g>(とき|時))(、|に|は)"
+  },
+  {
+   "id": "time-sequence",
+   "theme": "Time & sequence",
+   "level": "N5",
+   "title": "Before / after: 〜前に・〜てから・〜たあとで",
+   "structure": "[A (dictionary)]前に [B]。 / [A-て]から [B]。 / [A-た]あとで [B]。",
+   "slots": [
+    [
+     "A",
+     "the first / reference action"
+    ],
+    [
+     "B",
+     "the main action"
+    ]
+   ],
+   "explain": "前に always takes the dictionary form, even about the past (寝る前に歯を磨いた). 〜てから stresses doing A first and then B. 〜たあとで simply places B after A. With nouns: 食事の前に, 食事のあとで.",
+   "models": [
+    {
+     "jp": "寝る前に、歯を磨きます。",
+     "en": "I brush my teeth before I go to bed."
+    },
+    {
+     "jp": "宿題をしてから、遊びに行った。",
+     "en": "I did my homework and then went out to play."
+    }
+   ],
+   "points": [
+    "あとで",
+    "てから",
+    "前に"
+   ],
+   "regex": "(?P<g>(る|の)前に|(て|で)から、)",
+   "filter": "(た|だ)(後で|あとで)"
+  },
+  {
+   "id": "time-nagara",
+   "theme": "Time & sequence",
+   "level": "N4",
+   "title": "〜ながら: doing two things at once",
+   "structure": "[action A (stem)]ながら [main action B]。",
+   "slots": [
+    [
+     "action A",
+     "the background action, verb stem: 聞き, 食べ"
+    ],
+    [
+     "main action B",
+     "the main action"
+    ]
+   ],
+   "explain": "One person does two things at the same time; the second verb is the main action. Both actions must have the same subject. (With states it can also mean 'although': 知っていながら.)",
+   "models": [
+    {
+     "jp": "音楽を聞きながら、勉強します。",
+     "en": "I study while listening to music."
+    },
+    {
+     "jp": "歩きながら話しましょう。",
+     "en": "Let's talk while we walk."
+    }
+   ],
+   "points": [
+    "ながら"
+   ]
+  },
+  {
+   "id": "time-uchini",
+   "theme": "Time & sequence",
+   "level": "N3",
+   "title": "〜うちに: while it lasts / before it changes",
+   "structure": "[state / ている / ない]うちに、[action]。",
+   "slots": [
+    [
+     "state",
+     "a situation that will end: 熱い, 若い, 明るい, 〜ている"
+    ],
+    [
+     "action",
+     "what to do while it lasts"
+    ]
+   ],
+   "explain": "Do the action while a state still holds, because it won't last. With a negative: 暗くならないうちに = before it gets dark. With ている it can also mean something happened gradually while you were doing it (読んでいるうちに眠くなった).",
+   "models": [
+    {
+     "jp": "熱いうちに食べてください。",
+     "en": "Please eat it while it's hot."
+    },
+    {
+     "jp": "暗くならないうちに帰ろう。",
+     "en": "Let's go home before it gets dark."
+    }
+   ],
+   "points": [
+    "うちに",
+    "ないうちに"
+   ],
+   "filter": "(い|る|た|ない|の|な)うちに"
+  },
+  {
+   "id": "cmp-yori",
+   "theme": "Comparison",
+   "level": "N5",
+   "title": "AはBより〜: A is more … than B",
+   "structure": "[A]は [B]より [adjective]。",
+   "slots": [
+    [
+     "A",
+     "what you describe (topic)"
+    ],
+    [
+     "B",
+     "what you compare with"
+    ],
+    [
+     "adjective",
+     "the quality"
+    ]
+   ],
+   "explain": "Japanese adjectives have no comparative form: より ('than') marks the standard of comparison and the adjective stays the same. The order can change: Bより、Aは〜.",
+   "models": [
+    {
+     "jp": "東京は大阪より大きい。",
+     "en": "Tokyo is bigger than Osaka."
+    },
+    {
+     "jp": "今日は昨日より寒いです。",
+     "en": "Today is colder than yesterday."
+    }
+   ],
+   "points": [
+    "より"
+   ]
+  },
+  {
+   "id": "cmp-hou",
+   "theme": "Comparison",
+   "level": "N5",
+   "title": "BよりAのほうが〜: A is the more … one",
+   "structure": "[B]より [A]のほうが [adjective]。",
+   "slots": [
+    [
+     "B",
+     "the one that loses"
+    ],
+    [
+     "A",
+     "the one that wins"
+    ],
+    [
+     "adjective",
+     "the quality"
+    ]
+   ],
+   "explain": "Puts the focus on A ('A is the one that's more …'). This is the usual answer to a どちら question. より〜 can be left out when clear: 電車のほうが速い.",
+   "models": [
+    {
+     "jp": "バスより電車のほうが速い。",
+     "en": "The train is faster than the bus."
+    },
+    {
+     "jp": "肉より魚のほうが好きです。",
+     "en": "I prefer fish to meat."
+    }
+   ],
+   "points": [
+    "よりーのほうが"
+   ],
+   "regex": "より[^。「」]{0,15}?(?P<g>の(ほう|方)が)"
+  },
+  {
+   "id": "cmp-dochira",
+   "theme": "Comparison",
+   "level": "N4",
+   "title": "AとBとどちらが〜か: which of two",
+   "structure": "[A]と [B]と(では) どちらが [adjective]か。 ―― [A]のほうが [adjective]。",
+   "slots": [
+    [
+     "A",
+     "first choice"
+    ],
+    [
+     "B",
+     "second choice"
+    ],
+    [
+     "adjective",
+     "the quality asked about"
+    ]
+   ],
+   "explain": "Asking which of two is more…: どちら (casual どっち). Answer with 〜のほうが. Both are the same: どちらも. For three or more, use the の中で pattern with 何・どれ・誰.",
+   "models": [
+    {
+     "jp": "犬と猫とどちらが好きですか。",
+     "en": "Which do you like better, dogs or cats?"
+    },
+    {
+     "jp": "夏と冬では、どっちが好き？　――夏のほうが好き。",
+     "en": "Summer or winter, which do you like? – Summer."
+    }
+   ],
+   "points": [
+    "と～と、どちらが"
+   ],
+   "regex": "と[^。「」]{0,12}?(?P<g>(どちら|どっち)が)"
+  },
+  {
+   "id": "cmp-ichiban",
+   "theme": "Comparison",
+   "level": "N5",
+   "title": "〜の中でAが一番〜: the most … of all",
+   "structure": "[group]の中で [item]が 一番 [adjective]。",
+   "slots": [
+    [
+     "group",
+     "the set compared: クラス, 果物, 日本"
+    ],
+    [
+     "item",
+     "the one that is most …"
+    ],
+    [
+     "adjective",
+     "the quality"
+    ]
+   ],
+   "explain": "The superlative: 一番 ('number one') before the adjective. In questions use 何・どれ・誰・どこ with が: 果物の中で何が一番好きですか. で can replace の中で: 日本で一番高い山.",
+   "models": [
+    {
+     "jp": "果物の中で、何が一番好きですか。",
+     "en": "What fruit do you like best?"
+    },
+    {
+     "jp": "クラスの中で田中さんが一番背が高い。",
+     "en": "Tanaka is the tallest in the class."
+    }
+   ],
+   "points": [
+    "の中で一番"
+   ],
+   "regex": "(?P<g>(一番|いちばん))"
+  },
+  {
+   "id": "cmp-hodo-nai",
+   "theme": "Comparison",
+   "level": "N3",
+   "title": "AはBほど〜ない: A isn't as … as B",
+   "structure": "[A]は [B]ほど [adjective / verb-negative]。",
+   "slots": [
+    [
+     "A",
+     "what you describe"
+    ],
+    [
+     "B",
+     "the higher standard"
+    ],
+    [
+     "adjective / verb-negative",
+     "always negative: 暑くない, 走れない"
+    ]
+   ],
+   "explain": "ほど marks the degree that A doesn't reach, so the predicate is always negative. It's a natural, gentler way of saying A is less … than B.",
+   "models": [
+    {
+     "jp": "今年の夏は去年ほど暑くない。",
+     "en": "This summer isn't as hot as last year."
+    },
+    {
+     "jp": "私は兄ほど速く走れない。",
+     "en": "I can't run as fast as my older brother."
+    }
+   ],
+   "points": [
+    "ほど～ない",
+    "ほど ない"
+   ]
+  },
+  {
+   "id": "purpose-tameni",
+   "theme": "Purpose & reason",
+   "level": "N3",
+   "title": "〜ために: in order to (a goal you act toward)",
+   "structure": "[goal (dictionary form) / noun の]ために、[action]。",
+   "slots": [
+    [
+     "goal",
+     "a deliberate action: 買う, 合格する; or noun + の"
+    ],
+    [
+     "action",
+     "what you do for it"
+    ]
+   ],
+   "explain": "Purpose ために takes a volitional verb in dictionary form, and both clauses normally have the same subject. If the goal is a state you can't directly control (can do, not forget, be able to), use ように instead. After a past form or a cause, ため means 'because of' (see the reason pattern).",
+   "models": [
+    {
+     "jp": "家を買うために、貯金しています。",
+     "en": "I'm saving money to buy a house."
+    },
+    {
+     "jp": "健康のために、毎朝走っている。",
+     "en": "I run every morning for my health."
+    }
+   ],
+   "points": [
+    "ために",
+    "ため(に)"
+   ],
+   "filter": "(る|う|く|す|つ|む|ぶ|ぬ|ぐ|の)ために"
+  },
+  {
+   "id": "purpose-youni",
+   "theme": "Purpose & reason",
+   "level": "N4",
+   "title": "〜ように: so that (a result you can't fully control)",
+   "structure": "[non-volitional / potential / ない form]ように、[action]。",
+   "slots": [
+    [
+     "result",
+     "a state: 聞こえる, 読める, 忘れない, 風邪をひかない"
+    ],
+    [
+     "action",
+     "what you do to bring it about"
+    ]
+   ],
+   "explain": "ように is used when the target is not a deliberate action: potential verbs, ない-forms, verbs like 分かる or なる, or someone else's action. The subjects can differ: 子どもにも分かるように、易しく書いた.",
+   "models": [
+    {
+     "jp": "忘れないように、メモしておきます。",
+     "en": "I'll write it down so I don't forget."
+    },
+    {
+     "jp": "後ろの人にも聞こえるように、大きな声で話した。",
+     "en": "I spoke loudly so the people at the back could hear too."
+    }
+   ],
+   "points": [],
+   "regex": "(ない|える|れる|ける|せる|てる|ねる|べる|める|げる|かる)(?P<g>ように)(?!な)"
+  },
+  {
+   "id": "reason-kara-node",
+   "theme": "Purpose & reason",
+   "level": "N5",
+   "title": "Reasons: 〜から・〜ので・〜ため",
+   "structure": "[reason]から / ので / ため、[result]。",
+   "slots": [
+    [
+     "reason",
+     "plain or polite form (な-adjectives and nouns: なので)"
+    ],
+    [
+     "result",
+     "what follows"
+    ]
+   ],
+   "explain": "から is the everyday 'because' and can be followed by requests, orders and opinions. ので sounds softer and more objective, so it's common in polite explanations and excuses. ため (written, formal) states a cause and is not followed by requests: 大雪のため、電車が止まった.",
+   "models": [
+    {
+     "jp": "雨が降っているから、傘を持っていこう。",
+     "en": "It's raining, so let's take an umbrella."
+    },
+    {
+     "jp": "電車が遅れたので、遅刻しました。",
+     "en": "The train was late, so I was late."
+    }
+   ],
+   "points": [
+    "から",
+    "ので"
+   ],
+   "regex": "(い|だ|た|る|う|く|す|つ|む|ぶ|ぬ|ぐ|ます|です|ない|な)(?P<g>(から|ので))、"
+  },
+  {
+   "id": "reason-okage-sei",
+   "theme": "Purpose & reason",
+   "level": "N3",
+   "title": "〜おかげで / 〜せいで: thanks to / because of (blame)",
+   "structure": "[cause]おかげで、[good result]。 / [cause]せいで、[bad result]。",
+   "slots": [
+    [
+     "cause",
+     "noun + の, or plain form"
+    ],
+    [
+     "good result / bad result",
+     "what happened because of it"
+    ]
+   ],
+   "explain": "Both give a cause, but they carry a feeling: おかげで = grateful (thanks to), せいで = blaming (it's X's fault). おかげで can be used ironically for a bad result.",
+   "models": [
+    {
+     "jp": "先生のおかげで、試験に合格できました。",
+     "en": "Thanks to my teacher, I passed the exam."
+    },
+    {
+     "jp": "寝坊したせいで、バスに乗り遅れた。",
+     "en": "Because I overslept, I missed the bus."
+    }
+   ],
+   "points": [
+    "おかげで",
+    "せいで"
+   ]
+  },
+  {
+   "id": "quote-to-iu-omou",
+   "theme": "Quoting & thinking",
+   "level": "N4",
+   "title": "〜と言う / 〜と思う: saying and thinking",
+   "structure": "[person]は [content]と 言う / 思う / 聞く。",
+   "slots": [
+    [
+     "person",
+     "who says / thinks"
+    ],
+    [
+     "content",
+     "direct 「…」 or indirect plain form"
+    ]
+   ],
+   "explain": "と marks what was said or thought. Direct quotes keep 「」 and the original words; indirect ones use plain form. と思う states your own opinion; for someone else's ongoing opinion use と思っている. In casual speech と often becomes って.",
+   "models": [
+    {
+     "jp": "田中さんは明日来ると言いました。",
+     "en": "Tanaka said he'd come tomorrow."
+    },
+    {
+     "jp": "この映画はおもしろいと思います。",
+     "en": "I think this film is interesting."
+    }
+   ],
+   "points": [
+    "とおもう",
+    "ときいた"
+   ],
+   "regex": "(?P<g>と(言|い)(う|った|いました|います))"
+  },
+  {
+   "id": "quote-kadouka",
+   "theme": "Quoting & thinking",
+   "level": "N4",
+   "title": "Questions inside sentences: 〜か / 〜かどうか",
+   "structure": "[question-word clause]か わからない。 / [yes-no clause]かどうか 知らない。",
+   "slots": [
+    [
+     "question-word clause",
+     "plain form with 誰・何・どこ・いつ…"
+    ],
+    [
+     "yes-no clause",
+     "plain form (no question word)"
+    ]
+   ],
+   "explain": "A question placed inside a bigger sentence ends with か. If it has a question word, just か: どこに行ったか知らない. If it's a yes/no question, use かどうか: 来るかどうか分からない. After nouns and な-adjectives, だ is dropped: 本当かどうか.",
+   "models": [
+    {
+     "jp": "彼が来るかどうか、まだ分かりません。",
+     "en": "I don't know yet whether he's coming."
+    },
+    {
+     "jp": "どこに鍵を置いたか忘れてしまった。",
+     "en": "I've forgotten where I put the key."
+    }
+   ],
+   "points": [
+    "かどうか",
+    "疑問詞+か"
+   ]
+  },
+  {
+   "id": "quote-toiu",
+   "theme": "Quoting & thinking",
+   "level": "N3",
+   "title": "〜という + noun: a N called / the N that …",
+   "structure": "[name / content]という [noun]。",
+   "slots": [
+    [
+     "name / content",
+     "a name, or the content of the noun"
+    ],
+    [
+     "noun",
+     "小説, 人, 話, ニュース, 気持ち…"
+    ]
+   ],
+   "explain": "という links a name or a piece of content to a noun: 「雪国」という小説 (a novel called Snow Country), 明日は休みだというニュース (the news that tomorrow is a holiday). Casual: っていう / って.",
+   "models": [
+    {
+     "jp": "「雪国」という小説を読んだことがありますか。",
+     "en": "Have you read a novel called Snow Country?"
+    },
+    {
+     "jp": "彼が会社を辞めたという話を聞いた。",
+     "en": "I heard (the story) that he quit his company."
+    }
+   ],
+   "points": [
+    "という",
+    "っていう"
+   ],
+   "filter": "(という|っていう)(?=[一-龯ァ-ヶぁ-ゖ])(?![のか])"
+  },
+  {
+   "id": "nc-relative",
+   "theme": "Noun clauses",
+   "level": "N4",
+   "title": "Relative clauses: [clause] + noun",
+   "structure": "[subject]が/の [modifying clause (plain form)] [noun]。",
+   "slots": [
+    [
+     "subject",
+     "the subject inside the clause: が, or の"
+    ],
+    [
+     "modifying clause",
+     "plain-form verb or adjective, placed before the noun"
+    ],
+    [
+     "noun",
+     "the noun being described"
+    ]
+   ],
+   "explain": "Japanese has no 'who/which/that': the whole clause simply goes in front of the noun, in plain form. Inside the clause the subject takes が or の, not は: 私が買った本 = 私の買った本 (the book I bought). Polite です/ます doesn't go inside the clause.",
+   "models": [
+    {
+     "jp": "私が昨日買った本は、とてもおもしろい。",
+     "en": "The book I bought yesterday is really interesting."
+    },
+    {
+     "jp": "母の作ったケーキを食べた。",
+     "en": "I ate the cake my mum made."
+    }
+   ],
+   "points": [],
+   "regex": "[がの][^。、「」]{1,8}?(た|だ|る|ている|ていた)(?P<g>(本|人|もの|物|こと|所|ところ|日|時|店|家|部屋|話|男|女|子|声|顔))(は|が|を|に|で|も)"
+  },
+  {
+   "id": "nc-cleft",
+   "theme": "Noun clauses",
+   "level": "N4",
+   "title": "〜のは〜だ: the one that … is X (focus at the end)",
+   "structure": "[clause]のは [focus]だ。",
+   "slots": [
+    [
+     "clause",
+     "what's already known (plain form)"
+    ],
+    [
+     "focus",
+     "the new, important information"
+    ]
+   ],
+   "explain": "Turns 'X did Y' around so the key information comes last: 私が生まれたのは大阪です = 'Where I was born is Osaka'. の turns the clause into a noun ('the one / the thing that…').",
+   "models": [
+    {
+     "jp": "私が生まれたのは大阪です。",
+     "en": "It was Osaka where I was born."
+    },
+    {
+     "jp": "一番大切なのは健康だ。",
+     "en": "The most important thing is your health."
+    }
+   ],
+   "points": [
+    "のは",
+    "のはXの方だ"
+   ],
+   "regex": "(?P<g>のは)[^。「」]{1,15}?(だ|です|だった|でした)[。」]"
+  },
+  {
+   "id": "nc-no-koto",
+   "theme": "Noun clauses",
+   "level": "N4",
+   "title": "Turning a verb into a noun: 〜の / 〜こと",
+   "structure": "[clause]の が好き / が見える / を手伝う。 / [clause]こと だ / ができる / にする。",
+   "slots": [
+    [
+     "clause",
+     "plain form"
+    ]
+   ],
+   "explain": "Both の and こと make a clause into a noun. の is used with perception (見る・聞こえる) and helping, waiting, stopping, and is common in speech: 読むのが好き. こと is needed before です/だ (趣味は写真を撮ることです) and in set patterns (〜ことができる・〜ことにする・〜ことがある).",
+   "models": [
+    {
+     "jp": "子どもが歌っているのが聞こえた。",
+     "en": "I could hear the children singing."
+    },
+    {
+     "jp": "趣味は写真を撮ることです。",
+     "en": "My hobby is taking photos."
+    }
+   ],
+   "points": [
+    "のが好き",
+    "こと"
+   ]
+  },
+  {
+   "id": "koto-ga-aru",
+   "theme": "Noun clauses",
+   "level": "N5",
+   "title": "〜たことがある: have done (experience)",
+   "structure": "[verb-た]ことが ある / ない。 / [verb-dictionary]ことが ある。",
+   "slots": [
+    [
+     "verb-た",
+     "past form: experience"
+    ],
+    [
+     "verb-dictionary",
+     "dictionary form: it sometimes happens"
+    ]
+   ],
+   "explain": "た-form + ことがある = you have had the experience at some point (not for things done just now or every day). Dictionary form + ことがある = it sometimes happens: 時々、朝ご飯を食べないことがある.",
+   "models": [
+    {
+     "jp": "富士山に登ったことがあります。",
+     "en": "I've climbed Mount Fuji."
+    },
+    {
+     "jp": "時々、朝ご飯を食べないことがある。",
+     "en": "Sometimes I skip breakfast."
+    }
+   ],
+   "points": [
+    "ことがある"
+   ],
+   "regex": "(た|だ|ない)(?P<g>ことが(ある|あり|あっ|ない|なかっ))"
+  },
+  {
+   "id": "koto-ni-suru-naru",
+   "theme": "Noun clauses",
+   "level": "N3",
+   "title": "〜ことにする / 〜ことになる: decided by me / it's been decided",
+   "structure": "[verb (dictionary / ない)]ことにする。 / [verb]ことになる。",
+   "slots": [
+    [
+     "verb",
+     "the action decided on"
+    ]
+   ],
+   "explain": "ことにする = I decide (my own choice). ことになる = it gets decided by others or by circumstances, and also softens news about your own decisions. ことにしている = a rule I keep (habit); ことになっている = an existing rule or arrangement.",
+   "models": [
+    {
+     "jp": "来年から日本に住むことにしました。",
+     "en": "I've decided to live in Japan from next year."
+    },
+    {
+     "jp": "来月、大阪に転勤することになりました。",
+     "en": "It's been decided that I'll transfer to Osaka next month."
+    }
+   ],
+   "points": [
+    "ことにする",
+    "ことになる",
+    "ことになっている"
+   ]
+  },
+  {
+   "id": "nc-wake",
+   "theme": "Noun clauses",
+   "level": "N3",
+   "title": "〜わけだ / 〜わけではない: so that's why / it's not that…",
+   "structure": "[plain form]わけだ。 / [plain form]わけではない。",
+   "slots": [
+    [
+     "plain form",
+     "noun + な / という, な-adj + な, verbs and い-adj as they are"
+    ]
+   ],
+   "explain": "わけだ draws a conclusion that follows naturally from what you know: 'no wonder / so that means…'. わけではない denies a conclusion the listener might draw: 'it's not (necessarily) that…', a partial negation.",
+   "models": [
+    {
+     "jp": "十年も住んでいたのか。日本語が上手なわけだ。",
+     "en": "You lived there ten years? No wonder your Japanese is good."
+    },
+    {
+     "jp": "肉が嫌いなわけではないが、あまり食べない。",
+     "en": "It's not that I dislike meat, I just don't eat much of it."
+    }
+   ],
+   "points": [
+    "わけだ",
+    "訳だ",
+    "わけではない"
+   ]
+  },
+  {
+   "id": "aspect-teiru",
+   "theme": "Aspect: ている・てある・ておく…",
+   "level": "N5",
+   "title": "〜ている: in progress, or a resulting state",
+   "structure": "[subject]は/が [verb-て]いる。",
+   "slots": [
+    [
+     "subject",
+     "who / what"
+    ],
+    [
+     "verb-て",
+     "て-form + いる"
+    ]
+   ],
+   "explain": "With action verbs (食べる・読む・走る) ている means the action is in progress. With change verbs (結婚する・来る・死ぬ・開く・知る) it means the result of the change still holds: 結婚している = is married, not 'is getting married'. It also describes habits (毎朝走っている). Casual speech drops い: 食べてる.",
+   "models": [
+    {
+     "jp": "今、ご飯を食べています。",
+     "en": "I'm eating right now."
+    },
+    {
+     "jp": "姉はもう結婚している。",
+     "en": "My older sister is already married."
+    }
+   ],
+   "points": [
+    "ている",
+    "ています"
+   ],
+   "regex": "(?P<g>(て|で)(いる|います|いた|いました))"
+  },
+  {
+   "id": "aspect-tearu",
+   "theme": "Aspect: ている・てある・ておく…",
+   "level": "N4",
+   "title": "〜てある vs 〜ている: done on purpose vs just the state",
+   "structure": "[thing]が [transitive verb-て]ある。 / [thing]が [intransitive verb-て]いる。",
+   "slots": [
+    [
+     "thing",
+     "the object that's in the state"
+    ],
+    [
+     "transitive verb",
+     "開ける, 書く, 置く (someone did it)"
+    ],
+    [
+     "intransitive verb",
+     "開く, 落ちる (it just is)"
+    ]
+   ],
+   "explain": "てある uses a transitive verb and means someone did it on purpose (often as preparation) and the result remains: 窓が開けてある. With an intransitive verb + ている you only describe the state: 窓が開いている. The doer of てある is not mentioned.",
+   "models": [
+    {
+     "jp": "窓が開けてある。",
+     "en": "The window has been (left) open (someone opened it)."
+    },
+    {
+     "jp": "壁にカレンダーが貼ってあります。",
+     "en": "A calendar has been put up on the wall."
+    }
+   ],
+   "points": [
+    "てある"
+   ]
+  },
+  {
+   "id": "aspect-teoku",
+   "theme": "Aspect: ている・てある・ておく…",
+   "level": "N4",
+   "title": "〜ておく: do in advance / leave as it is",
+   "structure": "[action]ておく。",
+   "slots": [
+    [
+     "action",
+     "て-form + おく (casual: 〜とく)"
+    ]
+   ],
+   "explain": "Do something now in preparation for later, or leave something in a state on purpose (窓を開けておく = leave the window open). Casual speech contracts it to 〜とく / 〜どく (買っとく, 読んどく).",
+   "models": [
+    {
+     "jp": "旅行の前に、ホテルを予約しておきます。",
+     "en": "I'll book the hotel before the trip."
+    },
+    {
+     "jp": "窓は開けておいてください。",
+     "en": "Please leave the window open."
+    }
+   ],
+   "points": [
+    "ておく"
+   ]
+  },
+  {
+   "id": "aspect-teshimau",
+   "theme": "Aspect: ている・てある・ておく…",
+   "level": "N4",
+   "title": "〜てしまう: completely done / regret",
+   "structure": "[action]てしまう。",
+   "slots": [
+    [
+     "action",
+     "て-form + しまう (casual: 〜ちゃう / 〜じゃう)"
+    ]
+   ],
+   "explain": "Two uses: the action is completely finished (全部食べてしまった), or it happened and it's a pity / by accident (財布を忘れてしまった). Casual: 〜ちゃう, 〜じゃう (忘れちゃった, 読んじゃった).",
+   "models": [
+    {
+     "jp": "宿題を全部やってしまった。",
+     "en": "I've finished all my homework."
+    },
+    {
+     "jp": "電車に傘を忘れてしまった。",
+     "en": "I (accidentally) left my umbrella on the train."
+    }
+   ],
+   "points": [
+    "てしまう",
+    "ちゃう・ちゃった"
+   ]
+  },
+  {
+   "id": "aspect-teiku-tekuru",
+   "theme": "Aspect: ている・てある・ておく…",
+   "level": "N4",
+   "title": "〜てくる / 〜ていく: toward now / from now on",
+   "structure": "[change / action]てくる。 / [change / action]ていく。",
+   "slots": [
+    [
+     "change / action",
+     "て-form + くる / いく"
+    ]
+   ],
+   "explain": "In space: てくる = toward the speaker, ていく = away (買ってくる: go buy and come back). In time: てくる = a change that has been happening up to now (寒くなってきた), ていく = a change continuing from now on (これからも増えていく).",
+   "models": [
+    {
+     "jp": "だんだん寒くなってきた。",
+     "en": "It's been getting colder and colder."
+    },
+    {
+     "jp": "これからも日本語を勉強していきます。",
+     "en": "I'll keep studying Japanese from here on."
+    }
+   ],
+   "points": [
+    "てくる",
+    "ていく"
+   ]
+  },
+  {
+   "id": "look-sou",
+   "theme": "Appearance & hearsay",
+   "level": "N4",
+   "title": "〜そうだ (looks like): from what you see",
+   "structure": "[verb-stem / adjective-stem]そうだ。",
+   "slots": [
+    [
+     "verb-stem / adjective-stem",
+     "降り, おいし, 元気 (いい → よさ, ない → なさ)"
+    ]
+   ],
+   "explain": "Your impression from how something looks, or that something is about to happen (雨が降りそうだ). It attaches to the stem: おいしそう, 元気そう, 降りそう. Irregular: いい → よさそう, ない → なさそう. It isn't used for things obvious at a glance (×きれいそう of something clearly pretty).",
+   "models": [
+    {
+     "jp": "このケーキはおいしそうだ。",
+     "en": "This cake looks delicious."
+    },
+    {
+     "jp": "今にも雨が降りそうです。",
+     "en": "It looks like it's going to rain any moment."
+    }
+   ],
+   "points": [
+    "そう",
+    "そうに/そうな"
+   ]
+  },
+  {
+   "id": "hear-souda",
+   "theme": "Appearance & hearsay",
+   "level": "N4",
+   "title": "〜そうだ (I hear): reporting what you heard",
+   "structure": "[source]によると、[plain form]そうだ。",
+   "slots": [
+    [
+     "source",
+     "where you heard it: 天気予報, ニュース, 田中さん (optional)"
+    ],
+    [
+     "plain form",
+     "full plain form: 降る, 降った, 高い, 学生だ"
+    ]
+   ],
+   "explain": "Hearsay そうだ attaches to the full plain form (降るそうだ, 学生だそうだ), unlike the 'looks like' そうだ which uses the stem (降りそうだ). The source is often given with によると / によれば. It doesn't take a past or negative form itself.",
+   "models": [
+    {
+     "jp": "天気予報によると、明日は雪が降るそうだ。",
+     "en": "According to the forecast, it's going to snow tomorrow."
+    },
+    {
+     "jp": "田中さんは来月結婚するそうです。",
+     "en": "I hear Tanaka is getting married next month."
+    }
+   ],
+   "points": [
+    "そうだ",
+    "によると・によれば"
+   ],
+   "filter": "(る|た|だ|ない|[^言会買使違思歌笑]い)そう(だ|です)",
+   "regex": "(る|た|だ|ない|[^言会買使違思歌笑]い)(?P<g>そう(だ|です))"
+  },
+  {
+   "id": "look-youda-mitai",
+   "theme": "Appearance & hearsay",
+   "level": "N4",
+   "title": "〜ようだ / 〜みたいだ: it seems (my inference)",
+   "structure": "[plain form]ようだ / みたいだ。",
+   "slots": [
+    [
+     "plain form",
+     "ようだ: noun + の, な-adj + な; みたいだ: noun / な-adj directly"
+    ]
+   ],
+   "explain": "Your own conclusion from what you see, hear or feel: 'it seems / it looks like'. みたいだ is the casual version and attaches straight to nouns (子どもみたい), while ようだ needs の or な (子どものようだ, 静かなようだ). Both also mean 'like / as if' in comparisons.",
+   "models": [
+    {
+     "jp": "誰も家にいないようだ。",
+     "en": "It seems nobody's home."
+    },
+    {
+     "jp": "彼、風邪をひいたみたい。",
+     "en": "Looks like he's caught a cold."
+    }
+   ],
+   "points": [
+    "ようだ",
+    "みたい"
+   ],
+   "regex": "(る|た|い|な|の)(?P<g>ようだ|ようです)"
+  },
+  {
+   "id": "hear-rashii",
+   "theme": "Appearance & hearsay",
+   "level": "N4",
+   "title": "〜らしい: apparently (from what I heard or read)",
+   "structure": "[plain form (noun / な-adj directly)]らしい。",
+   "slots": [
+    [
+     "plain form",
+     "辞めた, 来る, 本当, 病気"
+    ]
+   ],
+   "explain": "A conclusion based on information from outside (things heard or read), with some distance: 'apparently, it seems'. After a noun it can also mean 'typical of, like a proper…': 彼女らしい (just like her), 男らしい.",
+   "models": [
+    {
+     "jp": "彼は会社を辞めたらしい。",
+     "en": "Apparently he quit his job."
+    },
+    {
+     "jp": "そんなことを言うなんて、彼女らしくないね。",
+     "en": "Saying something like that isn't like her."
+    }
+   ],
+   "points": [
+    "らしい"
+   ]
+  },
+  {
+   "id": "keigo-sonkei",
+   "theme": "Respectful & humble",
+   "level": "N4",
+   "title": "Respectful: お〜になる / お〜ください (raising the other person)",
+   "structure": "[superior]が お[verb-stem]になる。 / お[verb-stem]ください。",
+   "slots": [
+    [
+     "superior",
+     "the person you show respect to (does the action)"
+    ],
+    [
+     "verb-stem",
+     "帰り, 待ち, 読み (Sino-Japanese nouns: ご + noun)"
+    ]
+   ],
+   "explain": "Used for actions of someone you respect. お〜ください is the respectful request (お待ちください). Common verbs have special forms instead: いらっしゃる (行く・来る・いる), 召し上がる (食べる・飲む), おっしゃる (言う), ご覧になる (見る), なさる (する). The passive form (行かれる) is a lighter respectful form.",
+   "models": [
+    {
+     "jp": "先生はもうお帰りになりました。",
+     "en": "The teacher has already gone home."
+    },
+    {
+     "jp": "少々お待ちください。",
+     "en": "Please wait a moment."
+    }
+   ],
+   "points": [
+    "お～になる",
+    "お～ください",
+    "いらっしゃる",
+    "なさる"
+   ],
+   "filter": "お(?!世話)[一-龯ぁ-ん]{1,3}にな(る|り|っ|ら|れ)|お(?!世話)[一-龯ぁ-ん]{1,3}(ください|下さい)|いらっしゃ|なさ[いっるれら]"
+  },
+  {
+   "id": "keigo-kenjou",
+   "theme": "Respectful & humble",
+   "level": "N4",
+   "title": "Humble: お〜する / ご〜する (lowering yourself)",
+   "structure": "[me / my side]が（[superior]に）お[verb-stem]する / いたす。",
+   "slots": [
+    [
+     "me / my side",
+     "the speaker or their group"
+    ],
+    [
+     "superior",
+     "the person the action is for"
+    ],
+    [
+     "verb-stem",
+     "持ち, 待ち (ご + noun: ご連絡, ご案内)"
+    ]
+   ],
+   "explain": "Used for your own actions that affect or are done for someone you respect: お持ちします (let me carry it). いたす makes it even more polite (ご案内いたします). Special humble verbs: 参る (行く・来る), 申す (言う), いただく (食べる・もらう), 拝見する (見る), 伺う (聞く・訪ねる).",
+   "models": [
+    {
+     "jp": "お荷物をお持ちします。",
+     "en": "Let me carry your bags."
+    },
+    {
+     "jp": "後ほどご連絡いたします。",
+     "en": "I will contact you later."
+    }
+   ],
+   "points": [
+    "いたす"
+   ],
+   "regex": "(?P<g>[おご][一-龯]{1,2}[ぁ-ん]?(します|しました|する|いたします|いたしました|致します|致しました))"
+  },
+  {
+   "id": "oblig-nakereba",
+   "theme": "Obligation & permission",
+   "level": "N4",
+   "title": "Must / don't have to: 〜なければならない・〜なくてもいい",
+   "structure": "[verb-ない stem]なければ ならない / いけない。 / [verb-ない stem]なくても いい。",
+   "slots": [
+    [
+     "verb-ない stem",
+     "行か, 食べ, し, 来 (from the ない form)"
+    ]
+   ],
+   "explain": "Literally 'if you don't…, it won't do' = must. ならない and いけない are almost interchangeable. Casual: 〜なきゃ, 〜なくちゃ, 〜ないと (the rest is dropped). The opposite, 'don't have to', is 〜なくてもいい.",
+   "models": [
+    {
+     "jp": "明日は早く起きなければならない。",
+     "en": "I have to get up early tomorrow."
+    },
+    {
+     "jp": "明日は来なくてもいいですよ。",
+     "en": "You don't have to come tomorrow."
+    }
+   ],
+   "points": [
+    "なければならない",
+    "なければいけない",
+    "なくてはいけない",
+    "なくてはならない",
+    "なくちゃいけない",
+    "なくてもいい",
+    "ないと"
+   ]
+  },
+  {
+   "id": "permit-temoii",
+   "theme": "Obligation & permission",
+   "level": "N5",
+   "title": "May / must not: 〜てもいい・〜てはいけない",
+   "structure": "[action]ても いい（ですか）。 / [action]ては いけない。",
+   "slots": [
+    [
+     "action",
+     "て-form"
+    ]
+   ],
+   "explain": "〜てもいい = it's okay to (asking: 〜てもいいですか). 〜てはいけない = you must not (a rule; casual 〜ちゃだめ). 〜てはならない is the stiff written version for laws and principles.",
+   "models": [
+    {
+     "jp": "ここで写真を撮ってもいいですか。",
+     "en": "May I take photos here?"
+    },
+    {
+     "jp": "ここでたばこを吸ってはいけません。",
+     "en": "You must not smoke here."
+    }
+   ],
+   "points": [
+    "てもいい",
+    "てはいけない",
+    "てはならない",
+    "てもかまわない"
+   ]
+  },
+  {
+   "id": "oblig-zaru",
+   "theme": "Obligation & permission",
+   "level": "N2",
+   "title": "No choice: 〜ざるを得ない・〜ないわけにはいかない",
+   "structure": "[verb-ない stem]ざるを得ない。 / [verb-ない form]わけにはいかない。",
+   "slots": [
+    [
+     "verb-ない stem",
+     "行か, 認め (する → せざるを得ない)"
+    ],
+    [
+     "verb-ない form",
+     "行かない, 言わない"
+    ]
+   ],
+   "explain": "Both say you have to do something you'd rather not, because the situation leaves no other choice. ざるを得ない is formal and written (する becomes せざるを得ない). 〜ないわけにはいかない stresses social or moral reasons: 'I can't very well not…'.",
+   "models": [
+    {
+     "jp": "雨がひどいので、試合は中止せざるを得ない。",
+     "en": "The rain is so bad we have no choice but to call off the match."
+    },
+    {
+     "jp": "先輩に誘われたら、行かないわけにはいかない。",
+     "en": "If a senior colleague invites me, I can't very well not go."
+    }
+   ],
+   "points": [
+    "ざるを得ない",
+    "ないわけにはいかない"
+   ]
+  },
+  {
+   "id": "intent-tsumori",
+   "theme": "Intention & change",
+   "level": "N4",
+   "title": "Plans: 〜つもりだ・〜(よ)うと思う・〜予定だ",
+   "structure": "[verb-dictionary]つもりだ。 / [verb-volitional]と思う。 / [verb / noun の]予定だ。",
+   "slots": [
+    [
+     "verb",
+     "what you plan to do"
+    ]
+   ],
+   "explain": "つもりだ = a settled intention. 〜(よ)うと思う = I'm thinking of doing it (often decided around now; 〜(よ)うと思っている for a plan held for a while). 予定だ = it's on the schedule, more fixed and objective.",
+   "models": [
+    {
+     "jp": "来年、日本へ留学するつもりです。",
+     "en": "I intend to study in Japan next year."
+    },
+    {
+     "jp": "今日は早く寝ようと思います。",
+     "en": "I think I'll go to bed early today."
+    }
+   ],
+   "points": [
+    "つもり",
+    "(よ)うと思う",
+    "よていだ"
+   ]
+  },
+  {
+   "id": "change-youni",
+   "theme": "Intention & change",
+   "level": "N4",
+   "title": "〜ようにする / 〜ようになる: make an effort / come to",
+   "structure": "[verb]ように する。 / [verb (often potential)]ように なる。",
+   "slots": [
+    [
+     "verb",
+     "dictionary or ない form; potential for abilities"
+    ]
+   ],
+   "explain": "ようにする = make a point of doing (an effort or habit; ようにしている for an ongoing habit). ようになる = a change has happened: you can do it now, or you now do it (話せるようになった, 野菜を食べるようになった).",
+   "models": [
+    {
+     "jp": "毎日、野菜を食べるようにしています。",
+     "en": "I make a point of eating vegetables every day."
+    },
+    {
+     "jp": "日本語が話せるようになった。",
+     "en": "I've become able to speak Japanese."
+    }
+   ],
+   "points": [
+    "ようにする",
+    "ようになる"
+   ],
+   "filter": "ように(する|します|しま|してい|なる|なっ|なり|なれ|なら)"
+  },
+  {
+   "id": "list-tari",
+   "theme": "Listing & proportion",
+   "level": "N5",
+   "title": "〜たり〜たりする: doing things like A and B",
+   "structure": "[A-たり] [B-たり] する。",
+   "slots": [
+    [
+     "A-たり",
+     "た-form + り"
+    ],
+    [
+     "B-たり",
+     "た-form + り"
+    ]
+   ],
+   "explain": "Lists some actions as examples, implying there are others. The last たり is followed by する (which carries the tense: しました, しています). One たり alone also works: 'things like…'.",
+   "models": [
+    {
+     "jp": "週末は本を読んだり、映画を見たりします。",
+     "en": "On weekends I do things like reading and watching films."
+    },
+    {
+     "jp": "雨が降ったりやんだりしている。",
+     "en": "It keeps raining on and off."
+    }
+   ],
+   "points": [
+    "たりーたり"
+   ],
+   "regex": "(?P<g>たり|だり)[^。「」]{1,20}?(?P<g2>(たり|だり)(する|します|した|して|しま|しな))"
+  },
+  {
+   "id": "list-shi",
+   "theme": "Listing & proportion",
+   "level": "N4",
+   "title": "〜し、〜し: giving several reasons",
+   "structure": "[reason 1]し、[reason 2]し、[conclusion]。",
+   "slots": [
+    [
+     "reason 1 / reason 2",
+     "plain form (polite is also possible)"
+    ],
+    [
+     "conclusion",
+     "what follows (often omitted)"
+    ]
+   ],
+   "explain": "Piles up reasons, implying there may be more: 'what with X and Y…'. Often only one し is used, and the conclusion can be left unsaid.",
+   "models": [
+    {
+     "jp": "この店は安いし、おいしいし、よく来ます。",
+     "en": "This place is cheap and tasty, so I come here often."
+    },
+    {
+     "jp": "雨だし、疲れたし、今日は家にいよう。",
+     "en": "It's raining and I'm tired, so let's stay home today."
+    }
+   ],
+   "points": [
+    "し～し"
+   ]
+  },
+  {
+   "id": "prop-ba-hodo",
+   "theme": "Listing & proportion",
+   "level": "N3",
+   "title": "〜ば〜ほど: the more …, the more …",
+   "structure": "[A-ば] [A-dictionary]ほど、[B]。",
+   "slots": [
+    [
+     "A",
+     "the same verb / adjective twice: ば-form, then dictionary form"
+    ],
+    [
+     "B",
+     "what grows along with it"
+    ]
+   ],
+   "explain": "The same word is said twice: first in ば-form, then before ほど. 'The more you A, the more B'. な-adjectives: 静かなら静かなほど. ほど alone can carry the meaning: 練習するほど上手になる.",
+   "models": [
+    {
+     "jp": "練習すればするほど、上手になる。",
+     "en": "The more you practise, the better you get."
+    },
+    {
+     "jp": "考えれば考えるほど、分からなくなる。",
+     "en": "The more I think about it, the less I understand."
+    }
+   ],
+   "points": [
+    "ば～ほど",
+    "ば〜ほど"
+   ],
+   "filter": "(.)[^、。]{0,4}ば\\1[^、。]{0,4}ほど"
+  }
+ ]
+}

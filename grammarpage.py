@@ -590,6 +590,132 @@ def decide(point, decision):
 
 # ---------------------------------------------------------------- routes
 
+# ---------------------------------------------------------------- 🧩 sentence patterns (文型)
+# data/sentence_patterns.json: how a sentence is laid out (role slots, rules, models). Real examples come from the
+# library's example sentences (grammar_lib_ex): first the linked grammar points (checked by the matcher, optional
+# 'filter' regex), then the pattern's own 'regex' over those same sentences. Books you read lately come first.
+# Cached in memory + on disk until the file, the matcher or the example table changes.
+
+SP_FILE = Path(__file__).resolve().parent / "data" / "sentence_patterns.json"
+SP_PER = 3
+_SP = {"key": None, "data": None}
+_SP_LOCK = threading.Lock()
+
+
+def _sp_examples(pats):
+    with S.db() as c:
+        recent = [r[0] for r in c.execute("SELECT text_id, MAX(ts) m FROM reads_ja GROUP BY text_id ORDER BY m DESC LIMIT 30")]
+        reading = {r[0] for r in c.execute("SELECT id FROM texts WHERE status='in_progress'")}
+        rows = c.execute("""SELECT x.point, x.text_id, x.chapter, x.idx, x.sent, t.title FROM grammar_lib_ex x JOIN texts t
+                            ON t.id=x.text_id WHERE t.removed IS NULL AND COALESCE(t.lang,'ja')='ja'""").fetchall()
+    rank = {tid: n for n, tid in enumerate(recent)}
+    pri = lambda r: (0 if r["text_id"] in reading else 1, rank.get(r["text_id"], 999), abs(len(r["sent"]) - 32), r["sent"])
+    rows = sorted(rows, key=pri)
+    by_pt = defaultdict(list)
+    for r in rows:
+        by_pt[r["point"]].append(r)
+    uniq, seen = [], set()
+    for r in rows:
+        if r["sent"] not in seen:
+            seen.add(r["sent"]); uniq.append(r)
+    out, more = {}, None
+    for p in pats:
+        got, used = [], set()
+
+        def take(r, spans, rx):
+            if r["sent"] in used or len(got) >= SP_PER:
+                return
+            used.add(r["sent"])
+            got.append({"jp": r["sent"], "spans": spans, "title": r["title"], "tid": r["text_id"], "ch": r["chapter"],
+                        "idx": r["idx"], "search": rx})
+
+        flt = re.compile(p["filter"]) if p.get("filter") else None
+        for pt in p["points"]:
+            tried = 0
+            for r in by_pt.get(pt, []):
+                if len(got) >= SP_PER or tried >= 6:
+                    break
+                if r["sent"] in used or (flt and not flt.search(r["sent"])) or any(g["tid"] == r["text_id"] for g in got):
+                    continue
+                tried += 1
+                m = next((mm for mm in S.match_grammar(r["sent"], include_low=True) if mm["point"] == pt), None)
+                if m:
+                    take(r, m["spans"], False)
+        if len(got) < SP_PER and p.get("regex"):
+            rx = re.compile(p["regex"])
+            for strict, pool in ((True, uniq), (False, uniq), (True, "more"), (False, "more")):
+                if pool == "more":       # too few in the example table: also search the books you're reading lately
+                    if len(got) >= SP_PER:
+                        break
+                    if more is None:
+                        more = _sp_more(recent, reading)
+                    pool = more
+                for r in pool:
+                    if len(got) >= SP_PER:
+                        break
+                    if len(r["sent"]) > 70 or (strict and any(g["tid"] == r["text_id"] for g in got)):
+                        continue
+                    m = rx.search(r["sent"])
+                    if m:
+                        gs = [list(m.span(k)) for k in sorted(rx.groupindex) if re.fullmatch(r"g\d*", k) and m.group(k)]
+                        take(r, sorted(gs) or [list(m.span())], True)
+        out[p["id"]] = got
+    return out
+
+
+def _sp_more(recent, reading, books=8, cap=40000):
+    """Sentences of the books you've read most recently (books in progress first), for the text search."""
+    tids = list(dict.fromkeys([t for t in recent if t in reading] + recent))[:books]
+    out = []
+    with S.db() as c:
+        for tid in tids:
+            t = c.execute("SELECT title, kind, COALESCE(lang,'ja') FROM texts WHERE id=? AND removed IS NULL", (tid,)).fetchone()
+            if not t or t[1] not in ("book", "manga") or t[2] != "ja":
+                continue
+            for ch, body in c.execute("SELECT idx, body FROM chapters WHERE text_id=? ORDER BY idx", (tid,)):
+                for i, (_p, x) in enumerate(S.split_sentences(body or "")):
+                    x = x.strip()
+                    if 6 <= len(x) <= 70:
+                        out.append({"text_id": tid, "chapter": ch, "idx": i, "sent": x, "title": t[0]})
+            if len(out) >= cap:
+                break
+    return out
+
+
+def sentence_patterns():
+    st = SP_FILE.stat()
+    with S.db() as c:
+        n_ex = c.execute("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM grammar_lib_ex").fetchone()
+    key = f"{st.st_mtime_ns}:{st.st_size}:{S.grammar_lib_sig()}:{n_ex[0]}:{n_ex[1]}"
+    with _SP_LOCK:
+        if _SP["key"] == key:
+            return _SP["data"]
+        cache = Path(S.DATA) / "cache" / "sentence_patterns.json"
+        try:
+            d = json.loads(cache.read_text(encoding="utf-8"))
+            if d.get("key") == key:
+                _SP.update(key=key, data=d["data"])
+                return d["data"]
+        except (OSError, ValueError):
+            pass
+        src = json.loads(SP_FILE.read_text(encoding="utf-8"))
+        pats = src["patterns"]
+        for p in pats:      # only names that really are grammar points (renamed in the deck → just dropped)
+            p["points"] = [{"point": x, "level": S.IX.points[x]["level"]} for x in p.get("points", []) if x in S.IX.points]
+        ex = _sp_examples([{**p, "points": [x["point"] for x in p["points"]]} for p in pats])
+        for p in pats:
+            p["examples"] = ex.get(p["id"], [])
+            p.pop("regex", None); p.pop("filter", None)
+        data = {"themes": src["themes"], "patterns": pats}
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps({"key": key, "data": data}, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        _SP.update(key=key, data=data)
+        return data
+
+
 def route(h, method, p, q):
     if p == "/api/grammar/page" and method == "GET":
         d = page(q.get("point") or "")
@@ -633,6 +759,8 @@ def route(h, method, p, q):
             except Exception as ex:  # noqa: BLE001
                 out.append({"point": it["point"], "error": str(ex)})
         return h.send(200, {"results": out}) or True
+    if p == "/api/grammar/sentence_patterns" and method == "GET":
+        return h.send(200, sentence_patterns()) or True
     if p == "/api/grammar/paused" and method == "GET":
         return h.send(200, paused_state()) or True
     return False
