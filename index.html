@@ -1254,6 +1254,9 @@ html.native .side-lib .cnt{font-size:13px;font-weight:600;color:var(--muted);pad
 .msg.ai .jpt.main{color:var(--jp-main);background:var(--jp-main-bg);border-radius:5px;padding:0 4px;font-weight:800}
 .msg.ai .jpt.other{color:var(--jp-other);font-weight:700}
 .msg.ai b:has(> .jpt.main:only-child){font-weight:inherit}
+/* a big pop-up or an enlarged panel holds the page still behind it (scroll inside the pop-up only) */
+html.scrlock,html.scrlock body{overflow:hidden!important;overscroll-behavior:none}
+.pop,.aipanel.enl,.npsheet{overscroll-behavior:contain}
 </style>
 </head>
 <body>
@@ -7761,6 +7764,39 @@ addEventListener("hashchange", () => {
   document.addEventListener("mousedown", hide, true);
   addEventListener("scroll", hide, {capture: true, passive: true});
   addEventListener("blur", hide);
+})();
+
+// 🔒 Page scroll lock: while something covers most of the screen (an enlarged Ask AI, a side panel with its dark backdrop,
+// a pop-up taking half the view or more), the page behind it doesn't scroll; the pop-up itself still does.
+(() => {
+  const BACKS = "#aiBack, .hp-back, .cp-back, .chdrawer-back, .gx-back, .bcard-back";
+  const BIG = ".pop, .aipanel.enl, .npsheet";
+  const covers = el => {
+    if (!el.isConnected || el.hidden) return false;
+    const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden") return false;
+    const r = el.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+    const w = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)), h = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    return w > 0 && (h >= vh * 0.5 || w * h >= vw * vh * 0.4);     // as tall as half the screen, or 40% of it
+  };
+  let queued = false;
+  const check = () => {
+    queued = false;
+    const bigPops = [...document.querySelectorAll(BIG)].filter(covers);
+    const lock = bigPops.length > 0 || [...document.querySelectorAll(BACKS)].some(b => b.isConnected && getComputedStyle(b).display !== "none");
+    document.documentElement.classList.toggle("scrlock", lock);
+    // the page can't scroll now, so a pop-up taller than the screen scrolls inside itself (nothing ends up out of reach)
+    for (const el of bigPops) if (el.classList.contains("pop")) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 8) el.style.top = (parseFloat(el.style.top) || 0) + (8 - r.top) + "px";
+      const top = Math.max(8, el.getBoundingClientRect().top);
+      const mh = Math.round(innerHeight - 8 - top) + "px";
+      if (top + el.scrollHeight > innerHeight - 8 && el.style.maxHeight !== mh) { el.style.maxHeight = mh; el.style.overflowY = "auto"; }
+    }
+  };
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(check); } };
+  new MutationObserver(soon).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "style"]});
+  addEventListener("resize", soon);
+  window.scrollLockCheck = check;
 })();
 </script>
 </body>
