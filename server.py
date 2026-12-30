@@ -1256,6 +1256,15 @@ def request_weak(point, op):
 _SEEN_LOCK = threading.Lock()
 
 
+def video_read_title(c, tid):
+    """🎬 the label for subtitle lines read while watching (reads.text_id = -media id)."""
+    m = c.execute("SELECT series, title FROM media WHERE id=?", (-tid,)).fetchone()
+    if not m:
+        return "🎬 (video)"
+    parts = [m["series"]] + ([m["title"]] if m["title"] and m["title"] != m["series"] else [])
+    return "🎬 " + " · ".join(p for p in parts if p)
+
+
 def record_grammar_seen(items):
     """items: [(text_id, chapter, idx, sentence, ts)] -> grammar_seen rows (one per point per sentence read)."""
     rows = []
@@ -1397,8 +1406,12 @@ def summary():
         log = []
         for r in c.execute("""SELECT date(r.ts - 4*3600, 'unixepoch', 'localtime') d, r.text_id, r.chapter, t.title, t.kind, t.removed,
                                      COUNT(*) n, COALESCE(SUM(r.chars),0) ch, MAX(r.level) lv
-                              FROM reads_ja r JOIN texts t ON t.id = r.text_id WHERE r.ts >= ?
+                              FROM reads_ja r LEFT JOIN texts t ON t.id = r.text_id WHERE r.ts >= ? AND (t.id IS NOT NULL OR r.text_id < 0)
                               GROUP BY d, r.text_id, r.chapter ORDER BY d DESC, MAX(r.ts) DESC""", (t_today - 13 * 86400,)):
+            if r["text_id"] < 0:          # 🎬 subtitles read while watching
+                log.append({"d": r["d"], "text_id": r["text_id"], "chapter": 0, "title": video_read_title(c, r["text_id"]), "removed": True,
+                            "chapter_title": None, "sentences": r["n"], "chars": r["ch"], "level": r["lv"]})
+                continue
             ct = None
             if r["kind"] in MULTI:
                 x = c.execute("SELECT title FROM chapters WHERE text_id=? AND idx=?", (r["text_id"], r["chapter"])).fetchone()
@@ -1934,6 +1947,11 @@ def calendar_month(month=None):
                                WHERE {day} >= ? AND {day} < ? GROUP BY d, r.text_id, r.chapter ORDER BY MIN(r.ts)""",
                            (first.isoformat(), nxt.isoformat())):
             dd = days.setdefault(r["d"], {"sentences": 0, "words": 0, "chars": 0, "items": [], "articles": 0, "chapters": 0})
+            if r["text_id"] < 0:          # 🎬 subtitles read while watching
+                dd["sentences"] += r["n"]; dd["words"] += r["w"]; dd["chars"] += r["ch"]
+                dd["items"].append({"text_id": r["text_id"], "chapter": 0, "title": video_read_title(c, r["text_id"]), "chapter_title": None,
+                                    "kind": "video", "removed": True, "sentences": r["n"], "words": r["w"], "level": r["lv"]})
+                continue
             ct = None
             if r["kind"] in MULTI:
                 x = c.execute("SELECT title FROM chapters WHERE text_id=? AND idx=?", (r["text_id"], r["chapter"])).fetchone()
@@ -5957,6 +5975,28 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                     c.execute("INSERT INTO watch(media_id, day, seconds) VALUES(?,?,?) ON CONFLICT(media_id, day) DO UPDATE SET seconds=seconds+excluded.seconds",
                               (mid, day, secs))
                 return self.send(200, {"ok": True})
+            if sub == "/read" and method == "POST":
+                # 📖 Japanese subtitle lines really seen while the video played count as sentences read, under the
+                # video's own id (text_id = -media id). A line counts once per reading day (days start at 4:00).
+                now = time.time()
+                tid = -mid
+                d0 = time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(now - 4 * 3600)), "%Y-%m-%d")) + 4 * 3600
+                got = {}
+                for x in (self.body().get("cues") or [])[:500]:
+                    try:
+                        i, text = int(x["i"]), str(x.get("text") or "").replace("\n", " ").strip()
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if text and lang_pt._JA.search(text):
+                        got[i] = text
+                with db() as c:
+                    seen = {r[0] for r in c.execute("SELECT idx FROM reads WHERE text_id=? AND ts>=?", (tid, d0))}
+                    new = [(i, t) for i, t in sorted(got.items()) if i not in seen]
+                    c.executemany("INSERT INTO reads(text_id, chapter, idx, ts, chars, words, level, lang) VALUES(?,?,?,?,?,?,NULL,NULL)",
+                                  [(tid, 0, i, now) + sentence_size(t) for i, t in new])
+                if new:
+                    threading.Thread(target=record_grammar_seen, args=([(tid, 0, i, t, now) for i, t in new],), daemon=True).start()
+                return self.send(200, {"ok": True, "counted": len(new)})
             if sub == "/prefetch" and method == "POST":
                 with db() as c:
                     r = media_row(c, mid)

@@ -2479,7 +2479,7 @@ async function showStats() {
     <div class="chips" id="hidList"><span class="empty">…</span></div>
     <h3 class="sub">Reading log (14 days)</h3>
     ${Object.entries(byDay).map(([day, rows]) => `<div class="logday"><b>${day}</b> · ${n(rows.reduce((x, r) => x + r.sentences, 0))} sentences
-       <ul>${rows.map(r => `<li>${r.removed ? `<span title="Removed from the library; stats kept">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</span>` : `<a href="#t${r.text_id}" data-open="${r.text_id}" data-ch="${r.chapter}">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</a>`} <span class="hint">${r.level && r.level !== "-" ? "≈" + esc(r.level) + " · " : ""}${n(r.sentences)} sentences · ${n(r.chars)}字</span></li>`).join("")}</ul></div>`).join("") || `<p class="empty">Nothing marked read in the last 14 days.</p>`}
+       <ul>${rows.map(r => `<li>${r.removed ? `<span title="${r.text_id < 0 ? "Subtitles read while watching" : "Removed from the library; stats kept"}">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</span>` : `<a href="#t${r.text_id}" data-open="${r.text_id}" data-ch="${r.chapter}">${esc(r.title)}${r.chapter_title ? " · " + esc(r.chapter_title) : ""}</a>`} <span class="hint">${r.level && r.level !== "-" ? "≈" + esc(r.level) + " · " : ""}${n(r.sentences)} sentences · ${n(r.chars)}字</span></li>`).join("")}</ul></div>`).join("") || `<p class="empty">Nothing marked read in the last 14 days.</p>`}
     <p class="hint">★ ${d.saved} saved sentences · <a href="#" id="toSaved">open</a></p>`;
   $("#view").querySelectorAll("[data-open]").forEach(x => x.onclick = e => { e.preventDefault(); openText(+x.dataset.open, false, x.dataset.ch); });
   $("#toSaved").onclick = e => { e.preventDefault(); showSaved(); };
@@ -6483,7 +6483,7 @@ async function playMedia(id, autoplay) {
     $("#view").innerHTML = offlineHTML("This video plays from the Mac, and it can't be reached right now.");
     return offlineWire(() => playMedia(id, autoplay));
   }
-  PV = {id, info, cues: [], offset: info.offset || 0, watchAcc: 0, lastT: null, cueI: -1, lastSave: 0, prefetched: false};
+  PV = {id, info, cues: [], offset: info.offset || 0, watchAcc: 0, lastT: null, cueI: -1, lastSave: 0, prefetched: false, readQ: [], tuT: null, subJa: false};
   cur = {id: 0, kind: "media", chapter: 0, sentences: []};
   const e = info;
   $("#view").innerHTML = `<div class="player">
@@ -6596,7 +6596,15 @@ function bindVideo(autoplay) {
     if (PV.watchAcc >= 15) flushWatch();
   }, 1000);
 }
+// 📖 a Japanese subtitle line counts as a sentence read once it was on screen while the video really played
+// (half the line's length, at most 0.8 s; pauses, seeking and skipped lines don't count). The server keeps one per line per day.
+function flushReads(beacon) {
+  if (!PV || !PV.readQ.length) return;
+  const cues = PV.readQ.splice(0), url = `/api/media/${PV.id}/read`;
+  if (beacon) navigator.sendBeacon(url, new Blob([JSON.stringify({cues})], {type: "application/json"})); else api(url, {cues}).catch(() => {});
+}
 function flushWatch(beacon) {
+  flushReads(beacon);
   if (!PV || PV.watchAcc < 1) return;
   const secs = PV.watchAcc; PV.watchAcc = 0;
   const url = `/api/media/${PV.id}/watch`, body = JSON.stringify({seconds: secs});
@@ -6618,7 +6626,7 @@ async function loadCues(key) {
   const r = await api(`/api/media/${PV.id}/sub?key=${encodeURIComponent(key)}`);
   if (!PV) return;
   if (r.error) { line.textContent = "⚠ " + r.error; return; }
-  PV.cues = r.cues; cur.sentences = r.cues; PV.cueI = -2;
+  PV.cues = r.cues; cur.sentences = r.cues; PV.cueI = -2; PV.subJa = !!r.ja;
   line.textContent = r.cues.length ? (r.ja ? "" : "⚠ These subtitles don't look Japanese.") : "That file had no lines.";
   if (!$("#cueList").hidden) drawCueList();
   onTime();
@@ -6632,7 +6640,15 @@ function onTime() {
   const v = $("#vid"); if (!PV || !v) return;
   savePV();
   if (!PV.cues.length) return;
-  const k = cueAt(v.currentTime - PV.offset);
+  const k = cueAt(v.currentTime - PV.offset), ct = v.currentTime;
+  if (PV.subJa && k >= 0 && !v.paused && !v.seeking && PV.tuT != null) {
+    const d = ct - PV.tuT, c = PV.cues[k];
+    if (d > 0 && d < 1.5 && !c.counted) {
+      c.seen = (c.seen || 0) + d;
+      if (c.seen >= Math.min(0.8, 0.5 * (c.t1 - c.t0))) { c.counted = true; PV.readQ.push({i: c.i, text: c.text}); if (PV.readQ.length >= 10) flushReads(); }
+    }
+  }
+  PV.tuT = v.paused || v.seeking ? null : ct;
   // ⏸ each line / 🗣 shadow: stop once the line just spoken is over
   const done = PV.lastShown != null ? PV.cues[PV.lastShown] : null;
   if (PV.lineMode && done && !v.paused && PV.stoppedAt !== PV.lastShown && v.currentTime - PV.offset >= done.t1) {
