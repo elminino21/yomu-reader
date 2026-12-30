@@ -5486,11 +5486,13 @@ def audio_marks(sentence):
     spk, text, key = _voice(sentence)
     q = json.loads(audio_query(spk, text, key))
     speed = q.get("speedScale") or 1
-    t, times = q.get("prePhonemeLength", 0.1), []
+    t, times, aps = q.get("prePhonemeLength", 0.1), [], []      # aps: (first mora, end mora, t0, t1) per accent phrase
     for ap in q["accent_phrases"]:
+        m0, t0 = len(times), t
         for m in ap["moras"]:
             d = (m.get("consonant_length") or 0) + (m.get("vowel_length") or 0)
             times.append((t, t + d)); t += d
+        aps.append((m0, len(times), t0, t))
         if ap.get("pause_mora"):
             t += ap["pause_mora"].get("vowel_length") or 0
     words = [(tk[5], tk[6], _moras(tk[1])) for tk in tokenize(sentence)
@@ -5498,13 +5500,22 @@ def audio_marks(sentence):
     total, M = sum(w[2] for w in words), len(times)
     if not total or not M:
         return {"marks": [], "duration": t / speed}
-    out, cum = [], 0
+    out, cum, wm = [], 0, []
     for b, e, n in words:
         i0, i1 = round(cum * M / total), round((cum + n) * M / total)
         cum += n
+        wm.append((b, e, (i0 + i1) / 2))
         if i1 > i0:
             out.append({"b": b, "e": e, "t0": round(times[i0][0] / speed, 3), "t1": round(times[i1 - 1][1] / speed, 3)})
-    return {"marks": out, "duration": round((t + q.get("postPhonemeLength", 0.1)) / speed, 3)}
+    # 🗣 chunks for shadowing: VOICEVOX's accent phrases (文節-like), with the words whose sounds fall inside each
+    phrases = []
+    for m0, m1, t0, t1 in aps:
+        ws = [(b, e) for b, e, mid in wm if m0 <= mid < m1 or (m1 == M and mid >= m1)]
+        ph = {"t0": round(t0 / speed, 3), "t1": round(t1 / speed, 3)}
+        if ws:
+            ph.update(b=min(w[0] for w in ws), e=max(w[1] for w in ws))
+        phrases.append(ph)
+    return {"marks": out, "phrases": phrases, "duration": round((t + q.get("postPhonemeLength", 0.1)) / speed, 3)}
 
 
 AUDIO_PREP_DAYS = 2

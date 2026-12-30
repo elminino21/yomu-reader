@@ -474,6 +474,11 @@ body.shadowing .ctl:has(+ .s.playing) .b.menu::before{color:var(--accent)}
 #shmk{position:absolute;z-index:44;display:flex;gap:4px;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:var(--shadow);transition:top .2s}
 #shmk button{font-size:13px;padding:3px 9px;white-space:nowrap}#shmk button.on{border-color:var(--accent);color:var(--accent)}
 #shmk.dockb{position:fixed;left:50%;bottom:14px;transform:translateX(-50%)}
+#shbig{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:46;width:88px;height:88px;margin:0;padding:0;border-radius:50%;
+  border:3px solid var(--accent);background:var(--pop);box-shadow:var(--shadow);display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#shbig i{width:0;height:0;border-left:26px solid var(--accent);border-top:16px solid transparent;border-bottom:16px solid transparent;margin-left:8px}
+#shbig.on{background:color-mix(in srgb,var(--accent) 22%,var(--pop))}
+#text .s .chk{background:var(--hl-strong);border-radius:4px}#text .s .chknext{text-decoration:underline dotted color-mix(in srgb,var(--accent) 70%,transparent);text-underline-offset:5px}
 #shcfg{position:absolute;z-index:45;width:270px;background:var(--pop);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 #shcfg .shnext{font-size:14px}#shcfg .shnext b{color:var(--accent);font-variant-numeric:tabular-nums}
 #shcfg label{display:flex;flex-direction:column;gap:4px;color:var(--muted)}#shcfg label.shchk{flex-direction:row;align-items:center;gap:6px;color:var(--fg)}
@@ -3127,6 +3132,8 @@ async function showSaved(filter = "all") {
 // ■ Stop; grammar highlights come on, and a compact preview of the active sentence's grammar sits to its right
 // (tap a point for the full pop-up). Started from the read-aloud player (🗣 Shadow); Esc stops.
 let shadow = null, shPv = store.get("shPv", true), shGapMode = store.get("shGap", "x1.1");
+let shSpace = store.get("shSpace", false), shBack = store.get("shBack", false);    // ⎵ chunk by chunk · backchaining
+const SH_BC_MIN = 4;                               // backchain sentences of at least this many chunks
 // the pause after each sentence (your time to repeat it): its length × k, or a fixed number of seconds
 const SH_GAPS = [["c", "None: continuous, word by word (no stops)"], ["x1", "As long as the sentence"], ["x1.1", "Sentence + 10% (default)"], ["x1.5", "Sentence × 1.5"], ["x2", "Sentence × 2"],
   ["f1", "1 second"], ["f2", "2 seconds"], ["f3", "3 seconds"], ["f5", "5 seconds"], ["f8", "8 seconds"]];
@@ -3151,6 +3158,8 @@ function stopShadow() {
   $("#shmk")?.remove(); $("#shpv")?.remove();
   if (s.gram && s.gram.join() !== [showN1, showN2, showN3, showN4].join()) { [showN1, showN2, showN3, showN4] = s.gram; applyGrammarMarks(); }
   $("#shcfg")?.remove(); clearInterval(s.cd);
+  cancelAnimationFrame(s.ck?.raf || 0); $("#shbig")?.remove(); shChunkMark(null);
+  for (const p of s.blobs?.values() || []) p.then(u => URL.revokeObjectURL(u)).catch(() => {});
   ltFlush();
 }
 function startShadow(from) {
@@ -3173,6 +3182,7 @@ function shStep() {
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
   el?.classList.add("playing");
   if (el) shKeepClear(el);
+  if (shSpace) return shChunkLoad(i);
   const a = shadow.pre?.get(i) || new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
   shadow.pre?.delete(i);
   shadow.audio = a; shadow.paused = false; shadow.nextAt = null; follow(a, i);
@@ -3189,6 +3199,119 @@ function shStep() {
   shPreload(i);                                   // the next 3 sentences ready (no gap in continuous mode)
   shPlace();
 }
+// ⎵ chunk by chunk: Space (or the big button) plays the next accent phrase and stops; held, it keeps going and stops
+// at the end of the chunk playing when you let go; ← again, → skip. Backchaining: last chunk, last two, … whole sentence.
+// the audio as a blob (seekable anywhere: /api/audio has no byte ranges); the next two are fetched ahead
+function shBlob(i) {
+  shadow.blobs ||= new Map();
+  if (!shadow.blobs.has(i) && cur.sentences[i])
+    shadow.blobs.set(i, fetch("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text)).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => URL.createObjectURL(b)));
+  return shadow.blobs.get(i);
+}
+async function shChunkLoad(i, playNow) {
+  const el = $("#s" + i), text = cur.sentences[i].text;
+  for (const [k, p] of shadow.blobs || []) if (k < i) { p.then(u => URL.revokeObjectURL(u)).catch(() => {}); shadow.blobs.delete(k); }
+  const a = new Audio();
+  shBlob(i).then(u => { a.src = u; }).catch(() => { if (shadow?.audio === a) { toast("VOICEVOX not reachable"); stopShadow(); } });
+  shBlob(i + 1); shBlob(i + 2);
+  shadow.audio = a; shadow.paused = false; shadow.nextAt = null;
+  a.onended = a.onplay = a.onpause = null;
+  a.onerror = () => { if (shadow?.audio === a) { toast("VOICEVOX not reachable"); stopShadow(); } };
+  const ck = shadow.ck = {i, a, n: 0, k: 0, bc: null, b: [], held: false, last: null, tap: !!playNow, raf: 0, log: []};
+  follow(a, i); shPlace(); shBig(); if (el) shKeepClear(el);
+  const d = await api("/api/audio_marks?text=" + encodeURIComponent(text)).catch(() => null);
+  if (shadow?.ck !== ck) return;
+  if (!(a.duration > 0)) await new Promise(r => { a.addEventListener("loadedmetadata", r, {once: true}); a.addEventListener("error", r, {once: true}); setTimeout(r, 8000); });
+  if (shadow?.ck !== ck) return;
+  const dur = a.duration > 0 ? a.duration : (d?.duration || 0);
+  let ph = (d?.phrases || []).filter(p => p.t1 > p.t0);
+  if (!ph.length && dur) {                         // no timing: split at punctuation / particles, timed by length
+    const parts = text.split(/(?<=[、。！？!?」』])|(?<=[はがをにでともへ])(?=[^ぁ-ゖ])/).filter(Boolean);
+    let c = 0; const L = text.length || 1;
+    ph = parts.map(p => { const b = c; c += p.length; return {t0: b / L * dur, t1: c / L * dur, b, e: c}; });
+  }
+  ck.ph = ph; ck.n = ph.length;
+  ck.b = ph.map((p, k) => [k ? (ph[k - 1].t1 + p.t0) / 2 : 0, k < ph.length - 1 ? (p.t1 + ph[k + 1].t0) / 2 : dur + 0.05]);
+  shChunkReset();
+  if (ck.tap) { ck.tap = false; shChunkPlay(); }
+}
+function shChunkReset() { const ck = shadow?.ck; if (!ck) return; ck.k = 0; ck.bc = shBack && ck.n >= SH_BC_MIN ? ck.n - 1 : null; shChunkMark(); }
+// light the chunk playing (and the next one, faintly)
+function shChunkMark(range) {
+  document.querySelectorAll(".chk, .chknext").forEach(x => x.classList.remove("chk", "chknext"));
+  const ck = shadow?.ck; if (!ck || !ck.ph || range === null) return;
+  const el = $("#s" + ck.i); if (!el) return;
+  const spans = [...el.querySelectorAll(".w, .p")];
+  const on = (k0, k1, cls) => { const b = ck.ph[k0]?.b, e = ck.ph[k1]?.e; if (b == null || e == null) return; spans.forEach(x => { if (+x.dataset.b < e && +x.dataset.e > b) x.classList.add(cls); }); };
+  if (range) on(range[0], range[1], "chk");
+  const nk = ck.bc != null ? ck.bc : ck.k;
+  if (nk < ck.n && (!range || nk > range[1] || ck.bc != null)) on(nk, ck.bc != null ? ck.n - 1 : nk, "chknext");
+}
+function shChunkTap() {
+  const ck = shadow?.ck; if (!ck) return;
+  if (!ck.n) { ck.tap = true; return; }            // still loading: play as soon as it's ready
+  shChunkPlay();
+}
+function shChunkPlay(range) {
+  const ck = shadow.ck, a = ck.a;
+  if (!range) {
+    const done = ck.bc != null ? ck.bc < 0 : ck.k >= ck.n;
+    if (done) {                                     // the whole sentence is done: the next tap starts the next one
+      if (cur && a.duration > 0) ltPush({kind: "shadow", text_id: cur.id, chapter: cur.chapter || 0, idx: ck.i, seconds: +a.duration.toFixed(2), src: "voicevox"});
+      shadow.i = ck.i + 1;
+      if (shadow.i >= cur.sentences.length) return stopShadow();
+      const el = $("#s" + shadow.i);
+      document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
+      el?.classList.add("playing"); if (el) shKeepClear(el);
+      return shChunkLoad(shadow.i, true);
+    }
+    if (ck.bc != null) { range = [ck.bc, ck.n - 1]; ck.bc--; }
+    else { range = [ck.k, ck.k]; ck.k++; }
+  }
+  ck.last = range; ck.cur = range[1];
+  cancelAnimationFrame(ck.raf);
+  let stop = ck.b[range[1]][1];
+  try { a.currentTime = ck.b[range[0]][0]; } catch {}
+  a.play().catch(() => {});
+  shChunkMark(range); shCfgTick();
+  const loop = () => {
+    if (shadow?.ck !== ck) return;
+    if (a.currentTime >= stop - 0.012 || a.ended) {
+      if (ck.held && ck.bc == null && ck.k < ck.n) {              // held: on into the next chunk without a gap
+        stop = ck.b[ck.k][1]; ck.last = [ck.last[0], ck.k]; ck.cur = ck.k; ck.k++; shChunkMark([ck.cur, ck.cur]); shCfgTick();
+      } else { a.pause(); ck.log.push([+stop.toFixed(3), +a.currentTime.toFixed(3)]); shChunkMark(); shCfgTick(); return; }
+    }
+    ck.raf = requestAnimationFrame(loop);
+  };
+  ck.raf = requestAnimationFrame(loop);
+}
+function shChunkPress() { const ck = shadow?.ck; if (!ck) return; ck.held = true; if (ck.a.paused) shChunkTap(); }
+function shChunkRelease() { if (shadow?.ck) shadow.ck.held = false; }
+function shChunkAgain() { const ck = shadow?.ck; if (ck?.last) shChunkPlay(ck.last); }
+function shChunkSkip() { const ck = shadow?.ck; if (!ck?.n) return; if (ck.bc != null) ck.bc = Math.max(-1, ck.bc - 1); else ck.k = Math.min(ck.n, ck.k + 1); shChunkMark(); shCfgTick(); }
+// the big round button (touch): tap = next chunk, hold = keep going
+function shBig() {
+  let b = $("#shbig");
+  if (!shadow || !shSpace) { b?.remove(); return; }
+  if (b) return;
+  b = document.createElement("button"); b.id = "shbig"; b.setAttribute("aria-label", "Next chunk (hold to keep going)");
+  b.innerHTML = `<i></i>`;
+  document.body.appendChild(b);
+  const up = e => { e.preventDefault(); b.classList.remove("on"); shChunkRelease(); };
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add("on"); shChunkPress(); });
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+  b.addEventListener("contextmenu", e => e.preventDefault());
+  b.addEventListener("click", e => e.stopPropagation());
+}
+addEventListener("keydown", e => {
+  if (!shadow || !shSpace || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+  if (e.code === "Space" || e.key === " ") { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) shChunkPress(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopImmediatePropagation(); shChunkAgain(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); shChunkSkip(); }
+}, true);
+addEventListener("keyup", e => {
+  if (shadow && shSpace && (e.code === "Space" || e.key === " ")) { e.preventDefault(); shChunkRelease(); }
+}, true);
 // the free band between what's fixed at the top (toast) and at the bottom (the docked bar, its ⋯ settings, the player)
 function shFree() {
   let top = 70, bottom = innerHeight - 70;
@@ -3208,6 +3331,7 @@ function shKeepClear(el) {
 function shJump(i) { if (!shadow) return startShadow(i); shadow.i = i; shStep(); }
 function shToggle() {
   if (!shadow) return;
+  if (shSpace) return shChunkTap();
   const a = shadow.audio;
   if (!shadow.paused) {
     shadow.paused = true; clearTimeout(shadow.timer);
@@ -3228,7 +3352,8 @@ function shMarker() {
   let m = $("#shmk");
   if (!m) { m = document.createElement("div"); m.id = "shmk"; document.body.appendChild(m); }
   document.body.classList.toggle("shpaused", !!shadow.paused);
-  m.innerHTML = `<button data-sh="toggle" class="primary"><i class="shic${shadow.paused ? "" : " pause"}"></i>${shadow.paused ? "Resume" : "Pause"}</button><button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
+  m.innerHTML = `${shSpace ? `<button data-sh="toggle" class="primary" title="Next chunk (Space · hold to keep going)">▶ Chunk</button>`
+    : `<button data-sh="toggle" class="primary"><i class="shic${shadow.paused ? "" : " pause"}"></i>${shadow.paused ? "Resume" : "Pause"}</button>`}<button data-sh="stop" title="Stop shadowing (Esc)">■ Stop</button>
     <button data-sh="cfg" class="${$("#shcfg") ? "on" : ""}" title="Shadowing settings: time to the next sentence, pause length, grammar preview">⋯</button>`;
   const r = el.getClientRects()[0] || el.getBoundingClientRect(), t = box.getBoundingClientRect();
   m.classList.toggle("dockb", t.left < m.offsetWidth + 24);          // no room on the left (phone): a bar at the bottom
@@ -3242,7 +3367,9 @@ function shCfgToggle() {
   const c = document.createElement("div"); c.id = "shcfg";
   c.innerHTML = `<div class="shnext" title="Time left before the next sentence plays"></div>
     <label>Pause after each sentence<select data-shgap>${SH_GAPS.map(([v, l]) => `<option value="${v}"${v === shGapMode ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-    <label class="shchk"><input type="checkbox" data-shpv${shPv ? " checked" : ""}> 文 Grammar preview beside the sentence</label>`;
+    <label class="shchk"><input type="checkbox" data-shpv${shPv ? " checked" : ""}> 文 Grammar preview beside the sentence</label>
+    <label class="shchk"><input type="checkbox" data-shsp${shSpace ? " checked" : ""}> ⎵ Space controls the audio (chunk by chunk)</label>
+    <label class="shchk"><input type="checkbox" data-shbc${shBack ? " checked" : ""}${shSpace ? "" : " disabled"}> Backchain long sentences</label>`;
   document.body.appendChild(c);
   c.addEventListener("click", e => e.stopPropagation());
   c.querySelector("[data-shgap]").onchange = e => {
@@ -3254,6 +3381,11 @@ function shCfgToggle() {
     }
   };
   c.querySelector("[data-shpv]").onchange = e => { shPv = e.target.checked; store.set("shPv", shPv); shPreview(); };
+  c.querySelector("[data-shsp]").onchange = e => {
+    shSpace = e.target.checked; store.set("shSpace", shSpace); c.querySelector("[data-shbc]").disabled = !shSpace;
+    if (shadow) { clearTimeout(shadow.timer); shadow.audio?.pause(); cancelAnimationFrame(shadow.ck?.raf || 0); shadow.ck = null; shChunkMark(null); $("#shbig")?.remove(); shStep(); }
+  };
+  c.querySelector("[data-shbc]").onchange = e => { shBack = e.target.checked; store.set("shBack", shBack); if (shadow?.ck) shChunkReset(); };
   clearInterval(shadow.cd); shadow.cd = setInterval(shCfgTick, 100); shCfgTick();
   shMarker();
   setTimeout(() => {                                       // a tap anywhere else closes it
@@ -3265,6 +3397,8 @@ function shCfgToggle() {
 function shCfgTick() {
   const n = $("#shcfg .shnext"); if (!n || !shadow) return;
   const a = shadow.audio;
+  const ck = shadow.ck;
+  if (shSpace) { n.innerHTML = !ck?.n ? "⎵ Loading…" : ck.bc != null ? `Backchain · from chunk <b>${Math.max(1, ck.bc + 1)}</b> of ${ck.n}` : `Chunk <b>${Math.min(ck.k, ck.n)}</b> / ${ck.n}`; return; }
   n.innerHTML = shadow.paused ? "⏸ Paused" : shadow.nextAt ? `Next sentence in <b>${Math.max(0, (shadow.nextAt - Date.now()) / 1000).toFixed(1)} s</b> · your turn to repeat`
     : a && a.duration ? `▶ Playing · ${Math.max(0, a.duration - a.currentTime).toFixed(1)} s left, then a ${(shGap(a.duration) / 1000).toFixed(1)} s pause` : "▶ Playing…";
 }
