@@ -410,7 +410,7 @@ body.aienl #dock{z-index:160;overflow:visible}
 #dock .r{display:flex;justify-content:space-between;gap:10px;line-height:1.5;color:var(--muted)}#dock .r b{color:var(--fg)}
 #dock .bar{height:4px;border-radius:2px;background:var(--line);margin:2px 0 8px;overflow:hidden}#dock .bar i{display:block;height:100%;background:var(--accent)}
 #dock .tips{color:var(--muted);line-height:1.6;margin:0;padding-left:1.1em}#dock .dbtn{width:100%;margin-top:4px}
-.wrap.docked{margin-left:var(--dockML,auto);margin-right:0}
+.wrap.docked{margin-left:var(--dockML,auto);margin-right:0;transition:margin-left .25s}
 #progW{position:fixed;right:16px;bottom:50px;z-index:39;min-width:150px;padding:7px 11px 8px;border-radius:10px;background:var(--pop);border:1px solid var(--line);
   box-shadow:var(--shadow);font-size:12px;color:var(--muted);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .35s,transform .35s}
 #progW.on{opacity:.9;transform:none;pointer-events:auto}#progW:hover{opacity:1}
@@ -1178,6 +1178,7 @@ body.abfs{overflow:hidden}body.abfs #abmini{display:none}
 body.fs{overflow:hidden}
 body.fs #player{display:none}
 body.fs .pop{z-index:75}body.fs .toast{z-index:95}
+body.shadowing .toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 12px)}
 body.fs #text{position:fixed;inset:0;z-index:65;margin:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--bg);
   font-size:max(24px,calc(var(--fs,20px) * 1.35));line-height:2.25;opacity:1;
   padding:calc(42vh + env(safe-area-inset-top)) max(20px,calc(50vw - 400px),env(safe-area-inset-right)) calc(52vh + env(safe-area-inset-bottom)) max(20px,calc(50vw - 400px),env(safe-area-inset-left));
@@ -3161,7 +3162,7 @@ function startShadow(from) {
   document.body.classList.add("shadowing");
   if (cur && (cur.lang || "ja") === "ja") { showN1 = showN2 = showN3 = showN4 = true; }      // this session only; your switches come back on Stop
   applyGrammarMarks().then(() => shPlace());
-  toast("🗣 Shadowing: listen, then repeat in the pause · ▶ on any sentence jumps there · Esc stops");
+  toast("🗣 Shadowing · Esc stops");
   shStep();
 }
 function shStep() {
@@ -3171,7 +3172,7 @@ function shStep() {
   shadow.audio?.pause();
   document.querySelectorAll(".s.playing").forEach(e => e.classList.remove("playing"));
   el?.classList.add("playing");
-  if (el) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 90) el.scrollIntoView({block: "center", behavior: "smooth"}); }
+  if (el) shKeepClear(el);
   const a = shadow.pre?.get(i) || new Audio("/api/audio?text=" + encodeURIComponent(cur.sentences[i].text));
   shadow.pre?.delete(i);
   shadow.audio = a; shadow.paused = false; shadow.nextAt = null; follow(a, i);
@@ -3187,6 +3188,22 @@ function shStep() {
   a.play().catch(() => {});
   shPreload(i);                                   // the next 3 sentences ready (no gap in continuous mode)
   shPlace();
+}
+// the free band between what's fixed at the top (toast) and at the bottom (the docked bar, its ⋯ settings, the player)
+function shFree() {
+  let top = 70, bottom = innerHeight - 70;
+  for (const sel of ["#shmk.dockb", "#shcfg", "#player", "#shbig"]) {
+    const e = $(sel), r = e?.getBoundingClientRect();
+    if (r && r.height && getComputedStyle(e).position === "fixed" && r.top > innerHeight / 2) bottom = Math.min(bottom, r.top - 16);
+  }
+  const t = $("#toast.on"); if (t) top = Math.max(top, t.getBoundingClientRect().bottom + 12);
+  return {top, bottom};
+}
+function shKeepClear(el) {
+  const r = el.getBoundingClientRect(), f = shFree();
+  if (r.top >= f.top && r.bottom <= f.bottom) return;
+  const mid = f.top + Math.max(0, (f.bottom - f.top - r.height) / 2);
+  scrollBy({top: r.top - mid, behavior: "smooth"});
 }
 function shJump(i) { if (!shadow) return startShadow(i); shadow.i = i; shStep(); }
 function shToggle() {
@@ -3230,6 +3247,7 @@ function shCfgToggle() {
   c.addEventListener("click", e => e.stopPropagation());
   c.querySelector("[data-shgap]").onchange = e => {
     shGapMode = e.target.value; store.set("shGap", shGapMode);
+    setTimeout(() => { if ($("#shcfg") === c) shCfgToggle(); }, 500);     // picked: out of the way
     if (shadow?.nextAt && !shadow.paused) {          // waiting right now: the new length counts from the end of the sentence
       clearTimeout(shadow.timer); shadow.nextAt = shadow.endedAt + shGap(shadow.dur);
       shadow.timer = setTimeout(shStep, Math.max(0, shadow.nextAt - Date.now()));
@@ -3238,6 +3256,11 @@ function shCfgToggle() {
   c.querySelector("[data-shpv]").onchange = e => { shPv = e.target.checked; store.set("shPv", shPv); shPreview(); };
   clearInterval(shadow.cd); shadow.cd = setInterval(shCfgTick, 100); shCfgTick();
   shMarker();
+  setTimeout(() => {                                       // a tap anywhere else closes it
+    const out = e => { if (!$("#shcfg")) return removeEventListener("pointerdown", out, true);
+      if (!e.target.closest("#shcfg, #shmk")) { removeEventListener("pointerdown", out, true); if ($("#shcfg") === c) shCfgToggle(); } };
+    addEventListener("pointerdown", out, true);
+  }, 0);
 }
 function shCfgTick() {
   const n = $("#shcfg .shnext"); if (!n || !shadow) return;
@@ -3247,9 +3270,22 @@ function shCfgTick() {
 }
 function shCfgPlace() {
   const c = $("#shcfg"), m = $("#shmk"); if (!c || !m) return;
-  const r = m.getBoundingClientRect();
-  if (m.classList.contains("dockb")) { c.style.position = "fixed"; c.style.left = Math.max(8, r.left) + "px"; c.style.top = ""; c.style.bottom = (innerHeight - r.top + 6) + "px"; }
-  else { c.style.position = "absolute"; c.style.left = (scrollX + r.right - c.offsetWidth) + "px"; c.style.top = (scrollY + r.bottom + 6) + "px"; c.style.bottom = ""; }
+  const r = m.getBoundingClientRect(), el = shSent();
+  const sb = el ? [...el.getClientRects()].reduce((a, x) => ({l: Math.min(a.l, x.left), t: Math.min(a.t, x.top), r: Math.max(a.r, x.right), b: Math.max(a.b, x.bottom)}), {l: 1e9, t: 1e9, r: -1e9, b: -1e9}) : null;
+  const tl = $("#text")?.getBoundingClientRect().left || 0, side = !m.classList.contains("dockb") && tl - 24 >= 200;
+  c.style.width = side ? Math.min(270, tl - 24) + "px" : "";              // fits in the left margin: stay off the text
+  const w = c.offsetWidth, h = c.offsetHeight, vw = innerWidth, vh = innerHeight;
+  const clampX = x => Math.max(8, Math.min(x, vw - w - 8)), clampY = y => Math.max(8, Math.min(y, vh - h - 8));
+  const spots = [                                          // viewport coordinates
+    ...(side ? [[Math.max(8, tl - 16 - w), r.top - h - 8], [Math.max(8, tl - 16 - w), r.bottom + 8]] : []),   // in the margin
+    [clampX(r.left), r.top - h - 8], [clampX(r.right - w), r.bottom + 8],          // above / below the marker
+    [vw - w - 12, vh - h - (m.classList.contains("dockb") ? vh - r.top + 8 : 12)], // bottom-right (above a docked bar)
+    [vw - w - 12, 64], [12, 64]];                                                  // top corners
+  const hit = (x, y, b) => b && !(x + w <= b.l || b.r <= x || y + h <= b.t || b.b <= y);
+  const mb = {l: r.left, t: r.top, r: r.right, b: r.bottom};
+  let pick = spots.find(([x, y]) => y >= 8 && y + h <= vh - 8 && !hit(x, y, sb) && !hit(x, y, mb)) || spots[0];
+  c.style.position = "fixed"; c.style.bottom = "";
+  c.style.left = clampX(pick[0]) + "px"; c.style.top = clampY(pick[1]) + "px";
 }
 function shPreview() {
   const el = shSent(), box = $("#text"); let p = $("#shpv");
@@ -5154,7 +5190,9 @@ function layoutDock() {
   if (!docked) { wrap.style.removeProperty("--dockML"); wrap.style.removeProperty("max-width"); return; }
   wrap.style.maxWidth = textW + "px";
   const dw = Math.min(DOCK_MAX, room);
-  const ml = Math.max(16, (mr.width - textW - DOCK_GAP - dw) / 2);
+  const busy = !!dock.querySelector(".gpanel");          // a grammar / Ask AI panel beside the text: make room for it
+  const pad = parseFloat(getComputedStyle(main).paddingLeft) || 0;     // the margin counts from inside main's padding
+  const ml = busy ? Math.max(16, (mr.width - textW - DOCK_GAP - dw) / 2) : Math.max(16, (mr.width - textW) / 2 - pad);   // else: centred
   wrap.style.setProperty("--dockML", ml + "px");
   dock.style.left = (mr.left + ml + textW + DOCK_GAP) + "px";
   dock.style.width = dw + "px";
@@ -5188,6 +5226,7 @@ function dockHome() {
 }
 addEventListener("resize", () => requestAnimationFrame(layoutDock));
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.getElementById("view"), {childList: true});
+new MutationObserver(() => requestAnimationFrame(() => { layoutDock(); if (shadow) shPlace(); })).observe(document.getElementById("dock"), {childList: true});
 new MutationObserver(() => requestAnimationFrame(updatePinFab)).observe(document.getElementById("view"), {childList: true});
 new MutationObserver(() => requestAnimationFrame(layoutDock)).observe(document.querySelector(".app"), {attributes: true, attributeFilter: ["class"]});
 
