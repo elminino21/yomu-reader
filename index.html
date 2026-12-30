@@ -847,7 +847,7 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .pptry{margin:14px 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .pth{display:flex;align-items:center;gap:8px}.pth h3{margin:0}.pth .sp{flex:1}.ptnew{margin:0;width:36px;height:36px;padding:0;border-radius:50%}
 .ptspk{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);cursor:pointer;user-select:none}
-.ptspk input{display:none}.ptspk.on{border-color:var(--accent);color:var(--accent)}.ptstat{margin:6px 0 0}.pptry .spin{width:14px;height:14px;border-width:2px;vertical-align:-2px;margin-right:4px}
+.ptspk input{display:none}.ptspk.on{border-color:var(--accent);color:var(--accent)}.ptstat{margin:6px 0 0}.pptry .spin,.prr .spin{width:14px;height:14px;border-width:2px;vertical-align:-2px;margin-right:4px}
 .ptc{padding:12px 0;border-bottom:1px solid var(--line)}.ptc:last-child{border-bottom:0}.pten{font-size:16.5px;line-height:1.45}
 .ptw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13px;color:var(--muted);margin-top:4px}
 .ptmb{margin:0 0 0 auto;padding:2px 10px;font-size:12.5px;border-radius:999px}.ptmb.on{border-color:var(--accent);color:var(--accent)}
@@ -865,6 +865,17 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .ptai{flex:none;width:1.4em;text-align:center;font-weight:700;color:var(--muted)}.pta.ok .ptai{color:var(--known)}.pta.part .ptai{color:#d8a23a}.pta.bad .ptai{color:#e5484d}
 .pta .ptap{font-size:13px;color:var(--muted);margin:0 0 4px}.pta>.ptv,.pta>.ptst{margin-bottom:8px}
 .ppextg{margin:4px 0 8px}.ppextg.on{border-color:var(--accent);color:var(--accent)}.ppex[hidden]{display:none}
+.ptntc{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;z-index:950;max-width:min(340px,calc(100vw - 76px));display:flex;align-items:center;gap:2px;
+  background:var(--pop,var(--panel));border:1px solid var(--accent);border-radius:12px;box-shadow:var(--shadow);font-size:14px;line-height:1.35}
+.ptntc .go{flex:1;padding:9px 4px 9px 12px;color:var(--fg);text-decoration:none}.ptntc .go u{color:var(--accent)}.ptntc .x{margin:0;border:0;background:transparent;padding:8px 10px;color:var(--muted);font-size:15px}
+.ptrec{font-size:15px;min-width:44px}.ptrec.rec{border-color:#e5484d;color:#e5484d;font-size:13px;font-variant-numeric:tabular-nums}
+.ptau{display:block;width:100%;max-width:360px;height:36px;margin:4px 0 6px}
+.prlink{margin-left:auto;font-size:14px;padding:5px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--fg)}.prlink .prn{color:var(--accent);font-weight:600}
+.prh1{font-size:24px;margin:8px 0 10px}.prf{margin:0 0 12px}
+.prr{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;margin:0 0 10px}.prr.fresh{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.prtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.prtop .sp{flex:1}.prpat{text-decoration:none;color:var(--fg);font:600 17px/1.8 "Hiragino Mincho ProN","Yu Mincho",serif}.prpat .slot{font-size:11px;padding:0 6px}
+.prt{font-size:12px;color:var(--muted)}.prr .ptap{font-size:14px;color:var(--muted);margin:2px 0 4px}.prans{font:18px/1.6 "Hiragino Mincho ProN","Yu Mincho",serif;margin:2px 0 6px}
+.prr .ptcor,.prr .ptnat{font:16px/1.6 "Hiragino Mincho ProN","Yu Mincho",serif}
 @media (max-width:640px){.pptry{padding:10px 10px;margin-left:-4px;margin-right:-4px}.qcpat{font-size:26px}}
 .cmp [hidden],.gpsearch [hidden],#gsr[hidden]{display:none!important}
 /* point page: search in the top bar */
@@ -1383,7 +1394,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 // at the top, and a "Loading…" pill if it's slow; background polling never does
 let BUSY = 0, BUSY_T = null, lastAct = Date.now();     // the page's own start counts as "you asked" (spinner while it loads)
 ["pointerdown", "keydown"].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, true));
-const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status|listen|grammar\/pattern\/(practice|check|recheck))\b/;
+const BG_API = /^\/api\/(ping|jobs|inbox|drop|pos|position|sync|network|offline\/list|ankisync|status|listen|grammar\/pattern\/(practice|check|check_audio|recheck|unseen|seen)|grammar\/practice)\b/;
 function busyOn() {
   clearTimeout(BUSY_OFF);
   if (BUSY++ > 0 || document.body.classList.contains("busy")) return;
@@ -3655,12 +3666,13 @@ async function spPatterns(box) {
   const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
   const qcOn = GM.spShow === "check";
   box.innerHTML = `${stLine && !qcOn ? `<p class="hint spstat">${stLine}</p>` : ""}
-    <div class="cmp-bar spchips"><span class="ltabs">${[["check", "Do you know these?"], ["learn", "To learn"], ["star", "☆ Shortlist"], ["known", "✓ Known"]].map(l => chip("spshow", l, GM.spShow)).join("")}</span></div>
+    <div class="cmp-bar spchips"><span class="ltabs">${[["check", "Do you know these?"], ["learn", "To learn"], ["star", "☆ Shortlist"], ["known", "✓ Known"]].map(l => chip("spshow", l, GM.spShow)).join("")}</span><a href="#practice" class="prlink">🗣 Practice<span class="prn"></span></a></div>
     ${qcOn ? `<div class="qcw"></div>` : `<div class="cmp-bar">${srchInput("spq", "Filter: pattern or meaning", GM.spq || "", "sm")}</div>
     <div class="cmp-bar spchips"><span class="ltabs">${[["use", "Most useful"], ["freq", "Most frequent"], ["cand", "Not in deck"]].map(l => chip("spsort", l, GM.spSort)).join("")}</span>
       <span class="ltabs">${[["", "All"], ["N5", "N5"], ["N4", "N4"], ["N3", "N3"], ["N2", "N2"], ["N1", "N1"], ["?", "No level"]].map(l => chip("splvl", l, GM.spLvl)).join("")}</span></div>
     <div class="gmlist splist"></div>`}`;
   box.querySelectorAll("[data-spshow]").forEach(b => b.onclick = () => { GM.spShow = b.dataset.spshow; spPatterns(box); });
+  api("/api/grammar/pattern/unseen").then(u => { const n = box.querySelector(".prn"); if (n && u.n) n.textContent = ` · ${u.n} new`; }).catch(() => {});
   if (qcOn) return spQuickCheck(box.querySelector(".qcw"), d);
   const list = box.querySelector(".splist");
   let shown = 150;
@@ -3693,6 +3705,39 @@ async function spPatterns(box) {
   box.querySelectorAll("[data-splvl]").forEach(b => b.onclick = () => { GM.spLvl = b.dataset.splvl; store.set("gmSpLvl", GM.spLvl); spPatterns(box); });
   let t = 0; $("#spq").oninput = e => { clearTimeout(t); t = setTimeout(() => { GM.spq = e.target.value; shown = 150; rows(); }, 150); };
   if (st.state === "processing" || st.state === "queued") setTimeout(() => { if ($("#spbody") && GM.spView === "pat" && GM.mode === "sp") spPatterns(box); }, 15000);
+}
+// 🗣 #practice: your checked sentences, newest first (unseen ones lit); opening them marks them seen
+const PR = {show: store.get("prShow", "all")};
+async function showPractice() {
+  if (!$(".prpage")) { leaveViews(); scrollTo(0, 0); }
+  ptNoticeHide();
+  $("#view").innerHTML = `<div class="gpage prpage"><div class="gpbar"><a href="#grammar" class="gback" data-spback>← 🧩 Patterns</a></div>
+    <h1 class="prh1">🗣 Practice</h1>
+    <div class="ltabs prf">${[["all", "All"], ["unseen", "Unseen"], ["bad", "✗ only"]].map(([k, l]) => `<button data-prf="${k}" class="${PR.show === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="prlist">${loadingHTML()}</div></div>`;
+  const root = $(".prpage");
+  root.querySelector("[data-spback]").onclick = e => { e.preventDefault(); GM.mode = "sp"; GM.spView = "pat"; store.set("gmMode", "sp"); store.set("gmSpView", "pat"); location.hash = "#grammar"; };
+  root.querySelectorAll("[data-prf]").forEach(b => b.onclick = () => { PR.show = b.dataset.prf; store.set("prShow", PR.show); showPractice(); });
+  const local = PR.show === "all" ? ptQ().map(x => ({...x, state: "queued"})) : [];
+  let d;
+  try { d = await api(`/api/grammar/practice?show=${PR.show}&limit=150`); }
+  catch (e) { d = {attempts: [], total: 0, error: e.message}; }
+  const list = root.querySelector(".prlist"); if (!list?.isConnected) return;
+  const all = [...local, ...d.attempts.filter(a => !local.some(l => l.uid === a.uid))];
+  const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "";
+  list.innerHTML = (d.error ? `<p class="hint">📴 The Mac isn't reachable${local.length ? " · showing what's waiting here" : ""}</p>` : "") + (all.map(a => {
+    const fresh = !a.seen && !PT_BUSY.includes(a.state) && a.state !== "queued";
+    return `<div class="prr${fresh ? " fresh" : ""}">
+      <div class="prtop"><a href="#pattern/${esc(a.id)}" class="prpat">${a.level ? `<span class="lv">${a.level}</span>` : ""}<b>${a.head ? structHTML(a.head) : esc(a.id)}</b></a><span class="sp"></span>
+        <span class="prt" title="made · checked">${when(a.ts)}${a.checked ? ` · ✓ ${when(a.checked)}` : ""}</span></div>
+      <div class="ptap">${a.prompt ? esc(a.prompt) : "Your own sentence"}</div>
+      <div class="jp prans">${esc(ptAnsText(a))}${a.spoken && !a.verdict ? ` <span class="xtag">🎙 spoken</span>` : ""}</div>
+      ${ptAudioHTML(a)}${ptStateHTML(a)}</div>`;
+  }).join("") || `<p class="empty">${PR.show === "all" ? "No sentences yet: open a pattern and try it." : "Nothing here."}</p>`);
+  list.querySelectorAll(".ptre").forEach(b => b.onclick = async () => { try { await api("/api/grammar/pattern/recheck", {uid: b.dataset.uid}); showPractice(); } catch (e) { toast(e.message); } });
+  const uids = all.filter(a => !a.seen && a.verdict !== undefined && ["done", "failed"].includes(a.state)).map(a => a.uid);
+  if (uids.length) api("/api/grammar/pattern/seen", {uids}).catch(() => {});
+  if (all.some(a => PT_BUSY.includes(a.state))) setTimeout(() => { if (location.hash === "#practice" && $(".prpage")) showPractice(); }, 5000);
 }
 // "Do you know these?": N5→N3 (then N2 from your books), most frequent first, one at a time: ✓ Know it / ✗ Not yet
 function spQuickCheck(box, d) {
@@ -3847,41 +3892,90 @@ const PT = {id: null, box: null, prompts: [], attempts: [], watch: new Map(), dr
 const ptUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const ptQ = () => store.get("ptQ", []);
 function ptQSet(q) { store.set("ptQ", q.slice(-500)); }
+// 🎙 recordings wait in IndexedDB (blobs don't fit localStorage) next to their outbox entry
+const PT_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const PT_MEM = {};                // recordings kept in memory when IndexedDB isn't there
+function ptIdb() {
+  return PT._db || (PT._db = new Promise((res, rej) => {
+    const r = indexedDB.open("yomu-practice", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("clips");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+}
+async function clipDo(mode, fn) {
+  const db = await ptIdb();
+  return new Promise((res, rej) => { const t = db.transaction("clips", mode), q = fn(t.objectStore("clips")); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); });
+}
+const clipPut = (uid, blob) => clipDo("readwrite", st => st.put(blob, uid));
+const clipGet = uid => clipDo("readonly", st => st.get(uid));
+const clipDel = uid => clipDo("readwrite", st => st.delete(uid)).catch(() => {});
 async function ptSend(a) {
   let r;
-  try { r = await fetch("/api/grammar/pattern/check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(a)}); }
-  catch { return "queued"; }
+  try {
+    if (a.audio) {
+      const blob = PT_MEM[a.uid] || await clipGet(a.uid).catch(() => null);
+      if (!blob) { ptQSet(ptQ().filter(x => x.uid !== a.uid)); return {error: "The recording was lost"}; }
+      const qs = new URLSearchParams({uid: a.uid, id: a.id, prompt: a.prompt || "", ts: a.ts});
+      r = await fetch("/api/grammar/pattern/check_audio?" + qs, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob});
+    } else r = await fetch("/api/grammar/pattern/check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(a)});
+  } catch { return "queued"; }
+  const done = () => { ptQSet(ptQ().filter(x => x.uid !== a.uid)); if (a.audio) { delete PT_MEM[a.uid]; clipDel(a.uid); } };
   if (r.status === 400 || r.status === 404) {           // the Mac says no (gone pattern, empty answer): it won't get better
     const e = await r.json().catch(() => ({}));
-    ptQSet(ptQ().filter(x => x.uid !== a.uid));
+    done();
     return {error: e.error || r.statusText};
   }
   if (!r.ok) return "queued";
   const d = await r.json().catch(() => null);
   if (!d?.attempt) return "queued";
-  ptQSet(ptQ().filter(x => x.uid !== a.uid));
+  done();
   return d.attempt;
 }
 let PT_FLUSHING = false;
 async function ptFlush() {
   if (PT_FLUSHING) return; PT_FLUSHING = true;
+  let sent = 0;
   try {
     for (const a of ptQ()) {
       const res = await ptSend(a);
       if (res === "queued") break;                      // still offline: try again later
+      sent++;
       if (res.error) { if (PT.id === a.id) ptAttemptsDraw(); continue; }
       ptWatch(res);
     }
   } finally { PT_FLUSHING = false; }
+  if (sent || ptQ().length === 0) ptNotice();
 }
 setInterval(ptFlush, 30000);
-addEventListener("online", () => setTimeout(ptFlush, 1500));
+addEventListener("online", () => setTimeout(() => { ptFlush(); ptNotice(); }, 1500));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(ptNotice, 1000); });
+setInterval(() => { if (!document.hidden) ptNotice(); }, 180000);
+setTimeout(ptNotice, 3000);
+// 🗣 "N checked sentences are ready": a small corner note (top right), until viewed or ✕; seen is kept on the Mac
+async function ptNotice(d) {
+  if (location.hash === "#practice") return ptNoticeHide();
+  d = d || await api("/api/grammar/pattern/unseen").catch(() => null);
+  if (!d) return;
+  if (!d.n || store.get("ptNtcOff", 0) >= (d.last || 0)) return ptNoticeHide();
+  let el = $(".ptntc");
+  if (!el) { el = document.createElement("div"); el.className = "ptntc"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.innerHTML = `<a href="#practice" class="go">🗣 ${d.n} checked sentence${d.n > 1 ? "s are" : " is"} ready · <u>View</u></a><button class="x" aria-label="Dismiss">✕</button>`;
+  el.querySelector(".x").onclick = () => { store.set("ptNtcOff", d.last || 0); el.remove(); };
+  el.querySelector(".go").onclick = () => el.remove();
+}
+function ptNoticeHide() { $(".ptntc")?.remove(); }
+async function ptSeen(uids) {
+  if (!uids.length) return;
+  const d = await api("/api/grammar/pattern/seen", {uids}).catch(() => null);
+  if (d) ptNotice(d);
+}
+const PT_BUSY = ["pending", "transcribing"];
 if (ptQ().length) setTimeout(ptFlush, 4000);
 // follow sent attempts until Claude has answered (≤ 6 min); the verdict lands on its card, or as a toast elsewhere
 function ptWatch(a) {
-  if (a.state !== "pending") return ptGot(a);
+  if (!PT_BUSY.includes(a.state)) return ptGot(a);
   PT.watch.set(a.uid, {id: a.id, until: Date.now() + 360000});
-  if (PT.id === a.id) ptMerge(a);
+  if (PT.id === a.id) { ptMerge(a); const c = PT.cardOf[a.uid]; if (c?.isConnected) ptResult(c, a); }
   if (!PT.pollT) PT.pollT = setTimeout(ptPoll, 2500);
 }
 async function ptPoll() {
@@ -3891,7 +3985,7 @@ async function ptPoll() {
     const d = await api(`/api/grammar/pattern/practice?id=${encodeURIComponent(id)}`).catch(() => null);
     if (!d) continue;
     if (PT.id === id) { PT.attempts = d.attempts || []; if (d.prompts?.length) store.set("ppp:" + id, {prompts: d.prompts}); }
-    for (const a of d.attempts || []) if (PT.watch.has(a.uid) && a.state !== "pending") ptGot(a);
+    for (const a of d.attempts || []) if (PT.watch.has(a.uid) && !PT_BUSY.includes(a.state)) ptGot(a);
   }
   for (const [uid, w] of PT.watch) if (Date.now() > w.until) PT.watch.delete(uid);
   if (PT.id && $(".pptry")) ptAttemptsDraw();
@@ -3899,8 +3993,9 @@ async function ptPoll() {
 }
 function ptGot(a) {
   PT.watch.delete(a.uid);
-  if (PT.id === a.id && $(".pptry")) { ptMerge(a); const c = PT.cardOf[a.uid]; if (c?.isConnected) ptResult(c, a); else ptCardResults(); ptAttemptsDraw(); }
-  else if (a.verdict) toast(`🗣 ${PT_V[ptKind(a.verdict)][0]} ${a.answer.slice(0, 40)}${a.verdict.corrected && a.verdict.corrected !== a.answer ? " → " + a.verdict.corrected.slice(0, 40) : ""}`);
+  if (PT.id === a.id && $(".pptry")) { ptMerge(a); const c = PT.cardOf[a.uid]; if (c?.isConnected) ptResult(c, a); else ptCardResults(); ptAttemptsDraw(); ptSeen([a.uid]); }
+  else if (location.hash === "#practice") showPractice();
+  else ptNotice();
 }
 function ptMerge(a) { PT.attempts = [a, ...PT.attempts.filter(x => x.uid !== a.uid)]; }
 const PT_V = {ok: ["✓", "Good"], part: ["~", "Almost"], bad: ["✗", "Not quite"]};
@@ -3918,11 +4013,15 @@ function ptStateHTML(a) {
   if (a.state === "queued") return `<div class="ptst">📴 Saved · will be checked when the Mac is reachable</div>`;
   if (a.state === "failed") return `<div class="ptst bad">Couldn't check: ${esc(a.error || "")} <button class="ptre" data-uid="${esc(a.uid)}">↻ Retry</button></div>`;
   if (a.state === "error") return `<div class="ptst bad">${esc(a.error || "")}</div>`;
+  if (a.state === "uploading") return `<div class="ptst"><i class="spin"></i> Sending the recording…</div>`;
+  if (a.state === "transcribing") return `<div class="ptst"><i class="spin"></i> Transcribing…</div>`;
   return `<div class="ptst"><i class="spin"></i> Checking…</div>`;
 }
+const ptAudioHTML = a => a.audio && a.uid && !["queued", "uploading"].includes(a.state) ? `<audio class="ptau" controls preload="none" src="/api/grammar/pattern/audio?uid=${encodeURIComponent(a.uid)}"></audio>` : "";
+const ptAnsText = a => a.answer || (a.audio ? "🎙 Recording" : "");
 function ptResult(card, a) {
   const r = card.querySelector(".ptres"), ta = card.querySelector("textarea");
-  r.innerHTML = (a.answer && ta.value.trim() !== a.answer ? `<div class="jp ptans">${esc(a.answer)}</div>` : "") + ptStateHTML(a);
+  r.innerHTML = (ptAnsText(a) && ta.value.trim() !== a.answer ? `<div class="jp ptans">${esc(ptAnsText(a))}</div>` : "") + ptAudioHTML(a) + ptStateHTML(a);
   r.querySelector(".ptre")?.addEventListener("click", () => ptRecheck(a.uid));
 }
 async function ptRecheck(uid) {
@@ -3934,8 +4033,8 @@ function ptAttemptsDraw() {
   const all = [...local, ...PT.attempts.filter(a => !local.some(l => l.uid === a.uid))].sort((a, b) => b.ts - a.ts).slice(0, 6);
   box.innerHTML = all.length ? `<div class="ptah">Last attempts</div>` + all.map(a => {
     const k = a.verdict ? ptKind(a.verdict) : "";
-    return `<details class="pta ${k}"><summary><span class="ptai">${k ? PT_V[k][0] : a.state === "queued" ? "📴" : a.state === "failed" ? "!" : "…"}</span><span class="jp">${esc(a.answer)}</span></summary>
-      ${a.prompt ? `<div class="ptap">${esc(a.prompt)}</div>` : ""}${ptStateHTML(a)}</details>`;
+    return `<details class="pta ${k}"><summary><span class="ptai">${k ? PT_V[k][0] : a.state === "queued" ? "📴" : a.state === "failed" ? "!" : "…"}</span><span class="jp">${esc(ptAnsText(a))}</span></summary>
+      ${a.prompt ? `<div class="ptap">${esc(a.prompt)}</div>` : ""}${ptAudioHTML(a)}${ptStateHTML(a)}</details>`;
   }).join("") : "";
   box.querySelectorAll(".ptre").forEach(b => b.onclick = e => { e.preventDefault(); ptRecheck(b.dataset.uid); });
 }
@@ -3978,7 +4077,8 @@ async function ptLoad(id, fresh, tries = 0) {
     if (fresh || JSON.stringify(d.prompts) !== JSON.stringify(PT.prompts)) ptCards(d.prompts);
   }
   ptCardResults(); ptAttemptsDraw();
-  for (const a of PT.attempts) if (a.state === "pending" && !PT.watch.has(a.uid)) ptWatch(a);
+  for (const a of PT.attempts) if (PT_BUSY.includes(a.state) && !PT.watch.has(a.uid)) ptWatch(a);
+  ptSeen(PT.attempts.filter(a => !PT_BUSY.includes(a.state) && !a.seen).map(a => a.uid));
 }
 function ptCards(prompts) {
   const list = PT.box.querySelector(".ptlist");
@@ -3993,7 +4093,7 @@ function ptCards(prompts) {
       ${(p.words || []).length || p.model ? `<div class="ptw">${(p.words || []).map(esc).join(" · ")}${p.model ? `<button class="ptmb">Model</button>` : ""}</div>` : ""}
       ${p.model ? `<div class="jp ptmod" hidden>${esc(p.model)}</div>` : ""}
       <div class="ptin"><textarea rows="1" lang="ja" enterkeyhint="send" data-k="${esc(k)}" placeholder="日本語で…">${esc(PT.drafts[k] || "")}</textarea>
-        ${SR ? `<button class="ptmic" title="Speak (Japanese)">🎤</button>` : ""}<button class="ptgo">Check</button></div>
+        ${SR ? `<button class="ptmic" title="Speak (Japanese)">🎤</button>` : ""}${PT_REC && !PT.recOff ? `<button class="ptrec" title="Record your answer (≤ 30 s), checked from the recording">⏺</button>` : ""}<button class="ptgo">Check</button></div>
       <div class="ptres"></div></div>`;
   }).join("");
   list.querySelectorAll(".ptc").forEach(card => {
@@ -4016,6 +4116,8 @@ function ptCards(prompts) {
         rec.start(); mic.classList.add("rec"); mic.textContent = "■";
       };
     }
+    const rb = card.querySelector(".ptrec");
+    if (rb) rb.onclick = () => ptRecord(card, p, rb);
     if (ta.value) grow();
   });
   ptCardResults();
@@ -4029,6 +4131,40 @@ function ptCardResults() {
     const card = list.querySelector(`.ptc[data-i="${items.indexOf(a.prompt || "")}"]`);
     if (card && !card.querySelector(".ptres").innerHTML) { PT.cardOf[a.uid] = card; ptResult(card, a); }
   }
+}
+// ⏺ record an answer: kept in IndexedDB + the outbox, uploaded when the Mac is reachable, Whisper → spoken check
+const PT_REC_MAX = 30;
+async function ptRecord(card, p, btn) {
+  if (btn._rec) return btn._rec.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+  catch (e) {
+    toast(e.name === "NotAllowedError" ? "Microphone blocked: allow it for yomu" : "No microphone here");
+    if (e.name !== "NotAllowedError") { PT.recOff = true; document.querySelectorAll(".ptrec").forEach(b => b.remove()); }
+    return;
+  }
+  const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"].find(m => MediaRecorder.isTypeSupported?.(m));
+  const rec = new MediaRecorder(stream, mime ? {mimeType: mime} : {}), chunks = [], t0 = Date.now();
+  btn._rec = rec; btn.classList.add("rec");
+  const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); btn.textContent = `■ 0:${String(s).padStart(2, "0")}`; if (s >= PT_REC_MAX) rec.stop(); };
+  tick(); const iv = setInterval(tick, 250);
+  rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    clearInterval(iv); stream.getTracks().forEach(t => t.stop());
+    btn._rec = null; btn.classList.remove("rec"); btn.textContent = "⏺";
+    const blob = new Blob(chunks, {type: (rec.mimeType || mime || "audio/webm").split(";")[0]});
+    if (blob.size < 800 || Date.now() - t0 < 700) return;
+    const a = {uid: ptUid(), id: PT.id, prompt: p.free ? "" : p.en, answer: "", audio: true, spoken: true, ts: Date.now() / 1000};
+    try { await clipPut(a.uid, blob); } catch { PT_MEM[a.uid] = blob; }
+    ptQSet([...ptQ(), a]);
+    PT.cardOf[a.uid] = card;
+    ptResult(card, {...a, state: "uploading"});
+    const res = await ptSend(a);
+    if (res === "queued") { ptResult(card, {...a, state: "queued"}); ptAttemptsDraw(); return; }
+    if (res.error) { ptResult(card, {state: "error", error: res.error}); return; }
+    ptMerge(res); ptResult(card, res); ptAttemptsDraw(); ptWatch(res);
+  };
+  rec.start();
 }
 async function ptCheck(card, p) {
   const ta = card.querySelector("textarea"), answer = ta.value.trim();
@@ -8345,6 +8481,7 @@ addEventListener("hashchange", () => {
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
   else if (h.startsWith("#pattern/") && (!$(".ppage") || PP.id !== h.slice(9))) showPatternPage(h.slice(9));
+  else if (h === "#practice" && !$(".prpage")) showPractice();
   else if (h === "#grammar-checkin" && !$(".gck")) showCheckin();
   else if (h === "#settings" && !$("#settingsView")) showSettings();
   else if (h === "#library" && !$(".libview")) showLibrary();
@@ -8370,6 +8507,7 @@ addEventListener("hashchange", () => {
   if (location.hash === "#grammar") return showGrammarMeet();
   if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));
   if (location.hash.startsWith("#pattern/")) return showPatternPage(location.hash.slice(9));
+  if (location.hash === "#practice") return showPractice();
   if (location.hash === "#grammar-checkin") return showCheckin();
   if (location.hash === "#settings") return showSettings();
   if (location.hash === "#listen") return showListen();

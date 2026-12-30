@@ -46,6 +46,10 @@ def main():
     check("speech-recognition" in P.check_prompt("Pattern: [V]としたら", "task", "答え", True), "spoken note missing")
     check("speech-recognition" not in P.check_prompt("Pattern: [V]としたら", "task", "答え", False), "spoken note in a typed check")
 
+    # Whisper's ghost lines in silence/noise count as "nothing heard"; real answers don't
+    check(P.hallucination("ご視聴ありがとうございました。") and P.hallucination("チャンネル登録よろしくね"), "ghost line not caught")
+    check(not P.hallucination("もし宝くじが当たったとしたら、世界一周旅行に行きたいです。"), "real answer taken as a ghost")
+
     # "Do you know these?" order and the To learn tiers
     rows = [{"id": "a", "level": "N3", "books": 50, "per10k": 9}, {"id": "b", "level": "N5", "books": 2, "per10k": 1},
             {"id": "c", "level": "N2", "books": 0, "per10k": 0}, {"id": "d", "level": "N2", "books": 80, "per10k": 20},

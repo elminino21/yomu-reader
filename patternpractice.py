@@ -7,8 +7,15 @@
          stored at once (state pending), checked in the background, one at a time; poll /practice for the verdict.
          uid comes from the page (its localStorage outbox), so a resend never makes a second attempt.
     POST /api/grammar/pattern/recheck {uid}         -> a failed check is tried again
+    POST /api/grammar/pattern/check_audio?uid=&id=&prompt=&ts=   raw audio body (≤ 30 s) -> {attempt}
+         saved as <data>/practice_audio/<uid>.<ext>, transcribed by mlx-whisper (ja), then checked as a spoken answer
+    GET  /api/grammar/pattern/audio?uid=            -> the recording
+    GET  /api/grammar/pattern/unseen                -> {n, last}: checked attempts you haven't looked at yet
+    POST /api/grammar/pattern/seen {uids}           -> mark them looked at (pattern page / #practice)
+    GET  /api/grammar/practice?show=all|unseen|bad&offset=&limit= -> {attempts (+ pattern head), total, unseen}
 
-Table pattern_attempts(uid, pattern, pkey, prompt, answer, spoken, state, verdict JSON, error, ts, checked).
+Table pattern_attempts(uid, pattern, pkey, prompt, answer, spoken, state, verdict JSON, error, ts, checked, seen,
+audio, transcript). state: transcribing (a recording) -> pending -> done | failed.
 Verdict: {ok: true | false | "partial", used_pattern, corrected, natural, note, pron_hint}.
 """
 import json
@@ -55,6 +62,10 @@ def setup(server_module):
         c.execute("""CREATE TABLE IF NOT EXISTS pattern_attempts(id INTEGER PRIMARY KEY, uid TEXT UNIQUE, pattern TEXT, pkey TEXT,
                      prompt TEXT, answer TEXT, spoken INTEGER DEFAULT 0, state TEXT, verdict TEXT, error TEXT, ts REAL, checked REAL)""")
         c.execute("CREATE INDEX IF NOT EXISTS pattern_attempts_p ON pattern_attempts(pattern, ts)")
+        have = {r[1] for r in c.execute("PRAGMA table_info(pattern_attempts)")}
+        for col, typ in (("seen", "REAL"), ("audio", "TEXT"), ("transcript", "TEXT")):
+            if col not in have:
+                c.execute(f"ALTER TABLE pattern_attempts ADD COLUMN {col} {typ}")
     threading.Thread(target=_worker, daemon=True, name="pattern-check").start()
     if not os.environ.get("YOMU_NO_PATTERN_PREFETCH"):
         threading.Thread(target=_prefetch_loop, daemon=True, name="pattern-prompts").start()
@@ -260,7 +271,8 @@ def _row(r):
         except ValueError:
             v = None
     return {"uid": r["uid"], "id": r["pattern"], "prompt": r["prompt"], "answer": r["answer"], "spoken": bool(r["spoken"]),
-            "state": r["state"], "verdict": v, "error": r["error"], "ts": r["ts"], "checked": r["checked"]}
+            "state": r["state"], "verdict": v, "error": r["error"], "ts": r["ts"], "checked": r["checked"],
+            "seen": r["seen"], "audio": bool(r["audio"]), "transcript": r["transcript"]}
 
 
 def attempts(e, limit=8):
@@ -300,7 +312,8 @@ def submit(b):
 
 def recheck(uid):
     with S.db() as c:
-        c.execute("UPDATE pattern_attempts SET state='pending', error=NULL WHERE uid=? AND state='failed'", (uid,))
+        c.execute("""UPDATE pattern_attempts SET state=CASE WHEN answer='' AND audio IS NOT NULL THEN 'transcribing' ELSE 'pending' END,
+                     error=NULL, seen=NULL WHERE uid=? AND state='failed'""", (uid,))
     _WAKE.set()
     return get_attempt(uid)
 
@@ -324,9 +337,13 @@ def _worker():
     while True:
         try:
             with S.db() as c:
-                r = c.execute("SELECT * FROM pattern_attempts WHERE state='pending' ORDER BY ts LIMIT 1").fetchone()
+                r = c.execute("SELECT * FROM pattern_attempts WHERE state IN ('transcribing','pending') "
+                              "ORDER BY state='pending', ts LIMIT 1").fetchone()
             if not r:
                 _WAKE.wait(300); _WAKE.clear()
+                continue
+            if r["state"] == "transcribing":
+                _transcribe(r)
                 continue
             st = S.ai_status()
             try:
@@ -343,6 +360,140 @@ def _worker():
         except Exception as ex:      # noqa: BLE001
             print("practice worker:", ex)
             time.sleep(30)
+
+
+# ---------------------------------------------------------------- recordings: upload, Whisper, playback
+
+AUDIO_MAX_S = 30
+AUDIO_MAX_BYTES = 4 * 1024 * 1024
+AUDIO_EXT = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".aac",
+             "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/3gpp": ".3gp"}
+AUDIO_CT = {v: k for k, v in AUDIO_EXT.items()}
+AUDIO_CT[".m4a"] = "audio/mp4"
+UID_OK = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+
+
+def audio_dir():
+    d = Path(S.DATA) / "practice_audio"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def submit_audio(h, q):
+    uid, pid_ = (q.get("uid") or "")[:64], q.get("id") or ""
+    if not uid or set(uid) - UID_OK:
+        raise ValueError("bad uid")
+    old = get_attempt(uid)
+    n = int(h.headers.get("Content-Length") or 0)
+    if old:                                      # a resend from the outbox: already here
+        h.rfile.read(n)
+        return old
+    if n <= 0 or n > AUDIO_MAX_BYTES:
+        raise ValueError("recording empty or too long")
+    e = _entry(pid_)
+    if not e:
+        h.rfile.read(n)
+        raise LookupError("no such pattern")
+    ext = AUDIO_EXT.get((h.headers.get("Content-Type") or "").split(";")[0].strip().lower(), ".webm")
+    raw, left = bytearray(), n
+    while left > 0:
+        chunk = h.rfile.read(min(1 << 20, left))
+        if not chunk:
+            raise ValueError("upload cut short")
+        raw += chunk; left -= len(chunk)
+    name = uid + ext
+    tmp = audio_dir() / (name + ".part")
+    tmp.write_bytes(raw)
+    os.replace(tmp, audio_dir() / name)
+    with S.db() as c:
+        c.execute("""INSERT OR IGNORE INTO pattern_attempts(uid, pattern, pkey, prompt, answer, spoken, state, ts, audio)
+                     VALUES(?,?,?,?, '', 1, 'transcribing', ?, ?)""",
+                  (uid, pid_, e["key"], (q.get("prompt") or "")[:300], float(q.get("ts") or time.time()), name))
+    _WAKE.set()
+    return get_attempt(uid)
+
+
+def transcribe(path):
+    """A short Japanese clip -> text, with the same mlx-whisper worker as the audiobook transcripts."""
+    import audiobooks
+    w = audiobooks._Worker("ja")
+    try:
+        segs = w.run(str(path), 0, AUDIO_MAX_S + 5, lambda p: None)
+    finally:
+        w.close()
+    return "".join(x["t"].strip() for x in segs).strip()
+
+
+# what Whisper "hears" in silence or noise (from video subtitles it was trained on)
+GHOSTS = ("ご視聴ありがとうございました", "ご視聴ありがとうございます", "チャンネル登録", "最後までご覧いただき",
+          "字幕")
+
+
+def hallucination(text):
+    t = "".join(ch for ch in text if ch not in "。、！？!?.,… 　")
+    return any(t == g or (g in t and len(t) <= len(g) + 6) for g in GHOSTS)
+
+
+def _transcribe(r):
+    try:
+        f = audio_dir() / (r["audio"] or "")
+        if not r["audio"] or not f.is_file():
+            raise RuntimeError("the recording is missing")
+        text = transcribe(f)[:400]
+        if not text or hallucination(text):
+            raise RuntimeError("nothing was heard in the recording")
+        with S.db() as c:
+            c.execute("UPDATE pattern_attempts SET state='pending', answer=?, transcript=?, spoken=1 WHERE uid=?", (text, text, r["uid"]))
+    except Exception as ex:      # noqa: BLE001
+        with S.db() as c:
+            c.execute("UPDATE pattern_attempts SET state='failed', error=?, checked=? WHERE uid=?",
+                      (f"{ex}"[:300] or "transcription failed", time.time(), r["uid"]))
+
+
+def send_audio(h, uid):
+    with S.db() as c:
+        r = c.execute("SELECT audio FROM pattern_attempts WHERE uid=?", (uid,)).fetchone()
+    f = audio_dir() / r["audio"] if r and r["audio"] else None
+    if not f or not f.is_file():
+        return h.send(404, {"error": "no recording"})
+    return h.send_file_range(f, AUDIO_CT.get(f.suffix, "application/octet-stream"))
+
+
+# ---------------------------------------------------------------- results you haven't seen yet + the #practice list
+
+FINISHED = "state IN ('done','failed')"
+
+
+def unseen():
+    with S.db() as c:
+        n, last = c.execute(f"SELECT COUNT(*), MAX(checked) FROM pattern_attempts WHERE {FINISHED} AND seen IS NULL").fetchone()
+    return {"n": n or 0, "last": last}
+
+
+def mark_seen(uids):
+    uids = [str(u) for u in (uids or [])][:500]
+    if uids:
+        with S.db() as c:
+            c.executemany(f"UPDATE pattern_attempts SET seen=? WHERE uid=? AND seen IS NULL AND {FINISHED}",
+                          [(time.time(), u) for u in uids])
+    return unseen()
+
+
+def review(show="all", offset=0, limit=50):
+    import patterncorpus
+    where = {"unseen": f"{FINISHED} AND seen IS NULL", "bad": "state='done' AND json_extract(verdict, '$.ok') = 0"}.get(show, "1")
+    with S.db() as c:
+        total = c.execute(f"SELECT COUNT(*) FROM pattern_attempts WHERE {where}").fetchone()[0]
+        rows = c.execute(f"SELECT * FROM pattern_attempts WHERE {where} ORDER BY ts DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+    out = []
+    for r in rows:
+        a = _row(r)
+        e = patterncorpus.find(r["pattern"])
+        if e:
+            a.update(head=e.get("struct") or e.get("frame_struct") or e.get("title") or "", title=e.get("title") or "",
+                     level=e.get("level") or "", meaning=e.get("meaning") or "")
+        out.append(a)
+    return {"attempts": out, "total": total, "unseen": unseen()["n"]}
 
 
 # ---------------------------------------------------------------- prefetch: prompts for the next ~30 patterns, on AC only
@@ -400,6 +551,21 @@ def route(h, method, p, q):
             return h.send(404, {"error": str(ex)}) or True
         except ValueError as ex:
             return h.send(400, {"error": str(ex)}) or True
+    if p == "/api/grammar/pattern/check_audio" and method == "POST":
+        try:
+            return h.send(200, {"attempt": submit_audio(h, q)}) or True
+        except LookupError as ex:
+            return h.send(404, {"error": str(ex)}) or True
+        except ValueError as ex:
+            return h.send(400, {"error": str(ex)}) or True
+    if p == "/api/grammar/pattern/audio" and method == "GET":
+        return send_audio(h, q.get("uid") or "") or True
+    if p == "/api/grammar/pattern/unseen" and method == "GET":
+        return h.send(200, unseen()) or True
+    if p == "/api/grammar/pattern/seen" and method == "POST":
+        return h.send(200, mark_seen(h.body().get("uids"))) or True
+    if p == "/api/grammar/practice" and method == "GET":
+        return h.send(200, review(q.get("show") or "all", int(q.get("offset") or 0), min(200, int(q.get("limit") or 50)))) or True
     if p == "/api/grammar/pattern/recheck" and method == "POST":
         a = recheck(str(h.body().get("uid") or ""))
         return h.send(200 if a else 404, {"attempt": a} if a else {"error": "no such attempt"}) or True
