@@ -13,6 +13,9 @@
     GET  /api/grammar/pattern/unseen                -> {n, last}: checked attempts you haven't looked at yet
     POST /api/grammar/pattern/seen {uids}           -> mark them looked at (pattern page / #practice)
     GET  /api/grammar/practice?show=all|unseen|bad&offset=&limit= -> {attempts (+ pattern head), total, unseen}
+    GET  /api/grammar/pattern/samples?id=           -> {state, samples: [{jp, en, hl, toks}]} 10 by Claude, cached in
+         <data>/cache/pattern_samples.json; POST /api/grammar/pattern/samples/more {id} appends 8 more
+    POST /api/grammar/ruby {texts}                  -> {toks}: furigana tokens (the reader's tokenizer + reading fixes)
 
 Table pattern_attempts(uid, pattern, pkey, prompt, answer, spoken, state, verdict JSON, error, ts, checked, seen,
 audio, transcript). state: transcribing (a recording) -> pending -> done | failed.
@@ -26,29 +29,33 @@ from pathlib import Path
 
 S = None
 PROMPTS_NAME = "pattern_prompts.json"
-_PL = threading.Lock()          # the prompts cache file
-_GEN = {}                       # key -> "generating" | error text (in flight / last failure)
+SAMPLES_NAME = "pattern_samples.json"
+PROMPTS_V = 2                   # 2: prompts carry "vocab" chips; older cached prompts are rewritten on the next open
+_PL = threading.Lock()          # the cache files
+_GEN = {}                       # key ("s:" + key for samples) -> "generating" | error text (in flight / last failure)
+_FAIL = {}                      # key -> when writing its prompts last failed
 _WAKE = threading.Event()
 N_PROMPTS = 4
+N_SAMPLES = 10
 
 
-def prompts_file():
-    return Path(S.DATA) / "cache" / PROMPTS_NAME
+def prompts_file(name=PROMPTS_NAME):
+    return Path(S.DATA) / "cache" / name
 
 
-def _load():
-    f = prompts_file()
+def _load(name=PROMPTS_NAME):
+    f = prompts_file(name)
     try:
         return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     except (OSError, ValueError):
         return {}
 
 
-def _save(key, val):
+def _save(key, val, name=PROMPTS_NAME):
     with _PL:
-        allv = _load()
+        allv = _load(name)
         allv[key] = val
-        f = prompts_file()
+        f = prompts_file(name)
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(allv, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -117,12 +124,13 @@ Write {N_PROMPTS} short English prompts: ideas or everyday situations the learne
 pattern (daily life, work, friends, family, shopping, travel, food, weather, plans, feelings). Each prompt is ONE short
 English sentence saying what to express, concrete and natural, answerable with N3-level vocabulary in one Japanese sentence.
 Vary the situations and, where the pattern allows, the form (past, negative, casual/polite). Do not include the Japanese.
-For each, also give "words": 0-2 less common Japanese words they may need, as "日本語 (reading) = English", and "model":
+For each, also give "vocab": 3-8 Japanese words they could use for it (the content words of a good answer, dictionary
+form, N4-N2 level, not the pattern itself), each {{"jp": "宝くじ", "reading": "たからくじ", "en": "lottery"}}, and "model":
 one natural Japanese answer using the pattern (shown only after they try).
 """
     if avoid:
         p += "\nUse different situations from these earlier prompts:\n" + "\n".join(f"- {a}" for a in avoid) + "\n"
-    p += '\nAnswer with JSON only: {"prompts": [{"en": "...", "words": ["..."], "model": "..."}]}'
+    p += '\nAnswer with JSON only: {"prompts": [{"en": "...", "vocab": [{"jp": "...", "reading": "...", "en": "..."}], "model": "..."}]}'
     return p
 
 
@@ -145,7 +153,11 @@ def validate_prompts(d):
         if len(en) < 4:
             continue
         words = [_s(w, 80) for w in (p.get("words") or []) if isinstance(w, str) and w.strip()][:3]
-        out.append({"en": en, "words": words, "model": _s(p.get("model"), 200)})
+        vocab = []
+        for v in p.get("vocab") or []:
+            if isinstance(v, dict) and _s(v.get("jp"), 30):
+                vocab.append({"jp": _s(v.get("jp"), 30), "reading": _s(v.get("reading"), 40), "en": _s(v.get("en"), 80)})
+        out.append({"en": en, "words": words, "vocab": vocab[:8], "model": _s(p.get("model"), 200)})
     if len(out) < 2:
         raise ValueError("too few prompts")
     return out[:6]
@@ -159,11 +171,12 @@ def _generate(key, pid_, avoid=()):
         d = S.claude_json(gen_prompt(_describe(e, pid_), avoid), timeout=150)
         ps = validate_prompts(d)
         old = _load().get(key) or {}
-        _save(key, {"prompts": ps, "ts": time.time(), "n": (old.get("n") or 0) + 1,
+        _save(key, {"prompts": ps, "v": PROMPTS_V, "ts": time.time(), "n": (old.get("n") or 0) + 1,
                     "seen": (old.get("seen") or [])[-12:] + [p["en"] for p in old.get("prompts") or []]})
         _GEN.pop(key, None)
     except Exception as ex:      # noqa: BLE001
         _GEN[key] = f"{ex}"[:200] or "failed"
+        _FAIL[key] = time.time()
         print("practice: prompts", key, ex)
 
 
@@ -174,11 +187,13 @@ def generate(pid_, refresh=False, wait=0):
         return None
     key = e["key"]
     have = _load().get(key)
-    if have and not refresh:
+    if have and have.get("v") == PROMPTS_V and not refresh:
         return key
     if _GEN.get(key) == "generating":
         return key
-    avoid = [] if not have else (have.get("seen") or [])[-8:] + [p["en"] for p in have.get("prompts") or []]
+    if have and not refresh and time.time() - _FAIL.get(key, 0) < 900:
+        return key                # the upgrade failed lately: keep the old prompts for now
+    avoid = [] if not have or have.get("v") != PROMPTS_V else (have.get("seen") or [])[-8:] + [p["en"] for p in have.get("prompts") or []]
     _GEN[key] = "generating"
     t = threading.Thread(target=_generate, args=(key, pid_, avoid), daemon=True)
     t.start()
@@ -195,14 +210,129 @@ def practice(pid_):
     have = _load().get(key) or {}
     st = _GEN.get(key)
     out = {"id": pid_, "attempts": attempts(e)}
-    if st == "generating":
+    if st == "generating" and not have.get("prompts"):
         out["state"] = "generating"
     elif have.get("prompts"):
+        if st == "generating":
+            out["updating"] = True
         out["state"] = "ready"
     else:
         out.update(state="error", error=st or "no prompts")
         _GEN.pop(key, None)       # the next open tries again
     out["prompts"] = have.get("prompts") or []
+    return out
+
+
+# ---------------------------------------------------------------- sample sentences (10 by Claude, more on request)
+
+def gen_samples_prompt(desc, n, avoid=()):
+    p = f"""Write {n} example sentences for a Japanese learner (JLPT N3, preparing for N2) that use this pattern.
+
+{desc}
+
+Natural, everyday Japanese (daily life, work, friends, family, shopping, travel, school, feelings), mostly N4-N3 vocabulary,
+one sentence each, varied situations and forms (casual and polite, past, negative where the pattern allows), each sentence
+clearly showing the pattern. For each give "jp", a natural English translation "en", and "hl": the exact substring(s)
+of "jp" that are the pattern itself (copied character for character)."""
+    if avoid:
+        p += "\nDon't repeat these:\n" + "\n".join(f"- {a}" for a in avoid[-30:])
+    p += '\nAnswer with JSON only: {"samples": [{"jp": "...", "en": "...", "hl": ["..."]}]}'
+    return p
+
+
+def validate_samples(d, have=()):
+    ss = d.get("samples") if isinstance(d, dict) else d
+    if not isinstance(ss, list):
+        raise ValueError("no samples list")
+    out, seen = [], set(have)
+    for x in ss:
+        if not isinstance(x, dict):
+            continue
+        jp, en = _s(x.get("jp"), 160), _s(x.get("en"), 240)
+        if len(jp) < 4 or not en or jp in seen:
+            continue
+        seen.add(jp)
+        hl = [h.strip() for h in (x.get("hl") if isinstance(x.get("hl"), list) else [x.get("hl")]) if isinstance(h, str) and h.strip() and h.strip() in jp]
+        out.append({"jp": jp, "en": en, "hl": hl[:3]})
+    if len(out) < 2:
+        raise ValueError("too few samples")
+    return out
+
+
+def _gen_samples(key, pid_, n):
+    gk = "s:" + key
+    try:
+        e = _entry(pid_)
+        if not e:
+            raise ValueError("no such pattern")
+        old = (_load(SAMPLES_NAME).get(key) or {}).get("samples") or []
+        d = S.claude_json(gen_samples_prompt(_describe(e, pid_), n, [x["jp"] for x in old]), timeout=150)
+        new = validate_samples(d, [x["jp"] for x in old])
+        _save(key, {"samples": old + new, "ts": time.time()}, SAMPLES_NAME)
+        _GEN.pop(gk, None)
+    except Exception as ex:      # noqa: BLE001
+        _GEN[gk] = f"{ex}"[:200] or "failed"
+        print("practice: samples", key, ex)
+
+
+def gen_samples(pid_, more=False, wait=0):
+    e = _entry(pid_)
+    if not e:
+        return None
+    key = e["key"]
+    have = _load(SAMPLES_NAME).get(key)
+    if (have and not more) or _GEN.get("s:" + key) == "generating":
+        return key
+    _GEN["s:" + key] = "generating"
+    t = threading.Thread(target=_gen_samples, args=(key, pid_, 8 if have else N_SAMPLES), daemon=True)
+    t.start()
+    if wait:
+        t.join(wait)
+    return key
+
+
+_RUBY = {}
+
+
+def ruby(texts):
+    """Japanese -> tokens for ruby: [{s, r (kana reading, kanji words only), d (dictionary form), ruby: [[base, rt|null]]}]."""
+    out, todo = [], [t for t in texts if t not in _RUBY]
+    if todo:
+        mw, mr = S.manual_words(), S.manual_readings()
+        for t in todo:
+            toks = []
+            for x in S.render_sentence(t, mw, mr):
+                k = {"s": x["s"], "b": x["b"], "e": x["e"]}
+                if x.get("d"):
+                    k.update(d=x["d"], r=x.get("r") or "")
+                if x.get("ruby") and S.has_kanji(x["s"]):
+                    k["ruby"] = x["ruby"]
+                toks.append(k)
+            if len(_RUBY) > 3000:
+                _RUBY.clear()
+            _RUBY[t] = toks
+    for t in texts:
+        out.append(_RUBY.get(t) or [{"s": t, "b": 0, "e": len(t)}])
+    return out
+
+
+def samples(pid_):
+    e = _entry(pid_)
+    if not e:
+        return None
+    key = gen_samples(pid_)
+    have = (_load(SAMPLES_NAME).get(key) or {}).get("samples") or []
+    st = _GEN.get("s:" + key)
+    out = {"id": pid_, "samples": [{**x, "toks": t} for x, t in zip(have, ruby([x["jp"] for x in have]))]}
+    if st == "generating":
+        out["state"] = "generating"
+    elif have:
+        out["state"] = "ready"
+        if st:
+            out["error"] = st; _GEN.pop("s:" + key, None)
+    else:
+        out.update(state="error", error=st or "no samples")
+        _GEN.pop("s:" + key, None)
     return out
 
 
@@ -517,18 +647,23 @@ def _prefetch_loop():
     time.sleep(900)
     while True:
         try:
-            have = _load()
+            have, hs = _load(), _load(SAMPLES_NAME)
             for pid_ in _prefetch_targets():
                 if patterncorpus.on_battery() or not S.ai_status()["ok"]:
                     break
                 e = _entry(pid_)
-                if not e or e["key"] in have or _GEN.get(e["key"]):
+                if not e:
                     continue
-                with S.db() as c:
-                    if c.execute("SELECT 1 FROM pattern_attempts WHERE state='pending' LIMIT 1").fetchone():
-                        break         # checks first
-                generate(pid_, wait=200)
-                time.sleep(60)
+                for todo, fn in (((have.get(e["key"]) or {}).get("v") != PROMPTS_V, generate), (e["key"] not in hs, gen_samples)):
+                    if not todo:
+                        continue
+                    with S.db() as c:
+                        if c.execute("SELECT 1 FROM pattern_attempts WHERE state IN ('pending','transcribing') LIMIT 1").fetchone():
+                            raise StopIteration   # checks first
+                    fn(pid_, wait=200)
+                    time.sleep(60)
+        except StopIteration:
+            pass
         except Exception as ex:      # noqa: BLE001
             print("practice prefetch:", ex)
         time.sleep(3600)
@@ -540,6 +675,15 @@ def route(h, method, p, q):
     if p == "/api/grammar/pattern/practice" and method == "GET":
         d = practice(q.get("id") or "")
         return h.send(200 if d else 404, d or {"error": "no such pattern"}) or True
+    if p == "/api/grammar/pattern/samples" and method == "GET":
+        d = samples(q.get("id") or "")
+        return h.send(200 if d else 404, d or {"error": "no such pattern"}) or True
+    if p == "/api/grammar/pattern/samples/more" and method == "POST":
+        key = gen_samples(h.body().get("id") or "", more=True)
+        return h.send(200 if key else 404, {"ok": bool(key)} if key else {"error": "no such pattern"}) or True
+    if p == "/api/grammar/ruby" and method == "POST":
+        texts = [str(t)[:300] for t in (h.body().get("texts") or [])][:60]
+        return h.send(200, {"toks": ruby(texts)}) or True
     if p == "/api/grammar/pattern/prompts/refresh" and method == "POST":
         b = h.body()
         key = generate(b.get("id") or "", refresh=True)

@@ -43,6 +43,18 @@ def main():
     raises(lambda: P.validate_prompts({"prompts": [{"en": "Only one prompt here."}]}), "a single prompt accepted")
     raises(lambda: P.validate_prompts({"x": 1}), "no prompts list accepted")
 
+    # the prompt texts are f-strings full of JSON braces: they must render
+    gp = P.gen_prompt("Pattern: [V]としたら", ["old prompt"])
+    check('"vocab"' in gp and "old prompt" in gp and '{"jp": "宝くじ"' in gp, "prompt-writing prompt broken")
+    check("Don't repeat" in P.gen_samples_prompt("Pattern: x", 10, ["前の文"]), "samples prompt broken")
+    ps = P.validate_prompts({"prompts": [{"en": "Say what you'd do if it rained.", "vocab": [{"jp": "雨", "reading": "あめ", "en": "rain"}, {"x": 1}, "bad"]},
+                                         {"en": "Say where you'd live if you could."}]})
+    check(ps[0]["vocab"] == [{"jp": "雨", "reading": "あめ", "en": "rain"}] and ps[1]["vocab"] == [], f"vocab {ps}")
+    ss = P.validate_samples({"samples": [{"jp": "雨が降るとしたら、行かない。", "en": "If it rains, I won't go.", "hl": ["降るとしたら", "nope"]},
+                                         {"jp": "雨が降るとしたら、行かない。", "en": "dup"}, {"jp": "彼だとしたら驚く。", "en": "If it's him I'd be surprised.", "hl": "だとしたら"},
+                                         {"jp": "前の文です。", "en": "seen"}]}, have=["前の文です。"])
+    check(len(ss) == 2 and ss[0]["hl"] == ["降るとしたら"] and ss[1]["hl"] == ["だとしたら"], f"samples {ss}")
+
     check("speech-recognition" in P.check_prompt("Pattern: [V]としたら", "task", "答え", True), "spoken note missing")
     check("speech-recognition" not in P.check_prompt("Pattern: [V]としたら", "task", "答え", False), "spoken note in a typed check")
 

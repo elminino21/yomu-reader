@@ -864,7 +864,57 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .pta{border-top:1px solid var(--line)}.pta>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;padding:6px 0}.pta>summary::-webkit-details-marker{display:none}
 .ptai{flex:none;width:1.4em;text-align:center;font-weight:700;color:var(--muted)}.pta.ok .ptai{color:var(--known)}.pta.part .ptai{color:#d8a23a}.pta.bad .ptai{color:#e5484d}
 .pta .ptap{font-size:13px;color:var(--muted);margin:0 0 4px}.pta>.ptv,.pta>.ptst{margin-bottom:8px}
-.ppextg{margin:4px 0 8px}.ppextg.on{border-color:var(--accent);color:var(--accent)}.ppex[hidden]{display:none}
+/* pattern page sections, samples, full-screen practice */
+.ppsec{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:12px 0}
+.ppsec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 14px;font-size:17px}
+.ppsec>summary::-webkit-details-marker{display:none}.ppsec>summary::before{content:"▸";color:var(--muted);transition:transform .15s}.ppsec[open]>summary::before{transform:rotate(90deg)}
+.ppsec .cnt{margin-left:auto;font-size:13px;color:var(--muted)}.ppsec>*:not(summary){margin-left:14px;margin-right:14px}.ppsec>:last-child{margin-bottom:12px}
+.pptry{margin:14px 0 18px;padding:0;border:0;background:none}
+.pptrybtn{display:block;width:100%;min-height:58px;margin:0;border-radius:14px;border:0;background:var(--accent);color:#fff;font-size:20px;font-weight:700;letter-spacing:.02em;box-shadow:var(--shadow)}
+.ptrow{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;margin:0 0 8px;padding:8px 12px;border-radius:12px;text-align:left;font-size:16px;line-height:1.4;background:var(--bg)}
+.ptri{flex:none;width:1.6em;text-align:center;font-weight:700;color:var(--muted)}.ptrow.ok .ptri{color:var(--known)}.ptrow.part .ptri{color:#d8a23a}.ptrow.bad .ptri{color:#e5484d}
+.ptrt{flex:1}.ptrc{flex:none;font-size:22px;color:var(--muted)}
+.ptopts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.ptopts>*{min-height:44px}.ptnew{margin:0;padding:0 14px;border-radius:999px}
+.ptspk{min-height:44px;box-sizing:border-box;padding:0 14px!important;font-size:14px!important}
+.ss{padding:10px 0;border-bottom:1px solid var(--line)}.ss:last-child{border-bottom:0}
+.ssjp{font:500 24px/2.15 "Hiragino Mincho ProN","Yu Mincho",serif;word-break:break-word}
+.ssfoot{display:flex;align-items:center;gap:10px}.ssen{flex:1;font-size:15px;color:var(--muted);line-height:1.45}
+.ssplay{flex:none;min-height:44px;margin:0;padding:0 14px;border-radius:999px}
+.ssmore,.ppmore{display:block;width:100%;min-height:48px;margin:10px 0 0;border-radius:12px;font-size:16px}
+.rw{cursor:pointer;border-radius:4px}.rw:active{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.hl{color:var(--accent);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+.ssjp rt,.prun rt,.pptry rt,.prr rt{font-size:.45em;color:var(--muted);font-family:-apple-system,system-ui,sans-serif}
+body.prun-on{overflow:hidden}
+.prun{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.prtop{display:flex;align-items:center;gap:10px;padding:8px 12px}.prx{width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:20px}
+.prsk{flex:1;min-width:0;text-align:center;font:600 16px/1.6 "Hiragino Mincho ProN",serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prsk .slot{font-size:11px;padding:0 5px}
+.prpos{min-width:48px;text-align:right;font-size:14px;color:var(--muted)}
+.prmid{flex:1;overflow:auto;padding:4px 16px 12px}.prmid>*{max-width:720px;margin-left:auto;margin-right:auto}
+.prq{display:flex;align-items:center;gap:8px;margin:10px 0 16px}.pren{flex:1;font-size:25px;line-height:1.35;font-weight:600;text-align:center}
+.prnav{flex:none;width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:26px;line-height:1}
+.prwait{font-size:14px;font-weight:400;margin-top:6px}
+.prvoc{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 0 14px}
+.prchip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;min-width:64px;margin:0;padding:4px 14px;border-radius:14px;background:var(--panel)}
+.prchip .jp{font:600 20px/1.3 "Hiragino Mincho ProN",serif}.prchip small{font-size:12px;color:var(--muted)}
+.prwords{text-align:center;color:var(--muted);font-size:14px;margin-bottom:12px}
+.prun .jp,.prun .ptcor,.prun .ptnat{font:22px/2 "Hiragino Mincho ProN","Yu Mincho",serif}.prun .ptnote,.prun .ptpron{font-size:16px}
+.prun .ptans{color:var(--muted)}.prres:empty{display:none}.prmodel{margin:8px 0;padding:6px 12px;border-left:3px solid var(--accent)}
+.pract{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pract button{flex:1 1 140px;min-height:50px;margin:0;border-radius:12px;font-size:16px}
+.prnext{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.pract[hidden],.prtype[hidden],.prmodel[hidden]{display:none}.ptcor .rb,.ptnat .rb{flex:1;min-width:0;word-break:break-word;color:var(--fg)}.prtype{margin-top:10px}.prtype textarea{width:100%;box-sizing:border-box;font-size:22px;line-height:1.5;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--fg);resize:none;margin:0}
+.prtrow{display:flex;gap:8px;margin-top:8px}.prtrow .ptgo{flex:1;min-height:50px;margin:0;border-radius:12px;font-size:17px;font-weight:700;background:var(--accent);color:#fff;border-color:var(--accent)}
+.prbot{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 16px 18px;border-top:1px solid var(--line)}
+.prbig{--lv:0;width:88px;height:88px;margin:0;padding:0;border-radius:50%;border:3px solid #e5484d;background:var(--panel);display:grid;place-items:center;
+  box-shadow:0 0 0 calc(var(--lv) * 22px) color-mix(in srgb,#e5484d 28%,transparent);transition:box-shadow .08s}
+.prbig i{display:block;width:40px;height:40px;border-radius:50%;background:#e5484d;transition:all .15s}.prbig.rec i{width:30px;height:30px;border-radius:6px}
+.prbig.rec{animation:prpulse 1.4s ease-in-out infinite}@keyframes prpulse{50%{border-color:color-mix(in srgb,#e5484d 50%,transparent)}}
+.prkbig{border-color:var(--accent);color:var(--fg);font-size:18px;font-weight:700}
+.prtime{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}.prkb{min-height:44px;margin:0;padding:0 16px;border-radius:999px;font-size:14px}
+.wsback{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.wsheet{width:100%;max-width:520px;box-sizing:border-box;background:var(--pop,var(--panel));border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0));box-shadow:var(--shadow)}
+.wsw{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.wsj{font:600 34px/1.3 "Hiragino Mincho ProN",serif}.wsr{font-size:18px;color:var(--muted)}
+.wsdefs{margin:10px 0 14px;font-size:16px;line-height:1.5}.wsbtns{display:flex;gap:10px}.wsbtns button{flex:1;min-height:50px;margin:0;border-radius:12px;font-size:16px}
+.wsplay{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 .ptntc{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;z-index:950;max-width:min(340px,calc(100vw - 76px));display:flex;align-items:center;gap:2px;
   background:var(--pop,var(--panel));border:1px solid var(--accent);border-radius:12px;box-shadow:var(--shadow);font-size:14px;line-height:1.35}
 .ptntc .go{flex:1;padding:9px 4px 9px 12px;color:var(--fg);text-decoration:none}.ptntc .go u{color:var(--accent)}.ptntc .x{margin:0;border:0;background:transparent;padding:8px 10px;color:var(--muted);font-size:15px}
@@ -3832,7 +3882,8 @@ async function showPatternPage(id, more) {
   const root = $(".ppage"); if (!root || PP.id !== id) return;
   PP.ex = PP.ex.concat(d.examples || []); PP.d = d;
   if (!root.querySelector(".pptry")) {
-    root.innerHTML = `<div class="pphead"></div><section class="pptry"></section><div class="ppexw"></div>`;
+    root.innerHTML = `<div class="pphead"></div><section class="ppsamp"></section><section class="pptry"></section><div class="ppexw"></div>`;
+    ssInit(root.querySelector(".ppsamp"), d);
     ptInit(root.querySelector(".pptry"), d);
   }
   const f = d.frame && typeof d.frame === "object" ? d.frame : null, names = f ? (f.slots || []).map(s => s[0]) : null;
@@ -3856,15 +3907,12 @@ async function showPatternPage(id, more) {
     ${d.formation ? `<p class="ppform"><b>Formation:</b> ${esc(d.formation)}</p>` : ""}
     ${(d.forms || []).length > 1 ? `<div class="ppforms">${d.forms.map(x => `<span title="${x.n} times">${structHTML(x.s)}</span>`).join("")}</div>` : ""}
     ${(d.points || []).length ? `<div class="rel">${d.points.map(x => `<button data-p="${esc(x.point)}">${x.level ? x.level + " " : ""}${x.saved ? "📌 " : ""}${esc(x.point)}</button>`).join("")}</div>` : ""}`;
-  const showEx = store.get("ppShowEx", false), nEx = (d.ex_total || 0) + (f?.models?.length || 0);
-  exw.innerHTML = `<button class="ppextg${showEx ? " on" : ""}">${showEx ? "Hide examples" : `Show examples${nEx ? ` (${nEx})` : ""}`}</button>
-    <div class="ppex"${showEx ? "" : " hidden"}>
-    ${f && (f.models || []).length ? `<div class="spm">${f.models.map(m => `<div class="ex"><span class="jp">${esc(m.jp)}</span><small>${esc(m.en)}</small></div>`).join("")}</div>` : ""}
-    <h3>From your books${d.ex_total ? ` (${d.ex_total})` : ""}</h3>
+  const showEx = store.get("ppShowEx", false);
+  exw.innerHTML = `<details class="ppsec ppbooks"${showEx ? " open" : ""}><summary><b class="ppst">From your books</b><span class="cnt">${d.ex_total || ""}</span></summary>
     ${groups.map(g => `<div class="ppbook"><div class="ppbt">${esc(g.title || "")}</div>${g.xs.map(x => `<div class="gex"><div class="body"><div class="jp">${markSpans(x)}</div>
       ${x.tid ? `<div class="src"><a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open there</a></div>` : ""}</div></div>`).join("")}</div>`).join("")
       || `<p class="empty">${d.books ? "No saved sentence yet." : "Not found in your books."}</p>`}
-    ${PP.ex.length < (d.ex_total || 0) && !PP.offline ? `<button class="ppmore">Load more (${d.ex_total - PP.ex.length})</button>` : ""}</div>`;
+    ${PP.ex.length < (d.ex_total || 0) && !PP.offline ? `<button class="ppmore">Show more (${d.ex_total - PP.ex.length})</button>` : ""}</details>`;
   gpSearchWire(hd);
   wireGoto(exw);
   hd.querySelectorAll(".rel button").forEach(b => b.onclick = () => goGrammar(b.dataset.p));
@@ -3877,12 +3925,56 @@ async function showPatternPage(id, more) {
     b.classList.toggle("on", on);
     b.textContent = k === "known" ? (on ? "✓ I know this · undo" : "✓ I know this") : (on ? "★ Shortlisted · undo" : "☆ Shortlist");
   });
-  exw.querySelector(".ppextg").onclick = e => {
-    const on = !store.get("ppShowEx", false); store.set("ppShowEx", on);
-    exw.querySelector(".ppex").hidden = !on; e.target.classList.toggle("on", on);
-    e.target.textContent = on ? "Hide examples" : `Show examples${nEx ? ` (${nEx})` : ""}`;
-  };
+  const bd = exw.querySelector(".ppbooks"); bd.ontoggle = () => store.set("ppShowEx", bd.open);
   exw.querySelector(".ppmore")?.addEventListener("click", () => { const y = scrollY; showPatternPage(id, true).then(() => scrollTo(0, y)); });
+}
+
+// 文 sample sentences: 10 by Claude (cached), 3 at first, +5 per "Show more", then Claude writes more
+const SS = {id: null, list: [], shown: 3, state: ""};
+function ssInit(box, d) {
+  const f = d.frame && typeof d.frame === "object" ? d.frame : null;
+  Object.assign(SS, {id: d.id, box, list: store.get("pps:" + d.id, []) || [], shown: 3, state: "", models: (f?.models || []).map(m => ({jp: m.jp, en: m.en}))});
+  box.innerHTML = `<details class="ppsec ppsampd"${store.get("ppSampOpen", false) ? " open" : ""}><summary><b class="ppst">Sample sentences</b><span class="cnt sscnt"></span></summary>
+    <div class="sslist"></div><div class="ssstat"></div><button class="ssmore" hidden>Show more</button></details>`;
+  const det = box.querySelector("details");
+  det.ontoggle = () => { store.set("ppSampOpen", det.open); if (det.open) ssDraw(); };
+  box.querySelector(".ssmore").onclick = async () => {
+    const total = SS.models.length + SS.list.length;
+    if (SS.shown < total) { SS.shown += 5; return ssDraw(); }
+    try { await api("/api/grammar/pattern/samples/more", {id: SS.id}); } catch (e) { return toast(e.message); }
+    SS.state = "generating"; ssDraw(); ssLoad(0, total);
+  };
+  ssDraw(); ssLoad();
+}
+async function ssLoad(tries = 0, want = 0) {
+  const id = SS.id;
+  let d;
+  try { d = await api(`/api/grammar/pattern/samples?id=${encodeURIComponent(id)}`); }
+  catch { if (SS.id === id) { SS.state = SS.list.length ? "" : "offline"; ssDraw(); } return; }
+  if (SS.id !== id || !SS.box?.isConnected) return;
+  SS.list = d.samples || [];
+  try { store.set("pps:" + id, SS.list); } catch {}
+  SS.state = d.state === "generating" ? "generating" : d.state === "error" ? "error" : "";
+  SS.error = d.error || "";
+  if (want && SS.models.length + SS.list.length > want) SS.shown = Math.min(SS.models.length + SS.list.length, Math.max(SS.shown, want) + 5);
+  ssDraw();
+  if (d.state === "generating" && tries < 60) setTimeout(() => ssLoad(tries + 1, want), 3000);
+}
+function ssDraw() {
+  const box = SS.box; if (!box?.isConnected) return;
+  const all = [...SS.models, ...SS.list], total = all.length;
+  box.querySelector(".sscnt").textContent = total || "";
+  const det = box.querySelector("details"); if (!det.open) return;
+  const list = box.querySelector(".sslist");
+  list.innerHTML = all.slice(0, SS.shown).map(x => `<div class="ss"><div class="ssjp jp${x.toks ? "" : " rb"}">${x.toks ? rubyHTML(x.toks, x.jp, x.hl) : esc(x.jp)}</div>
+    <div class="ssfoot"><span class="ssen">${esc(x.en || "")}</span><button class="ssplay" data-t="${esc(x.jp)}" aria-label="Play">▶ Play</button></div></div>`).join("");
+  list.querySelectorAll(".ssplay").forEach(b => b.onclick = () => ptSay(b.dataset.t));
+  rubify(list);
+  box.querySelector(".ssstat").innerHTML = SS.state === "generating" ? `<p class="hint"><i class="spin"></i> Writing sample sentences…</p>`
+    : SS.state === "offline" ? `<p class="hint">📴 Sample sentences need the Mac</p>` : SS.state === "error" ? `<p class="hint">Couldn't write sample sentences: ${esc(SS.error)}</p>` : "";
+  const more = box.querySelector(".ssmore");
+  more.hidden = SS.state === "generating" || SS.state === "offline" || (!total && SS.state !== "error");
+  more.textContent = SS.shown < total ? `Show more (${total - SS.shown})` : "Show more · new sentences";
 }
 
 // ------------------------------------------------------------ 🗣 Try it: English prompts → your Japanese sentence → Claude checks it
@@ -3993,7 +4085,11 @@ async function ptPoll() {
 }
 function ptGot(a) {
   PT.watch.delete(a.uid);
-  if (PT.id === a.id && $(".pptry")) { ptMerge(a); const c = PT.cardOf[a.uid]; if (c?.isConnected) ptResult(c, a); else ptCardResults(); ptAttemptsDraw(); ptSeen([a.uid]); }
+  if (PT.id === a.id && $(".pptry")) {
+    ptMerge(a); ptRows(); ptAttemptsDraw();
+    const c = PT.cardOf[a.uid];
+    if (c?.isConnected) { ptResult(c, a); ptSeen([a.uid]); } else ptNotice();
+  }
   else if (location.hash === "#practice") showPractice();
   else ptNotice();
 }
@@ -4003,8 +4099,8 @@ const ptKind = v => v.ok === true ? "ok" : v.ok === "partial" ? "part" : "bad";
 function ptVerdictHTML(a) {
   const v = a.verdict, k = ptKind(v);
   return `<div class="ptv ${k}"><div class="ptvh"><b>${PT_V[k][0]} ${PT_V[k][1]}</b>${v.used_pattern ? "" : `<span class="xtag">pattern not used</span>`}${a.spoken ? `<span class="xtag">🎙 spoken</span>` : ""}</div>
-    ${v.corrected && v.corrected !== a.answer ? `<div class="jp ptcor"><span>✎</span>${esc(v.corrected)}</div>` : ""}
-    ${v.natural && v.natural !== v.corrected && v.natural !== a.answer ? `<div class="jp ptnat"><span>💬</span>${esc(v.natural)}</div>` : ""}
+    ${v.corrected && v.corrected !== a.answer ? `<div class="jp ptcor"><span>✎</span><span class="rb">${esc(v.corrected)}</span></div>` : ""}
+    ${v.natural && v.natural !== v.corrected && v.natural !== a.answer ? `<div class="jp ptnat"><span>💬</span><span class="rb">${esc(v.natural)}</span></div>` : ""}
     ${v.note ? `<div class="ptnote">${esc(v.note)}</div>` : ""}
     ${v.pron_hint ? `<div class="ptpron">🎙 ${esc(v.pron_hint)}</div>` : ""}</div>`;
 }
@@ -4021,8 +4117,9 @@ const ptAudioHTML = a => a.audio && a.uid && !["queued", "uploading"].includes(a
 const ptAnsText = a => a.answer || (a.audio ? "🎙 Recording" : "");
 function ptResult(card, a) {
   const r = card.querySelector(".ptres"), ta = card.querySelector("textarea");
-  r.innerHTML = (ptAnsText(a) && ta.value.trim() !== a.answer ? `<div class="jp ptans">${esc(ptAnsText(a))}</div>` : "") + ptAudioHTML(a) + ptStateHTML(a);
+  r.innerHTML = (ptAnsText(a) && ta.value.trim() !== a.answer ? `<div class="jp ptans">${a.answer ? `<span class="rb">${esc(a.answer)}</span>` : esc(ptAnsText(a))}</div>` : "") + ptAudioHTML(a) + ptStateHTML(a);
   r.querySelector(".ptre")?.addEventListener("click", () => ptRecheck(a.uid));
+  card._after?.(a); rubify(r);
 }
 async function ptRecheck(uid) {
   try { const d = await api("/api/grammar/pattern/recheck", {uid}); ptWatch(d.attempt); ptAttemptsDraw(); } catch (e) { toast(e.message); }
@@ -4037,101 +4134,199 @@ function ptAttemptsDraw() {
       ${a.prompt ? `<div class="ptap">${esc(a.prompt)}</div>` : ""}${ptAudioHTML(a)}${ptStateHTML(a)}</details>`;
   }).join("") : "";
   box.querySelectorAll(".ptre").forEach(b => b.onclick = e => { e.preventDefault(); ptRecheck(b.dataset.uid); });
+  box.querySelectorAll(".pta").forEach(x => x.ontoggle = () => x.open && rubify(x));
 }
+// the "Your own sentence" section: big prompt rows (tap → full-screen practice), spoken toggle, other prompts, last attempts
 async function ptInit(box, d) {
-  Object.assign(PT, {id: d.id, box, prompts: [], attempts: [], cardOf: {}});
-  const spoken = store.get("ptSpoken", false);
-  box.innerHTML = `<div class="pth"><h3>🗣 Try it</h3><span class="sp"></span>
-      <label class="ptspk${spoken ? " on" : ""}" title="Answers come from voice dictation (the keyboard's mic): odd words are judged as mishearings"><input type="checkbox"${spoken ? " checked" : ""}>🎙 Spoken</label>
-      <button class="ptnew" title="Other prompts">↻</button></div>
-    <div class="ptstat"></div><div class="ptlist"></div><div class="ptatt"></div>`;
+  Object.assign(PT, {id: d.id, box, prompts: [], attempts: [], cardOf: {}, head: d.struct || d.frame_struct || d.title || ""});
+  const spoken = store.get("ptSpoken", false), open = store.get("ppTryOpen", false);
+  box.innerHTML = `<button class="pptrybtn">🗣 Try it</button>
+    <details class="ppsec pptryd"${open ? " open" : ""}><summary><b class="ppst">Your own sentence</b><span class="cnt ptcnt"></span></summary>
+      <div class="ptstat"></div><div class="ptlist"></div>
+      <div class="ptopts"><label class="ptspk${spoken ? " on" : ""}"><input type="checkbox"${spoken ? " checked" : ""}>🎙 Spoken answers</label>
+        <button class="ptnew">↻ New prompts</button></div>
+      <div class="ptatt"></div></details>`;
+  box.querySelector(".pptrybtn").onclick = () => runOpen(0);
+  const det = box.querySelector(".pptryd");
+  det.ontoggle = () => { store.set("ppTryOpen", det.open); if (det.open) { rubify(det); ptSeenShown(); } };
   box.querySelector(".ptspk input").onchange = e => { store.set("ptSpoken", e.target.checked); e.target.parentNode.classList.toggle("on", e.target.checked); };
   box.querySelector(".ptnew").onclick = async () => {
     try { await api("/api/grammar/pattern/prompts/refresh", {id: d.id}); ptLoad(d.id, true); } catch (e) { toast(e.message); }
   };
   const cached = store.get("ppp:" + d.id, null);
-  if (cached?.prompts) ptCards(cached.prompts);
+  if (cached?.prompts) ptRowsSet(cached.prompts);
   ptLoad(d.id);
+}
+function ptSeenShown() {
+  if (PT.box?.querySelector(".pptryd")?.open) ptSeen(PT.attempts.filter(a => !PT_BUSY.includes(a.state) && !a.seen).map(a => { a.seen = 1; return a.uid; }));
 }
 async function ptLoad(id, fresh, tries = 0) {
   const st = PT.box?.querySelector(".ptstat"); if (!st || PT.id !== id) return;
   let d;
   try { d = await api(`/api/grammar/pattern/practice?id=${encodeURIComponent(id)}`); }
   catch {
-    if (!PT.prompts.length) ptCards([]);
-    st.innerHTML = PT.prompts.length ? "" : `<span class="hint">📴 Prompts need the Mac · your own sentence still works</span>`;
+    if (!PT.prompts.length) ptRowsSet([]);
+    st.innerHTML = PT.prompts.length ? "" : `<p class="hint">📴 Prompts need the Mac · your own sentence still works</p>`;
     ptAttemptsDraw(); return;
   }
   if (PT.id !== id || !PT.box?.isConnected) return;
   PT.attempts = d.attempts || [];
-  if (d.state === "generating") {
-    st.innerHTML = `<span class="hint"><i class="spin"></i> Writing prompts…</span>`;
-    if (!PT.prompts.length || fresh) { if (!PT.prompts.length) ptCards([]); }
+  if (d.state === "generating" || d.updating) {
+    if (!d.prompts?.length) st.innerHTML = `<p class="hint"><i class="spin"></i> Writing prompts…</p>`;
+    if (d.prompts?.length) ptRowsSet(d.prompts);
+    else if (!PT.prompts.length) ptRowsSet([]);
     if (tries < 60) setTimeout(() => ptLoad(id, fresh, tries + 1), 3000);
   } else if (d.state === "error") {
-    st.innerHTML = `<span class="hint">Couldn't write prompts: ${esc(d.error || "")} · ↻ to try again</span>`;
-    if (!PT.prompts.length) ptCards([]);
+    st.innerHTML = `<p class="hint">Couldn't write prompts: ${esc(d.error || "")}</p>`;
+    if (!PT.prompts.length) ptRowsSet([]);
   } else {
     st.innerHTML = "";
     store.set("ppp:" + id, {prompts: d.prompts});
-    if (fresh || JSON.stringify(d.prompts) !== JSON.stringify(PT.prompts)) ptCards(d.prompts);
+    if (fresh || JSON.stringify(d.prompts) !== JSON.stringify(PT.prompts)) ptRowsSet(d.prompts);
   }
-  ptCardResults(); ptAttemptsDraw();
+  ptRows(); ptAttemptsDraw();
   for (const a of PT.attempts) if (PT_BUSY.includes(a.state) && !PT.watch.has(a.uid)) ptWatch(a);
-  ptSeen(PT.attempts.filter(a => !PT_BUSY.includes(a.state) && !a.seen).map(a => a.uid));
+  ptSeenShown();
 }
-function ptCards(prompts) {
-  const list = PT.box.querySelector(".ptlist");
-  list.querySelectorAll("textarea").forEach(t => { if (t.value) PT.drafts[t.dataset.k] = t.value; });
+const ptItems = () => [...PT.prompts, {en: "", free: true}];
+function ptRowsSet(prompts) {
+  const was = PT.prompts.length;
   PT.prompts = prompts;
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const items = [...prompts, {en: "", free: true}];
-  list.innerHTML = items.map((p, i) => {
-    const k = p.free ? "free" : p.en;
-    return `<div class="ptc" data-i="${i}">
-      <div class="pten">${p.free ? "<b>Your own sentence</b>" : esc(p.en)}</div>
-      ${(p.words || []).length || p.model ? `<div class="ptw">${(p.words || []).map(esc).join(" · ")}${p.model ? `<button class="ptmb">Model</button>` : ""}</div>` : ""}
-      ${p.model ? `<div class="jp ptmod" hidden>${esc(p.model)}</div>` : ""}
-      <div class="ptin"><textarea rows="1" lang="ja" enterkeyhint="send" data-k="${esc(k)}" placeholder="日本語で…">${esc(PT.drafts[k] || "")}</textarea>
-        ${SR ? `<button class="ptmic" title="Speak (Japanese)">🎤</button>` : ""}${PT_REC && !PT.recOff ? `<button class="ptrec" title="Record your answer (≤ 30 s), checked from the recording">⏺</button>` : ""}<button class="ptgo">Check</button></div>
-      <div class="ptres"></div></div>`;
-  }).join("");
-  list.querySelectorAll(".ptc").forEach(card => {
-    const ta = card.querySelector("textarea"), p = items[+card.dataset.i];
-    const grow = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
-    ta.oninput = () => { grow(); PT.drafts[ta.dataset.k] = ta.value; if (!ta.value) delete card.dataset.spoken; };
-    ta.onkeydown = e => { if (e.key !== "Escape") e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ptCheck(card, p); } };
-    card.querySelector(".ptgo").onclick = () => ptCheck(card, p);
-    card.querySelector(".ptmb")?.addEventListener("click", e => { const m = card.querySelector(".ptmod"); m.hidden = !m.hidden; e.target.classList.toggle("on", !m.hidden); });
-    const mic = card.querySelector(".ptmic");
-    if (mic) {
-      let rec = null;
-      mic.onclick = () => {
-        if (rec) { rec.stop(); return; }
-        rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = true;
-        const before = ta.value ? ta.value.replace(/\s*$/, "") : "";
-        rec.onresult = ev => { let t = ""; for (const r of ev.results) t += r[0].transcript; ta.value = before + t; card.dataset.spoken = "1"; grow(); PT.drafts[ta.dataset.k] = ta.value; };
-        rec.onerror = ev => toast(ev.error === "not-allowed" ? "Microphone blocked: allow it for this page" : "🎤 " + ev.error);
-        rec.onend = () => { rec = null; mic.classList.remove("rec"); mic.textContent = "🎤"; ta.focus(); };
-        rec.start(); mic.classList.add("rec"); mic.textContent = "■";
-      };
-    }
-    const rb = card.querySelector(".ptrec");
-    if (rb) rb.onclick = () => ptRecord(card, p, rb);
-    if (ta.value) grow();
-  });
-  ptCardResults();
+  ptRows();
+  if (RUN.el && !was && prompts.length && !RUN.el.querySelector(".ptres").innerHTML) runDraw(0);     // prompts came while the free box was open
 }
-// the newest attempt for each prompt shows under it (cards still empty only)
-function ptCardResults() {
+// one big row per prompt; the icon is the newest verdict for it
+function ptRows() {
   const list = PT.box?.querySelector(".ptlist"); if (!list) return;
-  const items = [...PT.prompts.map(p => p.en), ""];
-  const local = ptQ().filter(x => x.id === PT.id && !PT.attempts.some(a => a.uid === x.uid)).map(x => ({...x, state: "queued"}));
-  for (const a of [...local, ...PT.attempts].sort((a, b) => b.ts - a.ts)) {
-    const card = list.querySelector(`.ptc[data-i="${items.indexOf(a.prompt || "")}"]`);
-    if (card && !card.querySelector(".ptres").innerHTML) { PT.cardOf[a.uid] = card; ptResult(card, a); }
+  const items = ptItems();
+  const local = ptQ().filter(x => x.id === PT.id).map(x => ({...x, state: "queued"}));
+  const all = [...local, ...PT.attempts.filter(a => !local.some(l => l.uid === a.uid))].sort((a, b) => b.ts - a.ts);
+  list.innerHTML = items.map((p, i) => {
+    const a = all.find(x => (x.prompt || "") === (p.free ? "" : p.en)), k = a?.verdict ? ptKind(a.verdict) : "";
+    return `<button class="ptrow ${k}" data-i="${i}"><span class="ptri">${k ? PT_V[k][0] : a ? (a.state === "queued" ? "📴" : "…") : "○"}</span><span class="ptrt">${p.free ? "<b>Your own sentence</b>" : esc(p.en)}</span><span class="ptrc">›</span></button>`;
+  }).join("");
+  list.querySelectorAll(".ptrow").forEach(b => b.onclick = () => runOpen(+b.dataset.i));
+  const c = PT.box.querySelector(".ptcnt"); if (c) c.textContent = PT.prompts.length ? `${PT.prompts.length} prompts` : "";
+}
+
+// ------------------------------------------------------------ 🗣 full-screen practice: one prompt, words to use, one big record button
+const RUN = {el: null, i: 0, type: false};
+function runOpen(i) {
+  if (!RUN.el) {
+    history.pushState({prun: 1}, "");
+    RUN.el = document.createElement("div"); RUN.el.className = "prun"; RUN.el.setAttribute("role", "dialog");
+    document.body.appendChild(RUN.el); document.body.classList.add("prun-on");
+    RUN.key = e => { if (e.key === "Escape") history.back(); };
+    addEventListener("keydown", RUN.key);
+  }
+  RUN.type = !PT_REC || PT.recOff || store.get("prType", false);
+  runDraw(i);
+}
+function runClose() {
+  if (!RUN.el) return;
+  RUN.el.querySelector(".ptrec")?._rec?.stop();
+  RUN.el.remove(); RUN.el = null; document.body.classList.remove("prun-on");
+  removeEventListener("keydown", RUN.key);
+  ptRows(); ptAttemptsDraw();
+}
+addEventListener("popstate", () => { if (RUN.el && !history.state?.prun) runClose(); });
+function runDraw(i) {
+  const items = ptItems(), n = items.length;
+  i = (i + n) % n; RUN.i = i;
+  const p = items[i], canRec = PT_REC && !PT.recOff;
+  const vocab = p.vocab || [];
+  RUN.el.innerHTML = `<div class="prtop"><button class="prx" aria-label="Close">✕</button><div class="prsk">${structHTML(PT.head)}</div><span class="prpos">${i + 1} / ${n}</span></div>
+    <div class="prmid">
+      <div class="prq"><button class="prnav" data-d="-1" aria-label="Previous prompt">‹</button>
+        <div class="pren">${p.free ? "Your own sentence" : esc(p.en)}${!PT.prompts.length ? `<div class="hint prwait"><i class="spin"></i> Writing prompts…</div>` : ""}</div>
+        <button class="prnav" data-d="1" aria-label="Next prompt">›</button></div>
+      ${vocab.length ? `<div class="prvoc">${vocab.map((v, j) => `<button class="prchip" data-j="${j}"><span class="jp">${esc(v.jp)}</span>${v.reading && /[一-鿿々]/.test(v.jp) ? `<small>${esc(v.reading)}</small>` : ""}</button>`).join("")}</div>`
+        : (p.words || []).length ? `<div class="prwords">${p.words.map(esc).join(" · ")}</div>` : ""}
+      <div class="ptc prcard">
+        <div class="ptres prres"></div>
+        ${p.model ? `<div class="jp prmodel" hidden><span class="rb">${esc(p.model)}</span></div>` : ""}
+        <div class="pract" hidden>${p.model ? `<button class="prmod">Show model answer</button>` : ""}<button class="pragain">↻ Try again</button><button class="prnext">Next prompt →</button></div>
+        <div class="prtype"${RUN.type ? "" : " hidden"}><textarea rows="2" lang="ja" enterkeyhint="send" placeholder="日本語で…">${esc(PT.drafts[p.en || "free"] || "")}</textarea>
+          <div class="prtrow"><label class="ptspk${store.get("ptSpoken", false) ? " on" : ""}"><input type="checkbox"${store.get("ptSpoken", false) ? " checked" : ""}>🎙 Spoken</label><button class="ptgo">Check</button></div></div>
+      </div>
+    </div>
+    <div class="prbot">${canRec ? `<button class="prbig ptrec" aria-label="Record your answer"><i></i></button><div class="prtime">Tap to record</div>` : ""}
+      ${canRec ? `<button class="prkb">${RUN.type ? "Hide keyboard" : "⌨ Type instead"}</button>` : `<button class="prbig prkbig" aria-label="Type your answer">⌨ Type</button>`}</div>`;
+  const el = RUN.el, card = el.querySelector(".prcard"), ta = el.querySelector("textarea");
+  el.querySelector(".prx").onclick = () => history.back();
+  el.querySelectorAll(".prnav").forEach(b => b.onclick = () => runDraw(RUN.i + +b.dataset.d));
+  el.querySelectorAll(".prchip").forEach(b => b.onclick = () => { const v = vocab[+b.dataset.j]; wordSheet({s: v.jp, r: v.reading, d: v.jp, en: v.en}); });
+  ta.oninput = () => { PT.drafts[p.en || "free"] = ta.value; if (!ta.value) delete card.dataset.spoken; };
+  ta.onkeydown = e => { if (e.key !== "Escape") e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ptCheck(card, p); } };
+  el.querySelector(".ptgo").onclick = () => ptCheck(card, p);
+  el.querySelector(".prtype .ptspk input").onchange = e => { store.set("ptSpoken", e.target.checked); e.target.parentNode.classList.toggle("on", e.target.checked); };
+  const showType = on => { RUN.type = on; el.querySelector(".prtype").hidden = !on; const k = el.querySelector(".prkb"); if (k) k.textContent = on ? "Hide keyboard" : "⌨ Type instead"; if (on) ta.focus(); };
+  el.querySelector(".prkb")?.addEventListener("click", () => { store.set("prType", !RUN.type); showType(!RUN.type); });
+  el.querySelector(".prkbig")?.addEventListener("click", () => showType(true));
+  const rb = el.querySelector(".ptrec");
+  if (rb) rb.onclick = () => ptRecord(card, p, rb);
+  el.querySelector(".prmod")?.addEventListener("click", e => { const m = el.querySelector(".prmodel"); m.hidden = !m.hidden; e.target.textContent = m.hidden ? "Show model answer" : "Hide model answer"; rubify(m); });
+  el.querySelector(".pragain").onclick = () => { card.querySelector(".ptres").innerHTML = ""; el.querySelector(".pract").hidden = true; el.querySelector(".prmodel")?.setAttribute("hidden", ""); el.classList.remove("hasres"); if (RUN.type) ta.focus(); };
+  el.querySelector(".prnext").onclick = () => runDraw(RUN.i + 1);
+  card._after = a => {
+    const done = a.verdict || ["queued", "failed", "error"].includes(a.state);
+    el.querySelector(".pract").hidden = !done;
+    el.classList.toggle("hasres", true);
+  };
+  PT.onRecOff = () => { if (RUN.el) runDraw(RUN.i); };
+}
+// tap a word (ruby text) or a chip: reading, meaning, ▶
+const SAY = new Map();
+async function ptSay(text) {
+  try {
+    let u = SAY.get(text);
+    if (!u) { const r = await fetch("/api/audio?text=" + encodeURIComponent(text)); if (!r.ok) throw new Error(); u = URL.createObjectURL(await r.blob()); SAY.set(text, u); }
+    await new Audio(u).play();
+  } catch {
+    if (!window.speechSynthesis) return toast("No audio here");
+    const u = new SpeechSynthesisUtterance(text); u.lang = "ja-JP"; speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
 }
+async function wordSheet(w) {
+  document.querySelector(".wsback")?.remove();
+  const back = document.createElement("div"); back.className = "wsback";
+  back.innerHTML = `<div class="wsheet" role="dialog"><div class="wsw"><span class="wsj">${esc(w.s)}</span>${w.r && w.r !== w.s ? `<span class="wsr">${esc(w.r)}</span>` : ""}</div>
+    <div class="wsdefs">${w.en ? esc(w.en) : `<i class="spin"></i>`}</div>
+    <div class="wsbtns"><button class="wsplay">▶ Play</button><button class="wsx">Close</button></div></div>`;
+  document.body.appendChild(back);
+  const close = () => back.remove();
+  back.onclick = e => { if (e.target === back) close(); };
+  back.querySelector(".wsx").onclick = close;
+  back.querySelector(".wsplay").onclick = () => ptSay(w.r || w.s);
+  try {
+    const d = await api(`/api/define?d=${encodeURIComponent(w.d || w.s)}&s=${encodeURIComponent(w.s)}&w=${encodeURIComponent(w.d || w.s)}&r=${encodeURIComponent(w.r || "")}`);
+    const e = (d.entries || [])[0];
+    if (e && back.isConnected) back.querySelector(".wsdefs").innerHTML = `${e.reading && !w.r ? `<div class="wsr">${esc(e.reading)}</div>` : ""}${(e.senses || []).slice(0, 4).map((s, i) => `<div>${i + 1}. ${esc(s)}</div>`).join("")}`;
+    else if (!w.en && back.isConnected) back.querySelector(".wsdefs").textContent = "Not in the dictionary";
+  } catch { if (!w.en && back.isConnected) back.querySelector(".wsdefs").textContent = "📴 The dictionary needs the Mac"; }
+}
+// furigana: Japanese in .rb elements becomes tappable words with ruby (the reader's tokenizer, via the Mac)
+const RB = new Map();
+function rubyHTML(toks, text, hl) {
+  const marks = new Array(text.length).fill(false);
+  for (const h of hl || []) { let k = text.indexOf(h); while (h && k >= 0) { for (let j = k; j < k + h.length; j++) marks[j] = true; k = text.indexOf(h, k + h.length); } }
+  return toks.map(t => {
+    const inner = t.ruby ? t.ruby.map(([b, r]) => r ? `<ruby>${esc(b)}<rt>${esc(r)}</rt></ruby>` : esc(b)).join("") : esc(t.s);
+    const on = marks.slice(t.b, t.e).some(Boolean);
+    return t.d ? `<span class="rw${on ? " hl" : ""}" data-s="${esc(t.s)}" data-d="${esc(t.d)}" data-r="${esc(t.r || "")}">${inner}</span>` : on ? `<span class="hl">${inner}</span>` : inner;
+  }).join("");
+}
+async function rubify(root) {
+  const els = [...(root?.querySelectorAll(".rb:not([data-rbd])") || [])].filter(e => e.offsetParent !== null || e.closest(".prun"));
+  if (!els.length) return;
+  const texts = els.map(e => e.textContent), need = [...new Set(texts.filter(t => !RB.has(t)))];
+  if (need.length) { try { const d = await api("/api/grammar/ruby", {texts: need}); need.forEach((t, i) => RB.set(t, d.toks[i])); } catch { return; } }
+  els.forEach((e, i) => { if (RB.get(texts[i]) && e.isConnected) { e.innerHTML = rubyHTML(RB.get(texts[i]), texts[i], e.dataset.hl ? JSON.parse(e.dataset.hl) : []); e.dataset.rbd = 1; } });
+}
+document.addEventListener("click", e => {
+  const w = e.target.closest?.(".rw[data-d]");
+  if (w && (w.closest(".ppage") || w.closest(".prun") || w.closest(".prpage"))) { e.preventDefault(); wordSheet({s: w.dataset.s, d: w.dataset.d, r: w.dataset.r}); }
+});
 // ⏺ record an answer: kept in IndexedDB + the outbox, uploaded when the Mac is reachable, Whisper → spoken check
 const PT_REC_MAX = 30;
 async function ptRecord(card, p, btn) {
@@ -4139,19 +4334,28 @@ async function ptRecord(card, p, btn) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
   catch (e) {
-    toast(e.name === "NotAllowedError" ? "Microphone blocked: allow it for yomu" : "No microphone here");
-    if (e.name !== "NotAllowedError") { PT.recOff = true; document.querySelectorAll(".ptrec").forEach(b => b.remove()); }
+    toast(e.name === "NotAllowedError" ? "No microphone permission: type instead" : "No microphone here: type instead");
+    PT.recOff = true; PT.onRecOff?.();
     return;
   }
   const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"].find(m => MediaRecorder.isTypeSupported?.(m));
   const rec = new MediaRecorder(stream, mime ? {mimeType: mime} : {}), chunks = [], t0 = Date.now();
+  const lbl = btn.parentNode.querySelector(".prtime");
   btn._rec = rec; btn.classList.add("rec");
-  const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); btn.textContent = `■ 0:${String(s).padStart(2, "0")}`; if (s >= PT_REC_MAX) rec.stop(); };
+  let ac = null, raf = 0;
+  try {                                                   // the pulse follows your voice
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) ** 2; btn.style.setProperty("--lv", Math.min(1, Math.sqrt(s / buf.length) / 30).toFixed(2)); raf = requestAnimationFrame(loop); };
+    loop();
+  } catch {}
+  const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); if (lbl) lbl.textContent = `0:${String(s).padStart(2, "0")} · tap to stop`; if (s >= PT_REC_MAX) rec.stop(); };
   tick(); const iv = setInterval(tick, 250);
   rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
   rec.onstop = async () => {
-    clearInterval(iv); stream.getTracks().forEach(t => t.stop());
-    btn._rec = null; btn.classList.remove("rec"); btn.textContent = "⏺";
+    clearInterval(iv); cancelAnimationFrame(raf); ac?.close().catch(() => {}); stream.getTracks().forEach(t => t.stop());
+    btn._rec = null; btn.classList.remove("rec"); btn.style.removeProperty("--lv"); if (lbl) lbl.textContent = "Tap to record";
     const blob = new Blob(chunks, {type: (rec.mimeType || mime || "audio/webm").split(";")[0]});
     if (blob.size < 800 || Date.now() - t0 < 700) return;
     const a = {uid: ptUid(), id: PT.id, prompt: p.free ? "" : p.en, answer: "", audio: true, spoken: true, ts: Date.now() / 1000};
@@ -4160,9 +4364,9 @@ async function ptRecord(card, p, btn) {
     PT.cardOf[a.uid] = card;
     ptResult(card, {...a, state: "uploading"});
     const res = await ptSend(a);
-    if (res === "queued") { ptResult(card, {...a, state: "queued"}); ptAttemptsDraw(); return; }
+    if (res === "queued") { ptResult(card, {...a, state: "queued"}); ptRows(); ptAttemptsDraw(); return; }
     if (res.error) { ptResult(card, {state: "error", error: res.error}); return; }
-    ptMerge(res); ptResult(card, res); ptAttemptsDraw(); ptWatch(res);
+    ptMerge(res); ptResult(card, res); ptRows(); ptAttemptsDraw(); ptWatch(res);
   };
   rec.start();
 }
@@ -4172,11 +4376,11 @@ async function ptCheck(card, p) {
   const a = {uid: ptUid(), id: PT.id, prompt: p.free ? "" : p.en, answer, spoken: !!(card.dataset.spoken || store.get("ptSpoken", false)), ts: Date.now() / 1000};
   ptQSet([...ptQ(), a]);                                  // saved before anything else can go wrong
   PT.cardOf[a.uid] = card;
-  ptResult(card, {state: "pending"});
+  ptResult(card, {...a, state: "pending"});
   const res = await ptSend(a);
-  if (res === "queued") { ptResult(card, {...a, state: "queued"}); ptAttemptsDraw(); return; }
+  if (res === "queued") { ptResult(card, {...a, state: "queued"}); ptRows(); ptAttemptsDraw(); return; }
   if (res.error) { ptResult(card, {state: "error", error: res.error}); return; }
-  ptMerge(res); ptAttemptsDraw(); ptWatch(res);
+  ptMerge(res); ptRows(); ptAttemptsDraw(); ptWatch(res);
 }
 // 文 + 🔑 before a chapter: a small note that fades by itself; nothing pops over the text
 const previewed = new Set();
