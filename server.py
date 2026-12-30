@@ -42,6 +42,7 @@ import autoset  # 📲 automatic phone library: what you read here is on the pho
 import grammarpack  # 文 the grammar pack: grammar search + cards for the phone app offline
 import ankisync  # push the Mac's Anki collection to AnkiWeb (so AnkiDroid on the phone stays current)
 import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekly grammar check-in
+import patterncorpus  # 🧩 common sentence patterns: mined from your books + Hanabira + frames + 📌, ranked (/api/grammar/patterns*)
 import voice      # 🎙 Koe voice recorder: transcripts + English/Spanish tidy-ups: /api/voice/*
 import librivox   # ＋ LibriVox: public-domain Portuguese / French audiobooks into the audiobook library
 import lang_pt     # 🇧🇷 Brazilian Portuguese texts (texts.lang='pt'): sentences, words, grammar, dictionary, voice
@@ -5745,7 +5746,7 @@ class H(BaseHTTPRequestHandler):
                 or audiobooks.route(self, method, p, q) or listening.route(self, method, p, q) \
                 or voice.route(self, method, p, q) or librivox.route(self, method, p, q):
             return
-        if p.startswith(("/api/grammar/", "/api/anki_media/")) and grammarpage.route(self, method, p, q):
+        if p.startswith(("/api/grammar/", "/api/anki_media/")) and (patterncorpus.route(self, method, p, q) or grammarpage.route(self, method, p, q)):
             return
         # ---- end mobile
         if method == "GET" and p in ("/", "/index.html"):
@@ -6596,6 +6597,7 @@ def main():
     audiobooks.setup(sys.modules[__name__], scan=not os.environ.get("YOMU_NO_AUDIOBOOK_SCAN"))
     ankisync.setup(anki)
     grammarpage.setup(sys.modules[__name__])
+    patterncorpus.setup(sys.modules[__name__])
     voice.setup(sys.modules[__name__])
     librivox.setup(sys.modules[__name__])
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")

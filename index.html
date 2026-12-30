@@ -820,6 +820,20 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .spx{margin:6px 0 10px}.spm .ex,.spb .ex{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);font:17px/1.6 "Hiragino Mincho ProN",serif}
 .spb .ex small{display:block;font:13px -apple-system,sans-serif;color:var(--muted)}.spb .gsec{margin-top:12px}.spb .rel{margin-top:10px}
 .splv{margin:0}
+/* 🧩 Patterns list + a pattern's own page */
+#gmeet .spviews{margin:0 0 10px}.spchips{gap:6px 12px}.spchips .ltabs{flex-wrap:wrap;margin:0}.spstat{margin:2px 0 6px}
+.spr .pt{font:600 17px/1.9 "Hiragino Mincho ProN","Yu Mincho",serif}.spr .slot,.ppforms .slot{font-size:11px;padding:0 6px;margin:0 1px}
+.spsrc{font-size:11px;line-height:1;padding:3px 5px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}.spsrc.s-hanabira{font-weight:700}
+.spmk{padding:2px 7px;font-size:14px;border-radius:999px;margin:0;color:var(--muted);background:transparent;border:1px solid var(--line)}.spmk.on{color:var(--accent);border-color:var(--accent)}
+.spr.known{opacity:.6}.spmore,.ppmore{margin:12px auto;display:block}
+.ppage .pph{margin:0;font-size:26px;line-height:2}.ppage .pph .slot{font-size:13px}.pptitle{font-size:15px;color:var(--muted);margin:2px 0 6px}
+.ppmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--muted);margin:8px 0}
+.ppacts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}.spmk2.on{border-color:var(--accent);color:var(--accent)}
+.ppage .spl{margin:4px 0 8px}.ppage .spx{margin:6px 0 10px;line-height:1.6}.ppage .spm .ex{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);font:17px/1.6 "Hiragino Mincho ProN",serif}
+.ppage .spm .ex small{display:block;font:13px -apple-system,sans-serif;color:var(--muted)}.ppform{font-size:14px;color:var(--muted)}
+.ppforms{display:flex;flex-wrap:wrap;gap:6px 14px;font:16px/2 "Hiragino Mincho ProN",serif;color:var(--muted);margin:6px 0}
+.ppbook{margin:10px 0 4px}.ppage .gex .body{padding:0 10px}.ppbt{font-size:13px;color:var(--muted);margin:10px 0 2px;font-weight:600}
+@media (max-width:640px){.ppage .pph{font-size:21px}.spr .bar{display:none}}
 .cmp [hidden],.gpsearch [hidden],#gsr[hidden]{display:none!important}
 /* point page: search in the top bar */
 .gpbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.gpsearch{position:relative}
@@ -3426,7 +3440,8 @@ async function showCharacters() {
   box.innerHTML = whoHTML(r.data) + `<p class="hint">Only from the chapters you've read (up to this one). Made by Claude, so a reading can be off.</p>`;
 }
 // 📈 Grammar: the points you meet across the library · 📚 every point N5→N1 in lessons · 🧩 sentence patterns (文型)
-const GM = {lv: store.get("gmLv", "N1,N2"), show: "all", open: null, mode: store.get("gmMode", "meet"), cq: "", spLv: store.get("gmSpLv", "")};
+const GM = {show: "all", mode: store.get("gmMode", "meet"), cq: "", spLv: store.get("gmSpLv", ""), spView: store.get("gmSpView", "pat"),
+  spSort: store.get("gmSpSort", "use"), spLvl: store.get("gmSpLvl", ""), spShow: "learn", spq: ""};
 const SEARCH_SVG = `<svg class="srch-ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>`;
 const srchInput = (id, ph, val = "", cls = "") => `<span class="srchbox ${cls}">${SEARCH_SVG}<input${id ? ` id="${id}"` : ""} type="search" placeholder="${ph}" value="${esc(val)}" autocomplete="off" spellcheck="false"></span>`;
 const gsRowHTML = p => `<div class="gmr gsr-r" data-p="${esc(p.point)}"><span class="lv">${p.level || "–"}</span><b class="pt">${esc(p.point)}</b>${p.ref ? `<span class="xtag">reference</span>` : p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}<span class="mn">${esc(p.meaning || "")}</span></div>`;
@@ -3474,12 +3489,19 @@ function romaji(s) {
   }
   return out;
 }
+// one grammar row, the same in 📈 Grammar you meet and 📚 All grammar
+const gmRowHTML = (p, max) => `<div class="gmr" data-p="${esc(p.point)}" data-s="${esc((p.point + " " + (p.meaning || "")).toLowerCase())}" data-r="${p._r || ""}">
+    <span class="lv">${p.level || (p.pattern ? "📌" : "")}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}${p.hidden ? `<span class="xtag intag">✓</span>` : ""}
+    <span class="mn">${esc(p.meaning || "")}</span>
+    <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
+    <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>`;
+const GM_LVS = ["N1", "N2", "N3", "N4", "N5"];
 async function showGrammarMeet() {
   leaveViews(); history.replaceState(null, "", "#grammar");
   $("#view").innerHTML = `<div id="gmeet"><h2 class="title">📈 Grammar</h2>${loadingHTML()}</div>`;
   const mode = GM.mode;
   // offline (phone app without the Mac and no saved copy): still show the search box, it works from the grammar pack
-  const d = mode === "sp" ? null : await api("/api/grammar/library?levels=" + (mode === "all" ? "N1,N2,N3,N4,N5" : GM.lv)).catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
+  const d = mode === "sp" ? null : await api("/api/grammar/library?levels=N1,N2,N3,N4,N5").catch(() => ({points: [], scanned: 0, total: 0, offline: true, failed: true}));
   const root = $("#gmeet"); if (!root || GM.mode !== mode) return;
   const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
   root.innerHTML = `<h2 class="title">📈 Grammar <a href="#grammar-checkin" class="cklink" style="font:500 14px -apple-system,sans-serif;margin-left:10px">📅 Weekly check-in${GCK.badge ? `<span class="ckbadge">${GCK.badge}</span>` : ""}</a></h2>
@@ -3493,26 +3515,22 @@ async function showGrammarMeet() {
   const body = $("#gmbody");
   if (mode === "all") return grammarCompendium(body, d);
   if (mode === "sp") return sentencePatterns(body);
-  const pts = d.points.filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.pattern && !p.hidden : GM.show === "pat" ? p.pattern : GM.show === "new" ? !p.hidden && !p.seen && p.books && !p.pattern : true)
-    .filter(p => GM.show === "pat" || !p.pattern);
+  if (GM.show === "pat") GM.show = "all";          // 📌 patterns live in 🧩 now
+  const pts = d.points.filter(p => !p.pattern).filter(p => GM.show === "all" ? !p.hidden : GM.show === "comf" ? p.hidden : GM.show === "weak" ? p.weak && p.weak !== "removing" : GM.show === "extra" ? p.extra && !p.hidden : GM.show === "new" ? !p.hidden && !p.seen && p.books : true);
   const max = Math.max(1, ...d.points.map(p => p.books));
+  if (store.get("gmMeetOpen", null) === null) store.set("gmMeetOpen", {N1: 1, N2: 1});
+  const groups = [...GM_LVS, ""].map(lv => [lv, pts.filter(p => (GM_LVS.includes(p.level) ? p.level : "") === lv)]).filter(g => g[1].length);
   body.innerHTML = `
     ${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac" : "the list as of the last sync"}.</p>` : ""}
     ${d.scanned < d.total ? `<p class="hint">Still counting the library: ${d.scanned}/${d.total} books.</p>` : ""}
-    <div class="ltabs gmtabs">${[["N1,N2", "N1 + N2"], ["N2", "N2"], ["N1", "N1"]].map(l => chip("lv", l, GM.lv)).join("")}<span class="sp"></span>
-      ${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["pat", "📌 Patterns"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</div>
-    <div class="gmlist">${pts.slice(0, 300).map(p => `<div class="gmr${GM.open === p.point ? " on" : ""}" data-p="${esc(p.point)}">
-        <span class="lv">${p.level || (p.pattern ? "📌" : "")}</span><b class="pt">${esc(p.point)}</b>${p.pattern ? `<span class="xtag pattag">pattern</span>` : p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.low ? `<span class="xtag lowtag" title="The matcher can't find it reliably: not highlighted while reading, not counted as seen">low confidence</span>` : ""}${p.weak && p.weak !== "removing" ? `<span class="weaktag">🛑 weak</span>` : ""}
-        <span class="mn">${esc(p.meaning || "")}</span>
-        <span class="bar" title="In ${p.books} of your books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
-        <span class="n" title="Books that use it · times you've read it">${p.books} books · read ${p.seen}×</span></div>
-        ${GM.open === p.point ? `<div class="detail gmd"></div>` : ""}`).join("") || `<p class="empty">Nothing here.</p>`}</div>`;
-  body.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { GM.lv = b.dataset.lv; store.set("gmLv", GM.lv); showGrammarMeet(); });
+    <div class="cmp-bar"><span class="ltabs gmtabs">${[["all", "To work on"], ["new", "Never read yet"], ["weak", "🛑 Weak"], ["extra", "Not in deck"], ["comf", "✓ Comfortable"]].map(l => chip("show", l, GM.show)).join("")}</span>${FOLD_BTNS}</div>
+    <div class="cmp">${groups.map(([lv, L]) => `<details class="cmp-lv" data-k="${lv || "other"}" data-lv="${lv}"><summary><b class="cmp-h">${lv || "Other"}</b><span class="cnt">${L.length} points</span></summary>
+      <div class="gmlist">${L.map(p => gmRowHTML(p, max)).join("")}</div></details>`).join("") || `<p class="empty">Nothing here.</p>`}</div>`;
+  foldWire(body, "gmMeetOpen");
   body.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { GM.show = b.dataset.show; showGrammarMeet(); });
   body.querySelectorAll(".gmr").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
-  const det = body.querySelector(".gmd"); if (det) showPoint(det, GM.open);
 }
-// open/closed <details>, remembered per key (levels, lessons, themes, patterns); expand/collapse all saves every one
+// open/closed <details>, remembered per key (levels, themes); expand/collapse all saves every one
 function foldWire(box, storeKey) {
   const st = store.get(storeKey, {});
   box.querySelectorAll("details[data-k]").forEach(dt => {
@@ -3526,41 +3544,32 @@ function foldWire(box, storeKey) {
   });
 }
 const FOLD_BTNS = `<span class="foldbtns"><button data-fold="open">Expand all</button><button data-fold="close">Collapse all</button></span>`;
-// 📚 every point N5 → N1, each level in lessons of ~10 in your deck's order (like Bunpro's grammar index)
+// 📚 every point N5 → N1 in your deck's order, one collapsible group per level
 function grammarCompendium(body, d) {
   const LVS = ["N5", "N4", "N3", "N2", "N1"];
   const pts = (d.points || []).filter(p => !p.pattern && LVS.includes(p.level));
   pts.forEach((p, i) => { p._o = p.ord ?? 1e6 + i; p._r = romaji(p.point).replace(/[^a-z]/g, ""); });
   pts.sort((a, b) => a._o - b._o);
-  const lessons = list => {           // ~10 per lesson; a short tail (under 4) joins the lesson before it
-    const out = [];
-    for (let i = 0; i < list.length; i += 10) out.push(list.slice(i, i + 10));
-    if (out.length > 1 && out[out.length - 1].length < 4) out[out.length - 2].push(...out.pop());
-    return out;
-  };
-  const row = (p, n) => `<div class="gmr cmp-r" data-p="${esc(p.point)}" data-s="${esc((p.point + " " + (p.meaning || "")).toLowerCase())}" data-r="${p._r}">
-      <span class="cmp-n">${n}</span><b class="pt">${esc(p.point)}</b>${p.extra ? `<span class="xtag">not in deck</span>` : ""}${p.hidden ? `<span class="xtag intag">✓</span>` : ""}
-      <span class="mn">${esc(p.meaning || "")}</span>${p.books ? `<span class="n">${p.books} books</span>` : ""}</div>`;
+  const max = Math.max(1, ...pts.map(p => p.books || 0));
+  const st0 = store.get("gmCmpOpen", {});                // lesson keys ("N3:2") from the old layout go
+  if (Object.keys(st0).some(k => k.includes(":"))) store.set("gmCmpOpen", Object.fromEntries(Object.entries(st0).filter(([k]) => !k.includes(":"))));
   body.innerHTML = `${d.offline ? `<p class="hint">📴 Offline: ${d.failed ? "the list needs the Mac" : "the list as of the last sync"}.</p>` : ""}
     <div class="cmp-bar">${srchInput("cmpq", "Filter: point, meaning or romaji", GM.cq, "sm")}${FOLD_BTNS}</div>
     <div class="cmp">${LVS.map(lv => {
       const L = pts.filter(p => p.level === lv); if (!L.length) return "";
-      let n = 0;
-      const ls = lessons(L);
-      return `<details class="cmp-lv" data-k="${lv}" data-lv="${lv}"><summary><b class="cmp-h">${lv}</b><span class="cnt">${L.length} points · ${ls.length} lessons</span></summary>
-        ${ls.map((ps, li) => `<details class="cmp-ls" data-k="${lv}:${li + 1}"><summary><b>Lesson ${li + 1}</b><span class="prev">${ps.slice(0, 4).map(p => esc(p.point)).join(" · ")}${ps.length > 4 ? " …" : ""}</span><span class="cnt">${ps.length}</span></summary>
-          <div class="gmlist">${ps.map(p => row(p, ++n)).join("")}</div></details>`).join("")}</details>`;
+      return `<details class="cmp-lv" data-k="${lv}" data-lv="${lv}"><summary><b class="cmp-h">${lv}</b><span class="cnt">${L.length} points</span></summary>
+        <div class="gmlist">${L.map(p => gmRowHTML(p, max)).join("")}</div></details>`;
     }).join("")}<p class="empty cmp-none" hidden>Nothing matches.</p></div>`;
   const box = body;
   foldWire(box, "gmCmpOpen");
-  box.querySelectorAll(".cmp-r").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
+  box.querySelectorAll(".gmr").forEach(r => r.onclick = () => goGrammar(r.dataset.p));
   const q = $("#cmpq"), cmp = box.querySelector(".cmp");
   const filter = () => {
     const s = q.value.trim().toLowerCase(); GM.cq = q.value;
     const sr = s.replace(/[^a-z]/g, "");
     if (!s) {                                          // back to the remembered open/closed state
       delete box.dataset.filtering;
-      cmp.querySelectorAll(".cmp-r, details").forEach(x => x.hidden = false);
+      cmp.querySelectorAll(".gmr, details").forEach(x => x.hidden = false);
       const st = store.get("gmCmpOpen", {});
       cmp.querySelectorAll("details[data-k]").forEach(dt => dt.open = !!st[dt.dataset.k]);
       cmp.querySelector(".cmp-none").hidden = true;
@@ -3568,33 +3577,101 @@ function grammarCompendium(body, d) {
     }
     box.dataset.filtering = "1";
     let any = false;
-    cmp.querySelectorAll(".cmp-ls").forEach(ls => {
+    cmp.querySelectorAll(".cmp-lv").forEach(lv => {
       let hit = 0;
-      ls.querySelectorAll(".cmp-r").forEach(r => { const ok = r.dataset.s.includes(s) || (sr.length >= 2 && r.dataset.r.includes(sr)); r.hidden = !ok; hit += ok; });
-      ls.hidden = !hit; ls.open = !!hit;
+      lv.querySelectorAll(".gmr").forEach(r => { const ok = r.dataset.s.includes(s) || (sr.length >= 2 && r.dataset.r.includes(sr)); r.hidden = !ok; hit += ok; });
+      lv.hidden = !hit; lv.open = !!hit; any ||= !!hit;
     });
-    cmp.querySelectorAll(".cmp-lv").forEach(lv => { const ok = !!lv.querySelector(".cmp-ls:not([hidden])"); lv.hidden = !ok; lv.open = ok; any ||= ok; });
     cmp.querySelector(".cmp-none").hidden = any;
   };
   let t = 0; q.oninput = () => { clearTimeout(t); t = setTimeout(filter, 120); };
   if (GM.cq) filter();
 }
-// 🧩 sentence patterns (文型): the layout with role slots, the rule, two model sentences, real sentences from your books
+// 🧩 sentence patterns: "Patterns" (mined from your books + Hanabira + frames + 📌 saved, ranked) · "Frames" (the 65 hand-written layouts)
 async function sentencePatterns(body) {
-  body.innerHTML = loadingHTML();
+  const v = GM.spView;
+  body.innerHTML = `<div class="ltabs spviews">${[["pat", "Patterns"], ["frames", "Frames"]].map(l => `<button data-spv="${l[0]}" class="${v === l[0] ? "on" : ""}">${l[1]}</button>`).join("")}</div><div id="spbody">${loadingHTML()}</div>`;
+  body.querySelectorAll("[data-spv]").forEach(b => b.onclick = () => { GM.spView = b.dataset.spv; store.set("gmSpView", GM.spView); sentencePatterns(body); });
+  return v === "frames" ? spFrames($("#spbody")) : spPatterns($("#spbody"));
+}
+// [V-dict]ことにした → coloured slots; mined slots get a colour per kind, a frame's named roles one per role
+function structHTML(s, names) {
+  const kind = {N: 0, V: 1, A: 2, Na: 3};
+  const seen = [];
+  return (s || "").split(/(\[[^\]]+\])/).map(x => {
+    if (!/^\[.*\]$/.test(x)) return x ? `<span class="fx">${esc(x)}</span>` : "";
+    const t = x.slice(1, -1), k = t.split("-")[0];
+    let i = names ? names.findIndex(n => n === t || t.startsWith(n) || n.split(" / ").includes(t)) : -1;
+    if (i < 0) i = k in kind && !names ? kind[k] : (seen.includes(t) ? seen.indexOf(t) : seen.push(t) - 1) + (names ? names.length : 0);
+    return `<span class="slot s${i % 6}">${esc(t)}</span>`;
+  }).join("");
+}
+const SP_SRC = {books: ["📚", "Found in your books"], hanabira: ["H", "Hanabira JLPT list"], curated: ["🧩", "Hand-written frame"], saved: ["📌", "Saved with 📌 (Ask AI)"]};
+const spSrcHTML = srcs => (srcs || []).map(s => `<span class="spsrc s-${s}" title="${SP_SRC[s]?.[1] || s}">${SP_SRC[s]?.[0] || s}</span>`).join("");
+async function spPatterns(box) {
+  const d = await api("/api/grammar/patterns").catch(() => null);
+  if (!$("#spbody") || GM.mode !== "sp" || GM.spView !== "pat") return;
+  if (!d?.patterns) { box.innerHTML = `<p class="hint">📴 Sentence patterns need the Mac.</p>`; return; }
+  GM.spd = d;
+  const st = d.status || {};
+  const stLine = st.state === "processing" ? `Reading your books for patterns: ${Math.round((st.progress || 0) * 100)}%${st.msg ? " · " + esc(st.msg) : ""}`
+    : st.state === "queued" ? "Reading your books for patterns: queued"
+    : st.state === "battery" ? (st.built ? `Patterns from your books as of ${esc(st.built)} · update waits for the charger` : "Patterns from your books: being built, waiting for the charger")
+    : st.state === "waiting" ? (st.built ? `Patterns from your books as of ${esc(st.built)} · update queued` : "Patterns from your books: being built soon")
+    : st.built ? `From ${st.books} books (${(st.sentences || 0).toLocaleString()} sentences sampled) · ${esc(st.built)}` : "";
+  const chip = (k, l, cur_) => `<button data-${k}="${l[0]}" class="${cur_ === l[0] ? "on" : ""}">${l[1]}</button>`;
+  box.innerHTML = `${stLine ? `<p class="hint spstat">${stLine}</p>` : ""}
+    <div class="cmp-bar">${srchInput("spq", "Filter: pattern or meaning", GM.spq || "", "sm")}</div>
+    <div class="cmp-bar spchips"><span class="ltabs">${[["use", "Most useful"], ["freq", "Most frequent"], ["cand", "Not in deck"]].map(l => chip("spsort", l, GM.spSort)).join("")}</span>
+      <span class="ltabs">${[["", "All"], ["N5", "N5"], ["N4", "N4"], ["N3", "N3"], ["N2", "N2"], ["N1", "N1"], ["?", "No level"]].map(l => chip("splvl", l, GM.spLvl)).join("")}</span>
+      <span class="ltabs">${[["learn", "To learn"], ["star", "☆ Shortlist"], ["known", "✓ Known"]].map(l => chip("spshow", l, GM.spShow)).join("")}</span></div>
+    <div class="gmlist splist"></div>`;
+  const list = box.querySelector(".splist");
+  let shown = 150;
+  const rows = () => {
+    const q = (GM.spq || "").trim().toLowerCase(), qk = q.replace(/[〜～~\s]/g, "");
+    let ps = d.patterns.filter(p => GM.spShow === "known" ? p.known : GM.spShow === "star" ? p.star : !p.known)
+      .filter(p => !GM.spLvl || (GM.spLvl === "?" ? !p.level : p.level === GM.spLvl))
+      .filter(p => GM.spSort !== "cand" || p.candidate)
+      .filter(p => !q || ((p.struct || "") + " " + (p.frame_struct || "") + " " + p.title + " " + (p.frame || "")).replace(/\[[^\]]*\]/g, "").replace(/[〜～~\s]/g, "").includes(qk) || (p.meaning || "").toLowerCase().includes(q));
+    if (GM.spSort === "freq") ps = [...ps].sort((a, b) => b.per10k - a.per10k || b.books - a.books);
+    const max = Math.max(1, ...d.patterns.map(p => p.books));
+    list.innerHTML = ps.slice(0, shown).map(p => `<div class="gmr spr${p.known ? " known" : ""}" data-id="${p.id}">
+      <span class="lv">${p.level || "–"}</span><b class="pt">${p.struct ? structHTML(p.struct) : p.frame_struct && p.sources.length === 1 ? structHTML(p.frame_struct) : esc(p.title)}</b>${spSrcHTML(p.sources)}${p.candidate ? `<span class="xtag" title="No card for it in your deck">not in deck</span>` : ""}
+      <span class="mn">${esc(p.meaning || p.frame || "")}</span>
+      <span class="bar" title="In ${p.books} books"><i style="width:${Math.round(p.books / max * 100)}%"></i></span>
+      <span class="n" title="Books that use it · per 10,000 sentences">${p.books} books · ${p.per10k}/10k</span>
+      <button class="spmk${p.star ? " on" : ""}" data-mk="star" title="Shortlist: maybe a card later">${p.star ? "★" : "☆"}</button><button class="spmk${p.known ? " on" : ""}" data-mk="known" title="I know this">✓</button></div>`).join("")
+      + (ps.length > shown ? `<button class="spmore">Show more (${ps.length - shown})</button>` : "") || `<p class="empty">Nothing here.</p>`;
+    list.querySelectorAll(".spr").forEach(r => r.onclick = e => { if (!e.target.closest(".spmk")) location.hash = "#pattern/" + r.dataset.id; });
+    list.querySelectorAll(".spmk").forEach(b => b.onclick = async e => {
+      e.stopPropagation();
+      const id = b.closest(".spr").dataset.id, k = b.dataset.mk, p = d.patterns.find(x => x.id === id), on = !p[k];
+      await api("/api/grammar/patterns/mark", {id, kind: k, on}).catch(err => toast(err.message));
+      p[k] = on; rows();
+    });
+    list.querySelector(".spmore")?.addEventListener("click", () => { shown += 300; rows(); });
+  };
+  rows();
+  box.querySelectorAll("[data-spsort]").forEach(b => b.onclick = () => { GM.spSort = b.dataset.spsort; store.set("gmSpSort", GM.spSort); spPatterns(box); });
+  box.querySelectorAll("[data-splvl]").forEach(b => b.onclick = () => { GM.spLvl = b.dataset.splvl; store.set("gmSpLvl", GM.spLvl); spPatterns(box); });
+  box.querySelectorAll("[data-spshow]").forEach(b => b.onclick = () => { GM.spShow = b.dataset.spshow; spPatterns(box); });
+  let t = 0; $("#spq").oninput = e => { clearTimeout(t); t = setTimeout(() => { GM.spq = e.target.value; shown = 150; rows(); }, 150); };
+  if (st.state === "processing" || st.state === "queued") setTimeout(() => { if ($("#spbody") && GM.spView === "pat" && GM.mode === "sp") spPatterns(box); }, 15000);
+}
+// the 65 hand-written frames: the layout with role slots, the rule, two model sentences, real sentences from your books
+async function spFrames(body) {
   const d = GM.sp || await api("/api/grammar/sentence_patterns").catch(() => null);
-  if (!$("#gmbody") || GM.mode !== "sp") return;
+  if (!$("#spbody") || GM.mode !== "sp" || GM.spView !== "frames") return;
   if (!d?.patterns) { body.innerHTML = `<p class="hint">📴 Sentence patterns need the Mac.</p>`; return; }
   GM.sp = d;
   const lvs = ["N5", "N4", "N3", "N2"].filter(l => d.patterns.some(p => p.level === l));
   const pats = d.patterns.filter(p => !GM.spLv || p.level === GM.spLv);
   const card = p => {
     const names = (p.slots || []).map(s => s[0]);
-    const slotIx = t => { let i = names.findIndex(n => n === t || t.startsWith(n) || n.split(" / ").includes(t)); return i < 0 ? names.length + (t.length % 3) : i; };
-    const struct = p.structure.split(/(\[[^\]]+\])/).map(x => /^\[.*\]$/.test(x) ? `<span class="slot s${slotIx(x.slice(1, -1)) % 6}">${esc(x.slice(1, -1))}</span>` : `<span class="fx">${esc(x)}</span>`).join("");
     return `<details class="spc" data-k="${esc(p.id)}"><summary><span class="lv">${p.level}</span><b class="spt">${esc(p.title)}</b></summary>
       <div class="spb">
-        <div class="sps">${struct}</div>
+        <div class="sps">${structHTML(p.structure, names)}</div>
         ${p.slots?.length ? `<ul class="spl">${p.slots.map((s, i) => `<li><span class="slot s${i % 6}">${esc(s[0])}</span> ${esc(s[1])}</li>`).join("")}</ul>` : ""}
         <p class="spx">${esc(p.explain)}</p>
         <div class="spm">${p.models.map(m => `<div class="ex"><span class="jp">${esc(m.jp)}</span><small>${esc(m.en)}</small></div>`).join("")}</div>
@@ -3608,10 +3685,60 @@ async function sentencePatterns(body) {
       return `<details class="sp-th" data-k="t:${esc(th)}"><summary><b>${esc(th)}</b><span class="cnt">${ps.length}</span></summary>${ps.map(card).join("")}</details>`;
     }).join("")}</div>`;
   foldWire(body, "gmSpOpen");
-  body.querySelectorAll("[data-splv]").forEach(b => b.onclick = () => { GM.spLv = b.dataset.splv; store.set("gmSpLv", GM.spLv); sentencePatterns(body); });
+  body.querySelectorAll("[data-splv]").forEach(b => b.onclick = () => { GM.spLv = b.dataset.splv; store.set("gmSpLv", GM.spLv); spFrames(body); });
   body.querySelectorAll(".rel button").forEach(b => b.onclick = () => goGrammar(b.dataset.p));
-  body.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault();
+  wireGoto(body);
+}
+function wireGoto(root) {
+  root.querySelectorAll("a[data-goto]").forEach(a => a.onclick = async e => { e.preventDefault();
     await openText(+a.dataset.goto, false, +a.dataset.ch); setTimeout(() => $("#s" + a.dataset.idx)?.scrollIntoView({block: "center"}), 400); });
+}
+// 🧩 a pattern's own page: #pattern/<id>
+const PP = {id: null};
+async function showPatternPage(id, more) {
+  if (!more) { leaveViews(); PP.id = id; PP.ex = []; $("#view").innerHTML = `<div class="gpage ppage">${loadingHTML()}</div>`; scrollTo(0, 0); }
+  let d;
+  try { d = await api(`/api/grammar/pattern?id=${encodeURIComponent(id)}&offset=${PP.ex.length}&limit=40`); }
+  catch (e) { const r = $(".ppage"); if (r) r.innerHTML = `<p class="empty">Couldn't open this pattern: ${esc(e.message)}</p><p><a href="#grammar" data-spback>← 🧩 Patterns</a></p>`; return; }
+  const root = $(".ppage"); if (!root || PP.id !== id) return;
+  PP.ex = PP.ex.concat(d.examples || []); PP.d = d;
+  const f = d.frame && typeof d.frame === "object" ? d.frame : null, names = f ? (f.slots || []).map(s => s[0]) : null;
+  const groups = []; PP.ex.forEach(x => { const g = groups.find(g => g.tid === x.tid && g.title === x.title); if (g) g.xs.push(x); else groups.push({tid: x.tid, title: x.title, xs: [x]}); });
+  const head = d.struct || d.frame_struct || d.title;
+  root.dataset.lv = d.level || "";
+  root.innerHTML = `
+    <div class="gpbar">${GRET ? `<a href="#" class="gback gret" data-gret title="Back to the sentence you were reading">← 📖 Back to ${esc(GRET.title)} (sentence ${GRET.idx + 1})</a>` : ""}<a href="#grammar" class="gback" data-spback>← 🧩 Patterns</a>
+      <span class="gpsearch"><button class="gps-btn" title="Search grammar (/)" aria-label="Search grammar">${SEARCH_SVG}</button><span class="gps-in" hidden>${srchInput("", "Search grammar", "", "sm")}</span><div class="gps-res" hidden></div></span></div>
+    <div class="gtop">${d.level ? `<span class="lv">${d.level}</span>` : ""}<h1 class="sps pph">${structHTML(head, names)}</h1></div>
+    ${d.title && d.title !== head ? `<div class="pptitle">${esc(d.title)}${d.hb_title && d.hb_title !== d.title ? ` <small>· ${esc(d.hb_title)}</small>` : ""}</div>` : ""}
+    ${d.meaning ? `<div class="gmean2">${esc(d.meaning)}</div>` : ""}
+    <div class="ppmeta">${spSrcHTML(d.sources)} <span>${(d.sources || []).map(s => SP_SRC[s]?.[1] || s).join(" · ")}</span>
+      ${d.books ? `<span class="n">${d.books} of ${d.total_books} books · ${d.per10k} per 10,000 sentences</span>` : ""}${d.candidate ? `<span class="xtag">not in deck</span>` : `<span class="xtag intag">in deck</span>`}</div>
+    <div class="acts ppacts"><button class="spmk2${d.known ? " on" : ""}" data-mk="known">${d.known ? "✓ I know this · undo" : "✓ I know this"}</button>
+      <button class="spmk2${d.star ? " on" : ""}" data-mk="star">${d.star ? "★ Shortlisted · undo" : "☆ Shortlist"}</button></div>
+    ${f ? `${f.slots?.length ? `<ul class="spl">${f.slots.map((s, i) => `<li><span class="slot s${i % 6}">${esc(s[0])}</span> ${esc(s[1])}</li>`).join("")}</ul>` : ""}
+      ${f.explain ? `<p class="spx">${esc(f.explain)}</p>` : ""}
+      ${(f.models || []).length ? `<div class="spm">${f.models.map(m => `<div class="ex"><span class="jp">${esc(m.jp)}</span><small>${esc(m.en)}</small></div>`).join("")}</div>` : ""}` : ""}
+    ${d.formation ? `<p class="ppform"><b>Formation:</b> ${esc(d.formation)}</p>` : ""}
+    ${(d.forms || []).length > 1 ? `<div class="ppforms">${d.forms.map(x => `<span title="${x.n} times">${structHTML(x.s)}</span>`).join("")}</div>` : ""}
+    ${(d.points || []).length ? `<div class="rel">${d.points.map(x => `<button data-p="${esc(x.point)}">${x.level ? x.level + " " : ""}${x.saved ? "📌 " : ""}${esc(x.point)}</button>`).join("")}</div>` : ""}
+    <h3>From your books${d.ex_total ? ` (${d.ex_total})` : ""}</h3>
+    ${groups.map(g => `<div class="ppbook"><div class="ppbt">${esc(g.title || "")}</div>${g.xs.map(x => `<div class="gex"><div class="body"><div class="jp">${markSpans(x)}</div>
+      ${x.tid ? `<div class="src"><a href="#" data-goto="${x.tid}" data-ch="${x.ch}" data-idx="${x.idx}">open there</a></div>` : ""}</div></div>`).join("")}</div>`).join("")
+      || `<p class="empty">${d.books ? "No saved sentence yet." : "Not found in your books."}</p>`}
+    ${PP.ex.length < (d.ex_total || 0) ? `<button class="ppmore">Load more (${d.ex_total - PP.ex.length})</button>` : ""}`;
+  gpSearchWire(root);
+  wireGoto(root);
+  root.querySelectorAll(".rel button").forEach(b => b.onclick = () => goGrammar(b.dataset.p));
+  root.querySelectorAll("[data-spback]").forEach(a => a.onclick = e => { e.preventDefault(); GM.mode = "sp"; GM.spView = "pat"; store.set("gmMode", "sp"); store.set("gmSpView", "pat"); location.hash = "#grammar"; if ($("#gmeet")) showGrammarMeet(); });
+  root.querySelectorAll(".spmk2").forEach(b => b.onclick = async () => {
+    const k = b.dataset.mk, on = !d[k];
+    try { await api("/api/grammar/patterns/mark", {id: d.id, kind: k, on}); } catch (err) { return toast(err.message); }
+    const p = GM.spd?.patterns.find(x => x.id === d.id); if (p) p[k] = on;
+    d[k] = on; b.classList.toggle("on", on);
+    b.textContent = k === "known" ? (on ? "✓ I know this · undo" : "✓ I know this") : (on ? "★ Shortlisted · undo" : "☆ Shortlist");
+  });
+  root.querySelector(".ppmore")?.addEventListener("click", () => { const y = scrollY; showPatternPage(id, true).then(() => scrollTo(0, y)); });
 }
 // 文 + 🔑 before a chapter: a small note that fades by itself; nothing pops over the text
 const previewed = new Set();
@@ -6480,7 +6607,7 @@ function openAI(i, mode) {
         history: conv.msgs.filter(x => x.role !== "err").map(x => ({role: x.role, text: x.text}))});
       if (r.error) toast("📌 " + r.error);
       else { toast(`📌 Saved: ${r.point} (${r.meaning})${r.found_here ? "" : " · couldn't match it in this sentence"}`);
-        conv.msgs.push({role: "ai", text: `📌 Saved **${r.point}** as a pattern: ${r.meaning}. Open it from 文 Grammar → 📌 Patterns.`, open: true}); draw(); }
+        conv.msgs.push({role: "ai", text: `📌 Saved **${r.point}** as a pattern: ${r.meaning}. Open it from 文 Grammar → 🧩 Sentence patterns.`, open: true}); draw(); }
     } catch (er) { toast("📌 " + er.message); }
     b.disabled = false; b.textContent = "📌 Save as pattern";
   };
@@ -7890,11 +8017,11 @@ document.addEventListener("click", e => {
 }, true);
 addEventListener("hashchange", e => {
   const h = location.hash, from = (e.oldURL || "").split("#")[1] || "";
-  if (h.startsWith("#grammar/") && /^t\d+/.test(from) && cur && cur.sentences) {
+  if (/^#(grammar|pattern)\//.test(h) && /^t\d+/.test(from) && cur && cur.sentences) {
     const top = topSentence()[0], el = lastSentI != null && $("#s" + lastSentI), r = el && el.getBoundingClientRect();
     const onScreen = r && r.bottom > 0 && r.top < innerHeight;          // an old click elsewhere doesn't count
     GRET = {tid: cur.id, ch: cur.chapter || 0, idx: onScreen ? lastSentI : top, title: cur.kind === "book" ? `${cur.title} · ${cur.chapters?.[cur.chapter]?.title || ""}` : cur.title};
-  } else if (!h.startsWith("#grammar/")) GRET = null;        // went somewhere else: the way back is forgotten
+  } else if (!/^#(grammar|pattern)\//.test(h)) GRET = null;        // went somewhere else: the way back is forgotten
 });
 async function backToBook() {
   const r = GRET; GRET = null; if (!r) return;
@@ -7915,6 +8042,7 @@ addEventListener("hashchange", () => {
   else if (h.startsWith("#words=")) showWords([+h.slice(7)]);
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
+  else if (h.startsWith("#pattern/") && (!$(".ppage") || PP.id !== h.slice(9))) showPatternPage(h.slice(9));
   else if (h === "#grammar-checkin" && !$(".gck")) showCheckin();
   else if (h === "#settings" && !$("#settingsView")) showSettings();
   else if (h === "#library" && !$(".libview")) showLibrary();
@@ -7939,6 +8067,7 @@ addEventListener("hashchange", () => {
   if (location.hash.startsWith("#words=")) return showWords([+location.hash.slice(7)]);
   if (location.hash === "#grammar") return showGrammarMeet();
   if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));
+  if (location.hash.startsWith("#pattern/")) return showPatternPage(location.hash.slice(9));
   if (location.hash === "#grammar-checkin") return showCheckin();
   if (location.hash === "#settings") return showSettings();
   if (location.hash === "#listen") return showListen();
