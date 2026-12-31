@@ -45,6 +45,7 @@ import grammarpage  # 文 the grammar point page (#grammar/<point>) + 📅 weekl
 import patterncorpus  # 🧩 common sentence patterns: mined from your books + Hanabira + frames + 📌, ranked (/api/grammar/patterns*)
 import patternpractice  # 🗣 Try it: prompts for a pattern + your sentences checked by Claude (/api/grammar/pattern/practice|check)
 import voice      # 🎙 Koe voice recorder: transcripts + English/Spanish tidy-ups: /api/voice/*
+import booksync   # 🎧 read-along for Japanese books whose audiobook is in the audio folders (Whisper + textsync)
 import librivox   # ＋ LibriVox: public-domain Portuguese / French audiobooks into the audiobook library
 import lang_pt     # 🇧🇷 Brazilian Portuguese texts (texts.lang='pt'): sentences, words, grammar, dictionary, voice
 import listening  # 🎧 listening log (read-along, shadowing, audiobooks), kept apart from reading: /api/listen*
@@ -5785,7 +5786,7 @@ class H(BaseHTTPRequestHandler):
             return
         if auth.route(self, method, p, q) or jobs.route(self, method, p, q) or sync.route(self, method, p, q) \
                 or audiobooks.route(self, method, p, q) or listening.route(self, method, p, q) \
-                or voice.route(self, method, p, q) or librivox.route(self, method, p, q):
+                or voice.route(self, method, p, q) or librivox.route(self, method, p, q) or booksync.route(self, method, p, q):
             return
         if p.startswith(("/api/grammar/", "/api/anki_media/")) and (patterncorpus.route(self, method, p, q) or patternpractice.route(self, method, p, q) or grammarpage.route(self, method, p, q)):
             return
@@ -6642,6 +6643,7 @@ def main():
     patternpractice.setup(sys.modules[__name__])
     voice.setup(sys.modules[__name__])
     librivox.setup(sys.modules[__name__])
+    booksync.setup(sys.modules[__name__])
     print(f"Reader on http://127.0.0.1:{port}  (data: {DB_PATH})")
     extra = [a for a in (os.environ.get("READER_LISTEN") or "").split(",") if a.strip()]   # tests: extra addresses
     auth.Listeners(H, port, extra).serve()
