@@ -3024,6 +3024,9 @@ def _akey(name):
     m = re.search(r"[\s　]([一二三四五六七八九十])$", n)
     if m:
         n = n[:m.start()] + str(kan[m.group(1)])
+    rom = re.search(r"(?<=[^\x00-\x7f])(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II)$", n)   # バッテリーVI (角川文庫) = volume 6
+    if rom:
+        n = n[:rom.start()] + str(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"].index(rom.group(1)) + 2)
     if vol and not re.search(r"\d+$", n):
         n += str(int(vol.group(1)))                      # [01巻] -> 1, like the book's title
     return re.sub(r"[\s　・:：!！?？『』「」()（）\[\]【】〜~,，、。.\-]+", "", n).lower()

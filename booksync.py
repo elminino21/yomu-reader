@@ -2,7 +2,8 @@
 
 server.audio_for(title) finds the audio files (by file name, or by folder for chapter-file audiobooks). This job:
   1. transcribes every file with Whisper (audiobooks._Worker, Japanese) in 10-minute chunks, saved in book_trans,
-     so a stopped job resumes at the last chunk; waits while the Mac is on battery
+     so a stopped job resumes at the last chunk; waits while the Mac is on battery. A file that comes with its own
+     subtitles ('Book 1.m4b' + 'Book 1.srt') uses those timings instead, with no Whisper run
   2. lines the book up with the transcript (textsync.build -> book_sync / book_audio), after which the reader
      highlights each sentence as it is spoken
 Jobs run on the "heavy" queue: one Whisper job at a time, after whatever is already queued.
@@ -52,6 +53,47 @@ def _dur(path):
     return float(json.loads(out or "{}").get("format", {}).get("duration") or 0)
 
 
+def sidecar_subs(path):
+    """'Book 1.m4b' -> 'Book 1.srt' / 'Book 1.ja.srt' next to it (some audiobook releases ship timed text)."""
+    p = Path(path)
+    for name in (p.stem + ".ja.srt", p.stem + ".srt", p.stem + ".ja.vtt", p.stem + ".vtt"):
+        q = p.with_name(name)
+        if q.exists():
+            return q
+    return None
+
+
+def _use_sidecar_subs(tid, files, durs, have):
+    """Store a sidecar subtitle file as the transcript (same 10-minute chunks Whisper would write), so no Whisper
+    run is needed for that file. Returns the (path, chunk) pairs it filled."""
+    filled = set()
+    for f, d in zip(files, durs):
+        q = sidecar_subs(f)
+        if not q:
+            continue
+        n = max(1, math.ceil(d / CHUNK_S))
+        if all((f, k) in have for k in range(n)):
+            continue
+        try:
+            cues = S.parse_subs(q.read_text(encoding="utf-8-sig", errors="replace"), "srt" if q.suffix == ".srt" else "vtt")
+        except Exception as e:  # noqa: BLE001
+            print(f"booksync: could not read {q.name}: {e}")
+            continue
+        segs = [{"s": round(c["t0"], 2), "e": round(c["t1"], 2), "t": c["text"].replace("\n", " ").lstrip("＊*").strip()}
+                for c in cues if c.get("text")]
+        if len(segs) < 20:                           # an empty or token file: let Whisper do it
+            continue
+        chunks = {k: [] for k in range(n)}
+        for sg in segs:
+            chunks[min(n - 1, int(sg["s"] // CHUNK_S))].append(sg)
+        with S.db() as c:
+            for k, part in chunks.items():
+                c.execute("INSERT OR REPLACE INTO book_trans VALUES(?,?,?,?,?)", (tid, f, k, json.dumps(part, ensure_ascii=False), time.time()))
+                filled.add((f, k))
+        print(f"booksync: text {tid}: using {q.name} ({len(segs)} cues) instead of Whisper")
+    return filled
+
+
 def job(params, report):
     tid = int(params["text_id"])
     with S.db() as c:
@@ -66,6 +108,8 @@ def job(params, report):
         have = {(r[0], r[1]) for r in c.execute("SELECT path, chunk FROM book_trans WHERE text_id=?", (tid,))}
     todo = [(f, k, min(CHUNK_S, d - k * CHUNK_S)) for f, d in zip(files, durs) for k in range(max(1, math.ceil(d / CHUNK_S)))]
     total = sum(max(1.0, x[2]) for x in todo) or 1.0
+    sub_done = _use_sidecar_subs(tid, files, durs, have)           # audiobooks that ship their own timed text
+    have |= sub_done
     left = [x for x in todo if (x[0], x[1]) not in have]
     done_s = total - sum(max(1.0, x[2]) for x in left)
     t0, worked, w = time.time(), 0.0, None
