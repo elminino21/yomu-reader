@@ -3014,6 +3014,7 @@ def _akey(name):
     n = unicodedata.normalize("NFKC", Path(name).stem if Path(name).suffix.lower() in AUDIO_EXT | {".epub", ".azw3", ".mobi", ".txt"} else name)
     vol = re.match(r"^\[(\d+)巻\]\s*", n)
     n = n[vol.end():] if vol else n
+    n = re.sub(r"[\s~〜～\-]*(完全版)?\s*(オーディオブック|audio\s*book)\s*$", "", n, flags=re.I)   # 「…１～完全版オーディオブック」 folder
     n = re.sub(r"\s*[\(（][^)）]*(文庫|コミックス|ノベルス|BOX|Kindle|版)[^)）]*[\)）]", "", n)
     n = re.split(r"\s+-\s+", n)[0] if " - " in n and not re.search(r"\d", n.split(" - ")[0][-3:]) else n
     n = _PART_RE.sub("", n.strip())
@@ -3023,25 +3024,52 @@ def _akey(name):
     if m:
         n = n[:m.start()] + str(kan[m.group(1)])
     if vol and not re.search(r"\d+$", n):
-        n += vol.group(1)
+        n += str(int(vol.group(1)))                      # [01巻] -> 1, like the book's title
     return re.sub(r"[\s　・:：!！?？『』「」()（）\[\]【】〜~,，、。.\-]+", "", n).lower()
+
+
+def _mtime(p):
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return time.time()
 
 
 def audio_index():
     """{title key: [audio files…]} for the audiobook folders (rescanned every 10 minutes)."""
     if time.time() - _AUDIO_IX["t"] < 600:
         return _AUDIO_IX["ix"]
-    ix = {}
+    ix, folders = {}, {}
+    nat = lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", unicodedata.normalize("NFKC", Path(p).name))]
     for d in CFG.get("audio_dirs") or []:
         root = Path(os.path.expanduser(d))
         if not root.is_dir():
             continue
         for dp, _dn, fn in os.walk(root):
-            for f in fn:
-                if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith("."):
-                    ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
+            _dn[:] = [x for x in _dn if not x.startswith((".", "$"))]          # $RECYCLE.BIN, .Trash…
+            # a file written in the last 15 min is probably still downloading: wait for the next scan
+            auds = [f for f in fn if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith(".")
+                    and time.time() - _mtime(Path(dp) / f) > 900]
+            for f in auds:
+                ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
+            if len(auds) >= 3:
+                # one audiobook split into chapter files (第1章….m4a, あとがき.m4a): the FOLDER name is the title; the
+                # order comes from its .m3u/.m3u8 playlist when there is one, else natural sort with あとがき last
+                order = []
+                for pl in sorted(f for f in fn if f.lower().endswith((".m3u", ".m3u8"))):
+                    try:
+                        lines = Path(dp, pl).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                    except OSError:
+                        continue
+                    order = [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#") and ln.strip() in auds]
+                    if order:
+                        break
+                rest = sorted((f for f in auds if f not in order), key=lambda f: (1 if "あとがき" in f else 0, nat(f)))
+                folders[_akey(Path(dp).name)] = [str(Path(dp) / f) for f in order + rest]
     for v in ix.values():
         v.sort(key=lambda p: (0 if "前編" in p else 2 if "後編" in p else 1, p))
+    for k, v in folders.items():
+        ix.setdefault(k, v)
     _AUDIO_IX.update(t=time.time(), ix=ix)
     return ix
 
@@ -3056,7 +3084,8 @@ def audio_for(title):
         return ix[k]
     nums = re.findall(r"\d+", k)
     for ak, files in ix.items():
-        if len(ak) >= 3 and (ak.startswith(k) or k.startswith(ak)) and re.findall(r"\d+", ak) == nums:
+        an = re.findall(r"\d+", ak)
+        if len(ak) >= 3 and (ak.startswith(k) or k.startswith(ak)) and (an == nums or (not nums and an == ["1"])):   # volume 1 often has no number
             return files
     return []
 
