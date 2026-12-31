@@ -5274,7 +5274,10 @@ async function openText(id, keep, ch) {
   } else { scrollTo(0, 0); [lastPos, lastOff] = topSentence(); }
   // 📍 a pin wins: opening a book (not picking a chapter yourself) lands straight on your pin, centred — always when
   // the pin is in the chapter you're on (coming back from Stats etc.); in an earlier chapter (you moved on) stay put
-  if (!keep && ch == null && cur.last_pin && cur.sentences && (pinHere() || pinAhead())) { try { await goPin(); } catch {} }
+  // …except when you've read past it since (scrolled on without marking): then your latest place wins and the
+  // 📍 chip offers the way back
+  const pastPin = pinHere() && (cur.position || 0) > cur.last_pin?.idx;
+  if (!keep && ch == null && cur.last_pin && cur.sentences && !pastPin && (pinHere() || pinAhead())) { try { await goPin(); } catch {} }
   loadLib();
 }
 
