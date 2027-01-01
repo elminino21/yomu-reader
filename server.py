@@ -1643,14 +1643,36 @@ def book_kanji(tid, limit=20, ch=0):
 BW_DIR = CACHE / "bookwords"
 
 
-def _book_word_counts(tid):
+def media_episode_lines(mid):
+    """🎬 An episode's Japanese subtitle lines (the track you picked, else the first Japanese one), for its word list."""
     with db() as c:
-        bodies = [r[0] or "" for r in c.execute("SELECT body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))]
+        r = media_row(c, mid)
+        sub = c.execute("SELECT src FROM media_sub WHERE id=?", (mid,)).fetchone()
+    if not r:
+        return None, "no such episode"
+    f = media_file(r)
+    srcs = media_sub_sources(r, f, media_probe(f) if f else {})
+    pick = next((x for x in srcs if sub and x["key"] == sub[0]), None) or next((x for x in srcs if x["ja"]), None)
+    if not pick:
+        return None, "no Japanese subtitles for this episode"
+    cues, err = media_load_sub(r, f, pick["key"])
+    if err:
+        return None, err
+    return [x["text"].replace("\n", " ") for x in cues or []], None
+
+
+def _book_word_counts(tid):
+    if isinstance(tid, str) and tid.startswith("m"):       # 🎬 an episode: its subtitle lines
+        lines, _err = media_episode_lines(int(tid[1:]))
+        bodies = ["\n".join(lines or [])]
+    else:
+        with db() as c:
+            bodies = [r[0] or "" for r in c.execute("SELECT body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))]
     h = hashlib.sha1("\x00".join(bodies).encode()).hexdigest()[:12]
     f = BW_DIR / f"{tid}.json"
     try:
         d = json.loads(f.read_text(encoding="utf-8"))
-        if d.get("h") == h and d.get("v") == 2:
+        if d.get("h") == h and d.get("v") == 4:
             return d
     except (OSError, ValueError):
         pass
@@ -1662,12 +1684,14 @@ def _book_word_counts(tid):
                 ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.part_of_speech()) for m in TOK.tokenize(x, SplitMode.B)]
             for s, norm, dform, pos in ms:
                 if pos[0] not in CONTENT_POS or pos[1] == "固有名詞" or not (has_kanji(s) or kana_word(s, pos[0])) \
-                        or all(ch in NUMERALS for ch in s) or is_counter(s):
-                    continue
+                        or all(ch in NUMERALS for ch in s) or is_counter(s) \
+                        or pos[0] == "感動詞" or (not has_kanji(s) and re.search(r"[っッーぁぃぅぇぉ〜]$", s)):
+                    continue      # ああ / うん / うっ…: interjections and cut-off sounds aren't words to learn
                 cnt[norm] += 1; surf[norm][dform] += 1
                 if norm not in ex and 8 <= len(x) <= 60:
                     ex[norm] = x
-    d = {"h": h, "v": 2, "total": sum(cnt.values()),
+    kj = Counter(ch for b in bodies for ch in _KJ_RE.findall(b))
+    d = {"h": h, "v": 4, "total": sum(cnt.values()), "kanji": dict(kj),
          "words": [[w, n, surf[w].most_common(1)[0][0], ex.get(w, "")] for w, n in cnt.most_common()]}
     BW_DIR.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
@@ -1687,12 +1711,18 @@ def vocab_deck(tids, limit=50):
     manual, confirms = manual_words(), confirms_map()
     with db() as c:
         skip = {r[0] for r in c.execute("SELECT word FROM vocab_skip")}
-        titles = {r[0]: r[1] for r in c.execute(f"SELECT id, title FROM texts WHERE id IN ({','.join('?' * len(tids))})", tids)} if tids else {}
+        bids = [t for t in tids if isinstance(t, int)]
+        titles = {r[0]: r[1] for r in c.execute(f"SELECT id, title FROM texts WHERE id IN ({','.join('?' * len(bids))})", bids)} if bids else {}
+        for t in tids:
+            if isinstance(t, str):
+                r = media_row(c, int(t[1:]))
+                if r:
+                    titles[t] = f"{r['series']} · E{r['episode']:g}" if r["episode"] is not None else (r["title"] or r["series"])
     cnt, surf, ex, inb = Counter(), {}, {}, defaultdict(list)
-    total = 0
+    total, kj = 0, Counter()
     for t in tids:
         d = _book_word_counts(t)
-        total += d["total"]
+        total += d["total"]; kj.update(d.get("kanji") or {})
         for w, n, sf, x in d["words"]:
             cnt[w] += n; surf.setdefault(w, sf); inb[w].append(t)
             if x and w not in ex:
@@ -1714,7 +1744,12 @@ def vocab_deck(tids, limit=50):
         out.append({"w": w, "s": surf[w], "d": surf[w], "n": n, "r": e.get("reading", ""),
                     "m": "; ".join((e.get("senses") or [])[:3])[:160], "ex": ex.get(w, ""), "learning": manual.get(w) == "learning",
                     "books": [titles.get(t, "") for t in inb[w]][:3]})
-    return {"known_pct": round(known_n * 100 / (total or 1), 1), "unknown": unknown, "skipped": len(skip), "words": out}
+    studied = {k for k, st in IX.kanji.items() if st == "studied"} | marked_known_kanji()
+    kt = sum(kj.values())
+    return {"known_pct": round(known_n * 100 / (total or 1), 1) if total else None,
+            "kanji_pct": round(sum(n for k, n in kj.items() if k in studied) * 100 / kt, 1) if kt else None,
+            "titles": {str(k): v for k, v in titles.items()},
+            "unknown": unknown, "skipped": len(skip), "words": out}
 
 
 _KANA_ROWS = None
@@ -6586,7 +6621,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/vocab/books":
             return self.send(200, vocab_books())
         if p == "/api/vocab/deck":
-            tids = [int(x) for x in (q.get("tids") or "").split(",") if x.strip().isdigit()][:30]
+            tids = [int(x) if x.isdigit() else x for x in (y.strip() for y in (q.get("tids") or "").split(","))
+                    if x.isdigit() or re.fullmatch(r"m\d+", x)][:30]       # book ids, or m<id> for an anime episode
             return self.send(200, vocab_deck(tids, max(5, min(500, int(q.get("limit") or 50)))))
         if p == "/api/vocab/skip" and method == "POST":
             b = self.body()

@@ -3003,13 +3003,15 @@ function wvStart() {
 }
 function wvToList() { WV.audio?.pause(); WV.mode = "list"; wvDraw(); }
 function wvBar() {
-  const name = id => (WV.books.find(b => b.id === id) || {}).title || "#" + id, d = WV.d || {};
+  const d = WV.d || {}, name = id => (WV.books.find(b => b.id === id) || {}).title || (d.titles || {})[id] || "#" + id;
+  const eps = WV.sel.filter(id => String(id)[0] === "m"), what = WV.sel.length > 1 ? "these" : eps.length ? "this episode" : "this book";
   return `<div class="wvbar"><b style="color:var(--fg)">📝 Words</b>
     ${WV.sel.map(id => `<span class="wvchip" title="${esc(name(id))}">${esc(name(id))}</span>`).join("")}
+    ${eps.length === 1 ? `<button class="primary" data-wvwatch="${eps[0].slice(1)}" title="Back to the episode">▶ Watch it</button>` : ""}
     <button data-wvbooks>${WV.sel.length ? "Change books" : "Pick books"}</button>
     <label>Top <input type="number" min="5" max="500" step="5" value="${WV.top}" data-wvtop></label>
     <span class="sp"></span>
-    ${d.known_pct != null ? `<span>you know ${d.known_pct}% of the words in ${WV.sel.length > 1 ? "these books" : "this book"}${d.skipped ? ` · ${d.skipped} off the list <a href="#" data-wvskipped>show</a>` : ""}</span>` : ""}
+    ${d.known_pct != null ? `<span title="Words: every use of a word counts (names, interjections and katakana words left out). Kanji: every kanji character, known = studied in Anki or marked.">you know <b>${d.known_pct}%</b> of the words${d.kanji_pct != null ? ` · <b>${d.kanji_pct}%</b> of the kanji` : ""} in ${what}${d.skipped ? ` · ${d.skipped} off the list <a href="#" data-wvskipped>show</a>` : ""}</span>` : ""}
   </div><div data-wvpick></div>`;
 }
 function wvDraw() {
@@ -3110,6 +3112,7 @@ function wvBind() {
     e.preventDefault();
     if (!confirm(`Put the ${WV.d.skipped} words you took off the list back?`)) return;
     await api("/api/vocab/skip", {word: "*", undo: true}); wvLoad(); });
+  v.querySelector("[data-wvwatch]")?.addEventListener("click", e => playMedia(+e.currentTarget.dataset.wvwatch));
   v.querySelector("[data-wvbooks]")?.addEventListener("click", () => {
     const box = v.querySelector("[data-wvpick]");
     if (box.innerHTML) { box.innerHTML = ""; return; }
@@ -7765,6 +7768,7 @@ async function playMedia(id, autoplay) {
       <span class="zoom subgram" title="文 Grammar colours on the subtitles (the same switches as in your books)">文${["N1", "N2", "N3", "N4"].map(l => `<button data-sg="${l}" style="--c:var(--g-n${l[1]})">${l}</button>`).join("")}<button data-sg="paused" title="Also colour the points you paused in Anki (the N3–N5 batch)">⏸ paused</button></span>
       <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
       <button id="subList" title="All lines; click one to jump there">☰ All lines</button>
+      <button id="subWords" title="How much of this episode you know (words · kanji) and the words worth learning before you watch">📝 Words</button>
       <button id="pFs" title="Full screen with the subtitles on the picture (F, or double-click the video)">⛶ Full screen</button></div>
     <div id="cueList" class="sublist" hidden></div></div>`;
   applySubFs();
@@ -7783,7 +7787,10 @@ async function playMedia(id, autoplay) {
   $("#subNow").onclick = lineStartsNow;
   $("#subRep").onclick = replayLine;
   const modeBtns = () => { $("#subEach").classList.toggle("on", PV.lineMode === "each"); $("#subShadow").classList.toggle("on", PV.lineMode === "shadow"); };
-  $("#subEach").onclick = () => { PV.lineMode = PV.lineMode === "each" ? null : "each"; modeBtns(); toast(PV.lineMode ? "⏸ Pauses after each line" : "Plays straight through"); };
+  $("#subEach").onclick = () => { PV.lineMode = PV.lineMode === "each" ? null : "each"; store.set("subEach", PV.lineMode === "each"); modeBtns(); toast(PV.lineMode ? "⏸ Pauses after each line (remembered for every episode)" : "Plays straight through"); };
+  if (store.get("subEach", false)) PV.lineMode = "each";
+  modeBtns();
+  $("#subWords").onclick = () => { $("#vid")?.pause(); showWords(["m" + PV.id]); };
   $("#subShadow").onclick = () => { PV.lineMode = PV.lineMode === "shadow" ? null : "shadow"; modeBtns(); toast(PV.lineMode ? "🗣 Shadowing: say each line after it's spoken" : "Plays straight through"); };
   $("#sfIn").onclick = () => { store.set("subFs", Math.min(44, subFs() + 2)); applySubFs(); };
   $("#sfOut").onclick = () => { store.set("subFs", Math.max(16, subFs() - 2)); applySubFs(); };
@@ -7899,6 +7906,9 @@ async function loadCues(key) {
   if (r.ja && r.cues.length) { const id = PV.id, gk = `m${id}:${key}`;
     api(`/api/media/${id}/sub?key=${encodeURIComponent(key)}&marks=1`).then(d => { if (PV && PV.id === id && !d.error) { GMK.key = gk; GMK.d = d; applySubMarks(); } }).catch(() => {}); }
   line.textContent = r.cues.length ? (r.ja ? "" : "⚠ These subtitles don't look Japanese.") : "That file had no lines.";
+  if (r.ja && r.cues.length) { const id = PV.id;
+    api(`/api/vocab/deck?tids=m${id}&limit=5`).then(d => { const b = $("#subWords"); if (!b || !PV || PV.id !== id || d.known_pct == null) return;
+      b.innerHTML = `📝 ${Math.round(d.known_pct)}% words · ${Math.round(d.kanji_pct ?? 0)}% kanji`; }).catch(() => {}); }
   if (!$("#cueList").hidden) drawCueList();
   onTime();
 }
