@@ -3556,6 +3556,11 @@ def chapter_grammar_marks(tid, ch):
     chapter takes ~1 s, so results are kept (memory + disk) until the chapter text or the grammar deck changes."""
     with db() as c:
         sents = chapter_sentences(c, tid, ch)
+    return grammar_marks_for(tid, ch, sents)
+
+
+def grammar_marks_for(tid, ch, sents):
+    """The marks for any list of sentences (a chapter, or an episode's subtitle lines: tid "m<id>")."""
     key = "n1-4b:" + grammar_lib_sig() + ":" + hashlib.sha1("\n".join(sents).encode()).hexdigest()[:12]
     hit = _GMARKS.get((tid, ch))
     if not hit or hit[0] != key:
@@ -4384,8 +4389,13 @@ def ai_ask(b):
     st = ai_status()
     if not st["ok"]:
         return {"error": st["why"]}
-    ctx = ai_context(int(b["text_id"]), int(b.get("chapter") or 0), int(b["idx"]))
-    if not ctx:
+    if isinstance(b.get("ctx"), dict):        # 🎬 a subtitle line: the page sends the line and the lines around it
+        x = b["ctx"]
+        ctx = {"title": str(x.get("title") or "")[:200], "sentence": str(x.get("sentence") or "")[:500],
+               "before": [str(t)[:300] for t in (x.get("before") or [])[-4:]], "after": [str(t)[:300] for t in (x.get("after") or [])[:4]]}
+    else:
+        ctx = ai_context(int(b["text_id"]), int(b.get("chapter") or 0), int(b["idx"]))
+    if not ctx or not ctx["sentence"]:
         return {"error": "sentence not found"}
     mode = b.get("mode") if b.get("mode") in AI_TASKS else "chat"
     try:
@@ -6090,6 +6100,9 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 cues, err = media_load_sub(r, media_file(r), key)
                 if err:
                     return self.send(200, {"error": err})
+                if q.get("marks"):         # 文 grammar marks for these lines (same as a book chapter's)
+                    sents = [x["text"].replace("\n", " ") for x in cues or []]
+                    return self.send(200, grammar_marks_for(f"m{mid}", hashlib.sha1(key.encode()).hexdigest()[:8], sents))
                 with db() as c:
                     c.execute("INSERT INTO media_sub(id, src, offset) VALUES(?,?,0) ON CONFLICT(id) DO UPDATE SET src=excluded.src", (mid, key))
                 manual, conf = manual_words(), confirms_map()

@@ -7192,6 +7192,7 @@ function closeGrammar() {
 
 function highlightSentence(i, matches, strongIdx) {
   const s = cur.sentences[i], el = $("#s" + i);
+  if (!el) return;                 // 🎬 the subtitle line moved on
   el.innerHTML = s.toks.map(wordHTML).join("");
   // wrap the characters covered by grammar spans, token by token
   const cover = new Map();
@@ -7229,8 +7230,7 @@ async function openGrammar(i, btn) {
   const panel = document.createElement("div");
   panel.className = "gpanel"; panel.dataset.si = i;     // its sentence (the grammar page's "back to the book" uses it)
   panel.innerHTML = `<div class="ld sm"><i class="spin"></i></div>`;
-  if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
-  else { $("#s" + i).closest("p").after(panel); keepInView(panel); }
+  panelHost(panel, i);
   await fillGrammar(i, panel);
 }
 
@@ -7473,15 +7473,20 @@ function keepInView(panel) {
   requestAnimationFrame(fit);
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(fit)); ro.observe(panel); setTimeout(() => ro.disconnect(), 20000); }
 }
+// where a grammar / Ask AI panel goes: the side dock, under the subtitle line (🎬), or under the paragraph
+function panelHost(panel, i) {
+  if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
+  else if (PV && $("#pvPanel")) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); $("#pvPanel").replaceChildren(panel); keepInView(panel); }
+  else { $("#s" + i).closest("p").after(panel); keepInView(panel); }
+}
 function openAI(i, mode) {
   closeGrammar(); closePop();
-  const s = cur.sentences[i], key = `${cur.id}:${cur.chapter || 0}:${i}`;
+  const s = cur.sentences[i], key = PV ? `m${PV.id}:${i}` : `${cur.id}:${cur.chapter || 0}:${i}`;
   const conv = aiConv[key] ||= {msgs: [], own: false};
   const panel = document.createElement("div");
   panel.className = "gpanel aipanel";
-  if (docked) { clearTimeout(dockHomeT); const d = $("#dock"); d.innerHTML = ""; d.dataset.h = ""; d.appendChild(panel); d.scrollTop = 0; d.classList.add("on"); }
-  else { $("#s" + i).closest("p").after(panel); keepInView(panel); }
-  $("#s" + i).classList.add("resumed");
+  panelHost(panel, i);
+  $("#s" + i)?.classList.add("resumed");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   panel.innerHTML = `<div class="head"><b>🤖 Ask AI</b><span class="hint">about this sentence</span><span class="sp"></span><button class="big" title="Read the tutor in a big window (Esc to shrink it back)">⤢ Enlarge</button><button class="x">Close</button></div>
     <div class="src">${esc(s.text)}</div>
@@ -7521,7 +7526,7 @@ function openAI(i, mode) {
     conv.busy = true; draw();
     const history = conv.msgs.slice(0, -1).filter(x => x.role !== "err").map(x => ({role: x.role, text: x.text}));
     try {
-      const r = await api("/api/ai", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, mode: m, history, ...extra});
+      const r = await api("/api/ai", {text_id: cur.id, chapter: cur.chapter || 0, idx: i, mode: m, history, ...extra, ...(PV ? {ctx: pvAiCtx(i)} : {})});
       conv.msgs.push(r.error ? {role: "err", text: "⚠ " + r.error} : {role: "ai", text: r.answer});
     } catch (e) { conv.msgs.push({role: "err", text: "⚠ " + e.message}); }
     conv.busy = false;
@@ -7743,6 +7748,7 @@ async function playMedia(id, autoplay) {
     <div id="pStage"><div id="pBox">${e.ready ? vidTag(id) : `<div class="pstate" id="pState">${prepMsg(e)}</div>`}</div>
     <div id="subLine" class="subline none text">${e.subs.length ? `<i class="spin" style="width:18px;height:18px;border-width:2px;vertical-align:middle"></i>` : "No subtitles found for this episode."}</div>
     <button id="fsExit" title="Leave full screen (F or Esc)">✕</button></div>
+    <div id="pvPanel"></div>
     <div class="subbar">
       <span>Subtitles</span><select id="subSel" title="Pick which subtitles to show">${e.subs.map(x => `<option value="${esc(x.key)}">${x.ja ? "🇯🇵 " : ""}${esc(x.label)}</option>`).join("")}<option value="">(none)</option></select>
       <button id="subAtt" title="Attach a subtitle file (.srt, .ass, .vtt) for this episode">📎 Attach</button><input type="file" id="subFile" accept=".srt,.ass,.ssa,.vtt,.txt" hidden>
@@ -7878,6 +7884,9 @@ async function loadCues(key) {
   if (!PV) return;
   if (r.error) { line.textContent = "⚠ " + r.error; return; }
   PV.cues = r.cues; cur.sentences = r.cues; PV.cueI = -2; PV.subJa = !!r.ja;
+  GMK.key = null; GMK.d = null;
+  if (r.ja && r.cues.length) { const id = PV.id, gk = `m${id}:${key}`;
+    api(`/api/media/${id}/sub?key=${encodeURIComponent(key)}&marks=1`).then(d => { if (PV && PV.id === id && !d.error) { GMK.key = gk; GMK.d = d; applySubMarks(); } }).catch(() => {}); }
   line.textContent = r.cues.length ? (r.ja ? "" : "⚠ These subtitles don't look Japanese.") : "That file had no lines.";
   if (!$("#cueList").hidden) drawCueList();
   onTime();
@@ -7916,8 +7925,8 @@ function onTime() {
   else {
     const c = PV.cues[k];
     line.className = "subline text";
-    line.innerHTML = `${k > 0 ? `<span class="prev">${esc(PV.cues[k - 1].text)}</span>` : ""}<span class="s" id="s${c.i}" data-i="${c.i}">${c.toks.map(wordHTML).join("")}</span>`;
-    PV.lastShown = k;
+    line.innerHTML = `${k > 0 ? `<span class="prev">${esc(PV.cues[k - 1].text)}</span>` : ""}${PV.subJa ? `<span class="ctl" data-i="${c.i}"><span class="b menu" role="button" tabindex="0" title="Translate · Grammar · Ask AI · Anki">◦</span>\u2060</span>` : ""}<span class="s" id="s${c.i}" data-i="${c.i}">${c.toks.map(wordHTML).join("")}</span>`;
+    PV.lastShown = k; applySubMarks();
   }
   const l = $("#cueList");
   if (!l.hidden) { l.querySelectorAll(".cue.on").forEach(x => x.classList.remove("on")); const el = l.querySelector(`[data-c="${k}"]`); if (el) { el.classList.add("on"); el.scrollIntoView({block: "nearest"}); } }
@@ -8295,6 +8304,11 @@ function sentenceMenu(i, el) {
       <button data-act="ai" title="Talk about this sentence with the AI tutor: what it really says, grammar, examples, try your own (you can speak Japanese 🎤)"><b>🤖</b>Ask AI</button></div>`);
   p.style.padding = "4px";
   el.parentElement.classList.add("menuon");
+  if (PV) {            // 🎬 a subtitle line: Play = the real line from the video; nothing to count as read or save to a text
+    p.querySelectorAll('[data-act="pin"], [data-act="save"], [data-act="confused"]').forEach(b => b.hidden = true);
+    p.querySelector('[data-act="play"]').title = "Hear this line again from the video (S)";
+    p.querySelector('[data-act="play"]').onclick = () => { closePop(); pvPlayCue(i); };
+  } else
   p.querySelector('[data-act="play"]').onclick = e => play(i, p.querySelector(".pl"));
   p.querySelector('[data-act="gram"]').onclick = () => { closePop(); openGrammar(i, el); };
   const aiB = p.querySelector('[data-act="ai"]');
@@ -8624,7 +8638,18 @@ async function applyGrammarMarks() {
   const box2 = $("#text"); if (!box2 || GMK.key !== cur.id + ":" + (cur.chapter || 0)) return;
   const known = new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]);     // switched off here, or paused as known in Anki
   for (const [i, ms] of Object.entries(GMK.d.marks || {})) {
-    const sEl = box2.querySelector(`#s${i}`); if (!sEl) continue;
+    const sEl = box2.querySelector(`#s${i}`); if (sEl) markSentence(sEl, ms, known);
+  }
+}
+// 🎬 the subtitle line on screen gets the same N1–N4 colours as a book
+function applySubMarks() {
+  const sEl = PV && GMK.d && GMK.key?.startsWith("m") && $("#subLine .s"); if (!sEl) return;
+  if (!showN1 && !showN2 && !showN3 && !showN4) return;
+  const ms = GMK.d.marks?.[sEl.dataset.i]; if (!ms) return;
+  markSentence(sEl, ms, new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]));
+}
+function markSentence(sEl, ms, known) {
+  {
     const toks = [...sEl.querySelectorAll("[data-b]")];
     for (const m of ms) {
       if (known.has(m.p) || !lvOn(m.lv)) continue;
@@ -8638,6 +8663,12 @@ async function applyGrammarMarks() {
     }
   }
 }
+function pvAiCtx(i) {
+  const k = PV.cues.findIndex(c => c.i === i), txt = c => c.text.replace(/\n/g, " ");
+  return {title: `${PV.info.series}${PV.info.title ? " · " + PV.info.title : ""} (anime subtitles)`, sentence: txt(PV.cues[k]),
+          before: PV.cues.slice(Math.max(0, k - 4), k).map(txt), after: PV.cues.slice(k + 1, k + 5).map(txt)};
+}
+function pvPlayCue(i) { const v = $("#vid"), c = PV?.cues.find(x => x.i === i); if (v && c) { v.currentTime = c.t0 + PV.offset; v.play(); } }
 function gramFind(p) {
   for (const ms of Object.values(GMK.d?.marks || {})) for (const m of ms) if (m.p === p) return m;
   return {p, lv: "N2", m: ""};
@@ -8953,7 +8984,8 @@ function placeKanji(p, kEl) {
 // ------------------------------------------------------------ events
 document.addEventListener("click", e => {
   const ctl = e.target.closest(".ctl .b");
-  if (ctl) { const i = +ctl.parentElement.dataset.i; return ctl.parentElement.classList.contains("menuon") ? closePop() : sentenceMenu(i, ctl); }
+  if (ctl) { const i = +ctl.parentElement.dataset.i; if (PV && ctl.closest("#subLine")) $("#vid")?.pause();
+    return ctl.parentElement.classList.contains("menuon") ? closePop() : sentenceMenu(i, ctl); }
   if (e.target.closest(".pop")) return;
   // a grammar / AI panel is open and you tapped somewhere else: just close it (that tap does nothing else)
   if (!e.target.closest(".gpanel, #dock, .bcard-back, .cp-back, #aiBack, #player, #np, #fsui, aside, button, a, input, select, textarea")
