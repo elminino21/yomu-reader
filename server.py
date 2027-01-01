@@ -82,7 +82,8 @@ DEFAULT_CONFIG = {
     "phone_auto": "on", "phone_books": 5, "phone_manga": 5, "phone_audiobooks": 3, "phone_manga_vols": 3,
     "phone_audio_mobile": "on", "phone_storage_gb": 15, "phone_travel": "off", "phone_travel_books": 10,
     "phone_travel_manga": 10, "phone_travel_off_at": "", "phone_word_audio": 400, "phone_word_audio_mb": 20,
-    "audiobook_finished_keep_days": 2,   # a finished audiobook's offline copy is removed after this (unless 📌 kept)
+    "audiobook_finished_keep_days": 2,
+    "media_finished_keep_days": 7,       # a series you marked finished (not 📌 kept): its video files are deleted after this   # a finished audiobook's offline copy is removed after this (unless 📌 kept)
     "media_idle_minutes": 30,
     "anki_url": "http://127.0.0.1:8765",
     "voicevox_url": "http://127.0.0.1:50021",
@@ -210,6 +211,7 @@ SETTINGS = [
     ("audiobook_dirs", "Audiobooks", "Audiobook library folders", "list", "Comma-separated. Each folder: a series folder with its volumes (1 - …, Level 1…), or a book folder with its files. Shown under 🎧 Audiobooks in the Library", False),
     ("whisper_python", "Audiobooks", "Python with mlx-whisper (📝 Transcribe)", "text", "Empty = tools/whisper-venv/bin/python inside the reader folder", False),
     ("audiobook_finished_keep_days", "Audiobooks", "Remove a finished audiobook from the phone after (days)", "int", "Unless 📌 Keep on phone is on", False),
+    ("media_finished_keep_days", "Anime", "Delete a finished series' files after (days)", "int", "Only series you marked ✓ Finished without 📌 Keep; watch history stays", False),
     ("media_remote", "Watch", "Folders on other computers", "list", "host:/folder over SSH (e.g. mypi:/srv/anime). An episode is copied to a temporary cache when you play it, the next one while you watch", False),
     ("media_idle_minutes", "Watch", "Clean up unpacked episodes after (minutes idle)", "int", "Episodes inside ZIP/RAR/7z are unpacked to a temporary copy to play; it's removed after this long without watching", False),
     ("drop_folder", "Files", "Drop folder", "text", "Files dropped here are imported automatically. Empty = inside the data folder", True),
@@ -3723,6 +3725,8 @@ def media_db_init():
         """)
         if "deleted" not in {r[1] for r in c.execute("PRAGMA table_info(media)")}:
             c.execute("ALTER TABLE media ADD COLUMN deleted REAL")   # file deleted; the row stays as watch history
+        if "remove_on" not in {r[1] for r in c.execute("PRAGMA table_info(media)")}:
+            c.execute("ALTER TABLE media ADD COLUMN remove_on REAL")  # ✓ finished series: files deleted on this date (NULL = keep)
 
 
 def media_dirs():
@@ -4134,6 +4138,7 @@ def media_info(mid):
     auds = [st for st in probe.get("streams", []) if st.get("codec_type") == "audio"]
     MEDIA_LAST["ts"] = time.time()
     return {"id": mid, "series": r["series"], "season": r["season"], "episode": r["episode"], "title": r["title"],
+            "remove_on": r["remove_on"] if "remove_on" in r.keys() else None,
             "name": Path(r["member"] or r["path"]).name, "archive": Path(r["path"]).name if r["member"] else None,
             "ready": bool(f), "state": MEDIA_JOBS.get(mid, "ready" if f else "waiting"), "dur": dur, "remote": rem[0] if rem else None,
             "progress": _progress(r),
@@ -4150,9 +4155,28 @@ def _progress(r):
         return None
 
 
+def media_finished_cleanup():
+    """Series marked ✓ Finished (not 📌 kept): their files go once remove_on has passed. Watch history stays."""
+    with db() as c:
+        ids = [r[0] for r in c.execute("SELECT id FROM media WHERE remove_on IS NOT NULL AND remove_on < ? AND deleted IS NULL", (time.time(),))]
+    if ids and not _media_recently_played():
+        media_delete(ids)
+
+
+def _media_recently_played():
+    return time.time() - MEDIA_LAST["ts"] < 600          # never delete while something was just being watched
+
+
 def media_cleanup_loop():
+    n = 0
     while True:
         time.sleep(60)
+        n += 1
+        if n % 60 == 1:
+            try:
+                media_finished_cleanup()
+            except Exception:
+                pass
         try:
             idle = float(CFG.get("media_idle_minutes", 30)) * 60
             if MEDIA_CACHE.exists() and time.time() - MEDIA_LAST["ts"] > idle and not {"extracting", "copying"} & set(MEDIA_JOBS.values()):
@@ -5988,7 +6012,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/media" and method == "GET":
             with db() as c:
                 rows = c.execute("""SELECT m.id, m.series, m.season, m.episode, m.title, m.size, m.dur, m.member != '' AS archived,
-                                    m.path, m.added, p.pos, p.ts AS last, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched
+                                    m.path, m.added, m.remove_on, p.pos, p.ts AS last, (SELECT COALESCE(SUM(seconds),0) FROM watch w WHERE w.media_id=m.id) AS watched
                                     FROM media m LEFT JOIN media_pos p ON p.id=m.id WHERE m.missing=0 AND m.deleted IS NULL
                                     ORDER BY m.series, m.season, m.episode, m.title""").fetchall()
             subix = media_sub_index()
@@ -6002,6 +6026,12 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 plan = media_delete_plan(ids); plan.pop("_paths", None)
                 return self.send(200, plan)
             return self.send(200, media_delete(ids))
+        if p == "/api/media/finish" and method == "POST":    # ✓ finished a series: delete its files later, or 📌 keep them
+            b = self.body()
+            with db() as c:
+                when = None if b.get("keep") else time.time() + float(CFG.get("media_finished_keep_days", 7)) * 86400
+                n = c.execute("UPDATE media SET remove_on=? WHERE series=? AND deleted IS NULL", (when, b["series"])).rowcount
+            return self.send(200, {"remove_on": when, "episodes": n})
         if p == "/api/watch_history":
             return self.send(200, watch_history())
         if p == "/api/watch_stats":
@@ -6173,7 +6203,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                     if tlang == "ja":
                         threading.Thread(target=record_grammar_seen, args=(items,), daemon=True).start()
                     unique = text_stats(c, tid, n_all)["read_unique"]
-                    c.execute("UPDATE texts SET status=?, dropped=NULL, updated=? WHERE id=?",
+                    c.execute("UPDATE texts SET status=CASE WHEN status='read' THEN 'read' ELSE ? END, dropped=NULL, updated=? WHERE id=?",
                               ("read" if unique >= n_all else "in_progress", now, tid))
                     # reached the end of the article / chapter -> one "finished" for the calendar (rereads count again)
                     if idxs and max(idxs) >= n - 1 and (not book or text_stats(c, tid, n, ch)["read_unique"] >= n) \

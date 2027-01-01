@@ -276,6 +276,10 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 @media (max-width:900px){.mwrap,.mwrap.left{flex-wrap:wrap;flex-direction:row}.msplit{display:none}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
 .readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
+.finask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:90;background:var(--pop);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px 16px;width:min(420px,calc(100vw - 32px));font-size:14px}
+.finask h3{margin:0 0 4px;font-size:18px}.finask .ft{color:var(--muted);margin:0 0 12px;overflow-wrap:anywhere}
+.finask .fb{display:flex;flex-direction:column;gap:8px}.finask .fb button{text-align:left;padding:10px 12px;line-height:1.35}
+.finask .fb button small{display:block;color:var(--muted);font-size:12px}.finask .fb button.primary small{color:inherit;opacity:.85}.finask .fb .later{text-align:center;border:0;background:none;color:var(--muted)}
 .readbanner.re{border-color:var(--line);background:var(--panel);color:var(--muted)}
 .text.isread{opacity:.72;transition:opacity .3s}.text.isread:hover{opacity:.9}
 #keepBtn.on{border-color:var(--accent);color:var(--accent)}
@@ -3723,6 +3727,7 @@ function chapterNav(d, where) {
     <span class="sp"></span>
     ${where === "bottom" && ch < n - 1 ? `<button class="primary" data-ch="${ch + 1}" data-markread="1" title="Mark this chapter read and open the next one">Read ✓ · ${cur.lang === "pt" ? "Siguiente" : "次の章"} →</button>` : ""}
     ${ch >= n - 1 && nextVolume(d) ? `<button class="primary" data-nextvol="${nextVolume(d).id}" title="Open ${esc(nextVolume(d).title)}">次の巻 → ${esc(nextVolume(d).title.slice(0, 24))}</button>`
+      : ch >= n - 1 && where === "bottom" && (d.status !== "read" || d.rereading) ? `<button class="primary" data-finish="1" title="Move this book to Finished">✓ Finished the book</button>`
       : `<button data-ch="${ch + 1}" ${ch >= n - 1 ? "disabled" : ""} title="Next chapter (without marking this one read)">${cur.lang === "pt" ? "Siguiente" : "次の章"} →</button>`}</div>`;
 }
 // 📜 👥 🔑 one side panel for the reading helpers
@@ -4764,6 +4769,7 @@ function renderText() {
   $("#view").querySelectorAll(".chsel").forEach(sel => sel.onchange = () => goChapter(+sel.value));
   $("#view").querySelectorAll(".chlist").forEach(b => b.onclick = chapterDrawer);
   $("#view").querySelectorAll("[data-nextvol]").forEach(b => b.onclick = async () => { await markRead(); openText(+b.dataset.nextvol, false, 0); });
+  $("#view").querySelectorAll("[data-finish]").forEach(b => b.onclick = () => finishAsk({kind: "book", id: cur.id, title: cur.title}));
   $("#ukBtn").onclick = () => { showUk = !showUk; store.set("showUk", showUk); keepScroll(renderText); };
   $("#jlBtn").onclick = () => { showJL = !showJL; store.set("showJL", showJL); keepScroll(renderText); };
   for (const lv of ["N2", "N1", "N3", "N4"]) { const b = $("#gram" + lv); if (b) b.onclick = () => {
@@ -5023,7 +5029,10 @@ async function mangaNextVolume() {
     return;
   }
   const nv = nextVolume(cur);
-  if (!nv) { toast("Last page — this is the last volume you have"); return; }
+  if (!nv) {
+    if (cur.status !== "read" || cur.rereading) return finishAsk({kind: "manga", id: cur.id, title: cur.title});
+    toast("Last page — you finished this one"); return;
+  }
   mAdvancing = true; toast(`次の巻 → ${nv.title}`);
   try { await openText(nv.id, false, 0); } finally { mAdvancing = false; }
 }
@@ -5136,10 +5145,53 @@ async function toggleKeep() {
   toast(r.kept ? "📌 Kept · it stays in your list (★ Saved → Kept articles)" : `Not kept · it leaves the list ${cur.keep_days || 10} days after reading`);
 }
 // a stamp when you reach the end of something
-function celebrate() {
+// ✓ the end of a book / manga / audiobook / series: move it to Finished (its copy goes by itself) or 📌 keep it
+// o = {kind: "book"|"manga"|"text"|"ab"|"anime", id, title, kept}
+let FIN_CFG = null;
+async function finishAsk(o) {
+  if (!FIN_CFG) try { FIN_CFG = Object.fromEntries((await api("/api/settings")).fields.map(f => [f.key, f.value])); } catch { FIN_CFG = {}; }
+  const cfgVal = (k, d) => FIN_CFG[k] ?? d;
+  document.querySelector(".finask")?.remove(); document.querySelector(".hp-back.fa")?.remove();
+  const gone = o.kind === "anime" ? `its video files are deleted in ${cfgVal("media_finished_keep_days", 7)} days (watch history stays)`
+    : o.kind === "ab" ? `the phone copy is removed after ${cfgVal("audiobook_finished_keep_days", 2)} days`
+    : o.kind === "text" && o.link ? `it leaves your list after ${cur?.keep_days || 10} days (stats stay)`
+    : "the phone copy is removed by itself (it stays in your library on the Mac)";
+  const what = {book: "book", manga: "manga", text: "text", ab: "audiobook", anime: "series"}[o.kind] || "book";
+  const back = document.createElement("div"); back.className = "hp-back fa";
+  const el = document.createElement("div"); el.className = "finask"; el.setAttribute("role", "dialog");
+  el.innerHTML = `<h3>読了 · you finished this ${what}</h3><p class="ft">${esc(o.title || "")}</p><div class="fb">
+    <button class="primary" data-f="done">✓ Move to Finished<small>Auto-delete: ${gone}</small></button>
+    <button data-f="keep">📌 Finished, but keep it<small>Moves to Finished and nothing is deleted</small></button>
+    <button class="later" data-f="later">Not yet</button></div>`;
+  const close = () => { el.remove(); back.remove(); };
+  back.onclick = close;
+  el.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => {
+    const f = b.dataset.f; close(); if (f === "later") return;
+    try { await finishApply(o, f === "keep"); toast(f === "keep" ? "📌 Finished and kept" : `✓ Finished · ${gone}`); }
+    catch (err) { toast(err.message); }
+  });
+  document.body.append(back, el); el.querySelector("[data-f=done]").focus();
+}
+async function finishApply(o, keep) {
+  if (o.kind === "ab") {
+    AB.d = await api(`/api/audiobooks/${o.id}/settings`, {finished: true, kept: keep});
+    abChapters(); abRender();
+  } else if (o.kind === "anime") {
+    const r = await api("/api/media/finish", {series: o.series, keep});
+    if (PV && PV.info) PV.info.remove_on = r.remove_on;
+  } else {
+    await api(`/api/texts/${o.id}/status`, {status: "read", chapter: 0});
+    if (o.link) await api(`/api/texts/${o.id}/keep`, {keep});
+    else await api("/api/sync/keep", {tid: o.id, keep}).catch(() => {});
+    if (cur && cur.id === o.id) { cur.status = "read"; if (o.link) cur.kept = keep; }
+  }
+  window.libItemsAt = 0; libItems = []; loadLib();
+  celebrate("finished");
+}
+function celebrate(label) {
   const el = document.createElement("div");
   el.className = "donestamp";
-  el.innerHTML = `<div><b>読了</b><span>✓ ${cur && cur.kind === "book" ? "chapter done" : "finished"}</span></div>`;
+  el.innerHTML = `<div><b>読了</b><span>✓ ${label || (cur && cur.kind === "book" ? "chapter done" : "finished")}</span></div>`;
   document.body.appendChild(el);
   const c = el.firstElementChild;
   for (let k = 0; k < 3; k++) setTimeout(() => sparkle(c), 150 + k * 220);
@@ -6420,7 +6472,7 @@ function abNextPart() {
 }
 async function abNextVolume() {
   const nx = AB.d?.next;
-  if (!nx) { toast("🎧 The end"); abUpdate(); return; }
+  if (!nx) { abUpdate(); if (!AB.d.kept) finishAsk({kind: "ab", id: AB.id, title: AB.d.title}); else toast("🎧 The end"); return; }
   toast("🎧 On to the next " + (AB.d.course ? "level" : "book"));
   AB.audio?.pause();
   const onPage = !!$("#abView");
@@ -6540,7 +6592,7 @@ window.abNative = s => {
   }
   if (s.part !== AB.part) { AB.part = s.part; abLoadTr(); }
   AB.startT = s.t;
-  if (s.ended && (!was || !was.ended) && !s.next) toast("🎧 The end");
+  if (s.ended && (!was || !was.ended) && !s.next) { if (AB.d && !AB.d.kept) finishAsk({kind: "ab", id: AB.id, title: AB.d.title}); else toast("🎧 The end"); }
   if (s.error && s.error !== was?.error) toast("Couldn't play: " + (s.error.includes("NETWORK") || s.error.includes("IO_") ? "the Mac can't be reached and this part isn't downloaded" : s.error));
   abUpdate();
 };
@@ -7776,7 +7828,8 @@ function bindVideo(autoplay) {
   });
   v.addEventListener("ended", () => {
     savePV(true, true); flushWatch();
-    const nx = PV.info.next; if (!nx) return;
+    const nx = PV.info.next;
+    if (!nx) { if (PV.info.remove_on == null && PV.info.series) finishAsk({kind: "anime", series: PV.info.series, title: PV.info.series}); return; }
     const line = $("#subLine"); line.className = "subline none"; line.innerHTML = `Next episode in 5 s… <button id="nxNo">Stay here</button>`;
     const t = setTimeout(() => PV && PV.id === id && playMedia(nx, true), 5000);
     $("#nxNo").onclick = () => { clearTimeout(t); line.textContent = ""; };
