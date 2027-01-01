@@ -810,6 +810,30 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .bkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}
 .bki{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px}
 .text .w.learn{text-decoration:underline dotted var(--accent,#d98b4a) 2px;text-underline-offset:5px}.bwgo{margin:10px 0}
+#dictView{max-width:1100px;margin:0 auto;padding:8px 16px 32px}
+.dsearch{display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0}
+.dsearch input{flex:1;font-size:20px;padding:10px 14px;border-radius:12px}
+.drecent{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}.drecent a{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--muted);text-decoration:none}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:820px){.dgrid{grid-template-columns:1fr}}
+.dcard{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--panel)}
+.dcard h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.dhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.dword{font-size:40px;line-height:1.2}.dword rt{font-size:.38em;color:var(--muted)}
+.dstate{font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.dstate.known{color:var(--kn);border-color:var(--kn-faint);background:var(--kn-bg)}.dstate.learning{color:var(--accent);border-color:var(--accent)}
+.dacts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.dacts button.on{border-color:var(--kn);color:var(--kn);font-weight:600}
+.dsense{margin:10px 0 0;padding-left:20px}.dsense li{margin:3px 0}.dtags{font-size:12px;color:var(--muted)}
+.dex{margin-top:8px;font-size:14px;color:var(--muted)}.dalt{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.dkanji{display:flex;flex-direction:column;gap:6px}.dk{display:flex;align-items:center;gap:10px}
+.dk b{font-size:28px;cursor:pointer;min-width:34px;text-align:center}.dk .m{flex:1;min-width:0;font-size:14px}.dk .m small{display:block;color:var(--muted)}
+.dk .ks{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}.dk .ks.studied{color:var(--kn);border-color:var(--kn-faint)}
+.dlist{display:flex;flex-direction:column}.dli{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:5px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+.dli:hover{background:var(--hl)}.dli .t{font-size:18px}.dli .r{color:var(--accent);font-size:13px}.dli .m{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsent{padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}.dsent:hover{background:var(--hl)}
+.dsent .x{font-size:17px;line-height:1.7}.dsent mark{background:var(--uk);color:inherit;border-bottom:2px solid var(--uk-line);padding:0 1px}
+.dsent .src{font-size:12px;color:var(--muted);margin-top:2px}
+.dchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.dchips button{font-size:16px}
+.s.dflash{background:var(--hl-strong);transition:background 1.5s}
 #wordsView{max-width:1400px;margin:0 auto;padding:8px 16px 24px;display:flex;flex-direction:column;min-height:calc(100vh - 70px)}
 .wvbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:14px}.wvbar .sp{flex:1}
 .wvbar input[type=number]{width:70px}.wvchip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1465,6 +1489,7 @@ html.scrlock,html.scrlock body{overflow:hidden!important;overscroll-behavior:non
       <button id="nhkBtn" title="Articles: NHK, web novels (なろう / カクヨム), manga and anime news, or paste a link"><span class="ic">📰</span>Articles</button>
       <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
       <button id="wordsBtn" title="The most used words you don't know yet in the books you're reading: big, with sound, Space for the next"><span class="ic">📝</span>Words</button>
+      <button id="dictBtn" title="Dictionary: paste or type a word (or English); mark it, add its kanji to today's reviews, find it in your books"><span class="ic">📖</span>Dictionary</button>
       <button id="statsBtn" title="Stats dashboard"><span class="ic">📊</span>Stats</button>
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
@@ -2483,7 +2508,7 @@ function toggleSide() { sideOn = !sideOn; if (sideOn) loadSideAudio(); if (!side
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #wordsBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #wordsBtn, #dictBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -2963,6 +2988,107 @@ async function phoneLibPanel() {
 // Space / Enter / → next · ← back · R sound again · Q / A / X off the list · U undo · K know it · L 🎯 learn.
 const WV = {books: null, sel: store.get("wvSel", null), top: store.get("wvTop", 50), all: [], list: [], k: 0, undo: [], snd: new Map(), audio: null,
   mode: "list", off: new Set()};      // off = words you unticked in the list (not practised this time)
+// ------------------------------------------------------------ 📖 Dictionary page
+const DV = {q: "", d: null, t: null, seq: 0};
+const dictRecent = () => store.get("dictRecent", []);
+function showDict(q) {
+  plStopWatch(); leaveViews();
+  $("#view").innerHTML = `<div id="dictView">
+    <div class="dsearch"><input type="search" id="dq" placeholder="Paste or type a word, a sentence, or English…" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja">
+      <button id="dpaste" title="Paste what you copied and look it up">📋 Paste</button></div>
+    <div class="drecent" id="drecent"></div><div id="dres"></div></div>`;
+  const inp = $("#dq");
+  inp.oninput = () => { clearTimeout(DV.t); DV.t = setTimeout(() => dictGo(inp.value), 350); };
+  inp.onkeydown = e => { if (e.key === "Enter") { clearTimeout(DV.t); dictGo(inp.value, true); } };
+  $("#dpaste").onclick = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (t) { inp.value = t; dictGo(t, true); } } catch { toast("Paste with ⌘V / long-press: the browser didn't allow reading the clipboard"); inp.focus(); } };
+  dictRecentDraw();
+  if (q) { inp.value = q; dictGo(q, true); } else { history.replaceState(null, "", "#dict"); inp.focus(); }
+}
+function dictRecentDraw() {
+  const box = $("#drecent"); if (!box) return;
+  box.innerHTML = dictRecent().map(w => `<a href="#" data-dq="${esc(w)}">${esc(w)}</a>`).join("");
+}
+async function dictGo(q, remember) {
+  q = (q || "").trim().slice(0, 60); const res = $("#dres"); if (!res) return;
+  if (!q) { res.innerHTML = ""; return; }
+  if (q === DV.q && DV.d && !remember) return;
+  const seq = ++DV.seq; DV.q = q;
+  history.replaceState(null, "", "#dict=" + encodeURIComponent(q));
+  if ($("#dq") && $("#dq").value.trim() !== q) $("#dq").value = q;
+  res.innerHTML = loadingHTML();
+  let d; try { d = await api("/api/dict?q=" + encodeURIComponent(q)); } catch (e) { res.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (seq !== DV.seq) return;
+  DV.d = d;
+  if (remember && (d.results?.length || d.entries?.length)) { store.set("dictRecent", [q, ...dictRecent().filter(x => x !== q)].slice(0, 14)); dictRecentDraw(); }
+  if (d.english) {
+    res.innerHTML = d.results.length ? `<div class="dcard"><h3>Japanese for “${esc(q)}”</h3><div class="dlist">${d.results.map(dictRow).join("")}</div></div>`
+      : `<p class="empty">No Japanese word found for “${esc(q)}”.</p>`;
+    return;
+  }
+  const e0 = d.entries[0];
+  const stLabel = {known: "✓ known", candidate: "kanji studied · not confirmed yet", growing: "growing", check: "check: still know it?", unknown: "not known yet", learning: "🎯 learning"}[d.manual === "learning" ? "learning" : d.state] || d.state;
+  const ruby = d.reading && d.reading !== d.term && /[\u4e00-\u9fff]/.test(d.term) ? `<ruby>${esc(d.term)}<rt>${esc(d.reading)}</rt></ruby>` : esc(d.term);
+  const sense = e => `<ol class="dsense">${e.senses.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.tags?.length ? `<div class="dtags">${esc(e.tags.slice(0, 6).join(" · "))}</div>` : ""}${e.ex ? `<div class="dex" lang="ja">${esc(e.ex.ja)}${e.ex.en ? `<br><small>${esc(e.ex.en)}</small>` : ""}</div>` : ""}`;
+  const addable = d.kanji.filter(k => k.status !== "studied");
+  res.innerHTML = `
+    ${d.words.length ? `<div class="dchips"><span class="hint" style="align-self:center">Words in it:</span>${d.words.map(w => `<button data-dq="${esc(w.d)}">${esc(w.s)}</button>`).join("")}</div>` : ""}
+    <div class="dgrid"><div>
+      <div class="dcard">
+        <div class="dhead"><span class="dword" lang="ja">${ruby}</span>
+          <button class="say" id="dsay" title="Listen">${SPK_SVG}</button>
+          ${d.lv ? `<span class="lvb${LVN[d.lv] >= 3 ? " easy" : ""}" title="JLPT word level">${esc(d.lv)} word</span>` : ""}
+          <span class="dstate ${d.manual === "learning" ? "learning" : d.known ? "known" : ""}" title="${esc(d.why || "")}">${esc(stLabel)}</span></div>
+        <div class="dacts">
+          <button data-dst="known" class="${d.manual === "known" ? "on" : ""}" title="Known everywhere: no more furigana, counted as known">✓ I know it</button>
+          <button data-dst="learning" class="${d.manual === "learning" ? "on" : ""}" title="🎯 Learning: no furigana while you read, so you recall it each time">🎯 Learning</button>
+          ${d.manual ? `<button data-dst="" title="Back to automatic (decided by the kanji you've studied)">↺ Automatic</button>` : ""}
+          <button id="dwords" title="Words from this word's kanji, most common first">＋ More words with it</button>
+        </div>
+        ${e0 ? sense(e0) + d.entries.slice(1).map(e => `<div class="dalt"><b lang="ja">${esc(e.reading)}</b>${sense(e)}</div>`).join("") : `<p class="empty">Not in the dictionary.</p>`}
+      </div>
+      ${d.kanji.length ? `<div class="dcard" style="margin-top:16px"><h3>Kanji in it</h3><div class="dkanji">${d.kanji.map(k => `<div class="dk">
+          <b lang="ja" data-dk="${esc(k.k)}" data-k="${esc(k.k)}" title="Open the kanji">${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}${k.lv ? `<small>JLPT ${esc(k.lv)}</small>` : ""}</span>
+          <span class="ks ${k.status}">${{studied: "✓ studied", new: "new", suspended: "suspended", missing: "not in deck"}[k.status] || k.status}</span>
+          ${k.status !== "studied" ? `<button data-dkadd="${esc(k.k)}" title="${k.status === "missing" ? "Create its card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ Today</button>` : ""}</div>`).join("")}</div>
+        ${addable.length > 1 ? `<div class="row" style="margin-top:8px"><button class="primary" id="dkall">＋ Add all ${addable.length} to today's reviews</button></div>` : ""}</div>` : ""}
+    </div><div>
+      <div class="dcard"><h3>In your books</h3><div id="dsents">${loadingHTML()}</div></div>
+      ${d.contains.length ? `<div class="dcard" style="margin-top:16px"><h3>Words with ${esc(d.term)}</h3><div class="dlist">${d.contains.map(dictRow).join("")}</div></div>` : ""}
+    </div></div>`;
+  $("#dsay").onclick = e => sayWord(e.currentTarget, d.term, d.reading || "");
+  res.querySelectorAll("[data-dst]").forEach(b => b.onclick = async () => {
+    const st = b.dataset.dst; await api("/api/word", st ? {word: d.norm, state: st} : {word: d.norm});
+    toast(st === "known" ? `✓ ${d.term}: known` : st === "learning" ? `🎯 ${d.term}: learning` : `${d.term}: automatic`); DV.d = null; dictGo(q);
+  });
+  $("#dwords").onclick = () => { const first = d.kanji[0]?.k; if (first) dictGo(first, true); };
+  res.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => kanjiPop(b));
+  const addK = async k => { const r = await api("/api/kanji/add", {k}); if (r.error) throw new Error(r.error); return r; };
+  res.querySelectorAll("[data-dkadd]").forEach(b => b.onclick = async () => {
+    b.disabled = true; try { await addK(b.dataset.dkadd); b.textContent = "✓ Due today"; toast(`${b.dataset.dkadd}: in today's kanji reviews`); } catch (e) { b.disabled = false; toast("⚠ " + e.message); } });
+  $("#dkall")?.addEventListener("click", async e => { const btn = e.currentTarget; btn.disabled = true; let n = 0;
+    for (const k of addable) { try { await addK(k.k); n++; const b = res.querySelector(`[data-dkadd="${k.k}"]`); if (b) { b.disabled = true; b.textContent = "✓ Due today"; } } catch (er) { toast("⚠ " + er.message); } }
+    btn.textContent = `✓ ${n} added to today's reviews`; });
+  dictSentences(d, seq);
+}
+function dictRow(r) {
+  return `<div class="dli" data-dq="${esc(r.term)}"><span class="t" lang="ja">${esc(r.term)}</span><span class="r">${esc(r.reading !== r.term ? r.reading : "")}</span>
+    <span class="m" title="${esc(r.m)}">${esc(r.m)}</span><span>${r.lv ? `<span class="lvb${LVN[r.lv] >= 3 ? " easy" : ""}">${esc(r.lv)}</span>` : r.common ? `<span class="hint" title="Common word">★</span>` : ""}</span></div>`;
+}
+async function dictSentences(d, seq) {
+  let r; try { r = await api(`/api/dict/sentences?q=${encodeURIComponent(d.term)}&norm=${encodeURIComponent(d.norm || "")}`); } catch { r = {sentences: []}; }
+  const box = $("#dsents"); if (!box || seq !== DV.seq) return;
+  const mark = (x, hit) => { const i = x.indexOf(hit); return i < 0 ? esc(x) : esc(x.slice(0, i)) + `<mark>${esc(hit)}</mark>` + esc(x.slice(i + hit.length)); };
+  box.innerHTML = r.sentences.length ? r.sentences.map(s => `<div class="dsent" data-tid="${s.tid}" data-ch="${s.ch}" data-i="${s.i}" title="Open the book at this sentence">
+      <div class="x" lang="ja">${mark(s.text, s.hit)}</div><div class="src">${s.kind === "manga" ? "📕" : "📖"} ${esc(s.title)}</div></div>`).join("")
+    + (r.sentences.length >= 40 ? `<p class="hint">First 40 (up to 4 per book, the ones you're reading first).</p>` : "")
+    : `<p class="empty">Not found in your books yet.</p>`;
+  box.querySelectorAll(".dsent").forEach(el => el.onclick = async () => {
+    await openText(+el.dataset.tid, false, +el.dataset.ch);
+    setTimeout(() => { const s = $("#s" + el.dataset.i); if (s) { s.scrollIntoView({block: "center"}); s.classList.add("dflash"); setTimeout(() => s.classList.remove("dflash"), 2500); } }, 450);
+  });
+}
+document.addEventListener("click", e => { const a = e.target.closest("#dictView [data-dq]"); if (a) { e.preventDefault(); e.stopPropagation(); dictGo(a.dataset.dq, true); scrollTo(0, 0); } }, true);
+
 async function showWords(tids) {
   plStopWatch(); leaveViews(); history.replaceState(null, "", "#words");
   $("#view").innerHTML = `<div id="wordsView">${loadingHTML()}</div>`;
@@ -8596,6 +8722,13 @@ function bindSay(p, t) {
   // dictionary form (聞く, not 聞い): the reading is worked out by the helper unless the word is kana
   const w = t.kana ? (t.d || t.s) : (t.d || t.w || t.s);
   p.querySelector("[data-say]")?.addEventListener("click", e => { e.stopPropagation(); sayWord(e.currentTarget, w, t.kana ? w : ""); });
+  // 📖 the whole picture in the Dictionary page: its kanji, other words with it, where else it shows up in your books
+  const sb = p.querySelector("[data-say]");
+  if (sb && !p.querySelector(".dictgo")) {
+    const a = document.createElement("button"); a.className = "say dictgo"; a.title = "Open in the Dictionary (kanji, more words with it, sentences in your books)"; a.textContent = "📖";
+    a.onclick = e => { e.stopPropagation(); closePop(); flushPos?.(); showDict(w); };
+    sb.after(a);
+  }
 }
 
 async function setName(t, isName, scope) {
@@ -9079,6 +9212,7 @@ $("#gramBtn").onclick = () => showGrammarMeet();
 $("#statsBtn").onclick = () => showDash();        // 📊 inside the app, same panel as everything else
 $("#savedBtn").onclick = () => showSaved();
 $("#wordsBtn").onclick = () => showWords();
+$("#dictBtn").onclick = () => showDict();
 $("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();
 $("#listenModeBtn").onclick = () => showListen();
@@ -9128,6 +9262,7 @@ addEventListener("hashchange", () => {
   else if (h === "#saved" && !$("#savedView")) showSaved();
   else if (h === "#words" && !$("#wordsView")) showWords();
   else if (h.startsWith("#words=")) showWords([+h.slice(7)]);
+  else if (h.startsWith("#dict") && !$("#dictView")) showDict(decodeURIComponent(h.slice(6)));
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
   else if (h.startsWith("#pattern/") && (!$(".ppage") || PP.id !== h.slice(9))) showPatternPage(h.slice(9));
@@ -9153,6 +9288,7 @@ addEventListener("hashchange", () => {
   if (location.hash === "#dash") return showDash();
   if (location.hash === "#saved") return showSaved();
   if (location.hash === "#words") return showWords();
+  if (location.hash.startsWith("#dict")) return showDict(decodeURIComponent(location.hash.slice(6)));
   if (location.hash.startsWith("#words=")) return showWords([+location.hash.slice(7)]);
   if (location.hash === "#grammar") return showGrammarMeet();
   if (location.hash.startsWith("#grammar/")) return showGrammarPage(decodeURIComponent(location.hash.slice(9)));

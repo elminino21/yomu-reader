@@ -2397,6 +2397,118 @@ def define(keys, reading):
     return {"term": keys[0] if keys else "", "entries": []}
 
 
+# ---------------------------------------------------------------- 📖 Dictionary page (#dict): look up anything, act on it
+_JA_CH = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff々]")
+
+
+def _jitendex_id():
+    r = dict_con().execute("SELECT id FROM source WHERE title LIKE 'Jitendex%' LIMIT 1").fetchone()
+    return r[0] if r else -1
+
+
+def _kanji_row(k):
+    st = IX.kanji.get(k) or ("studied" if k in marked_known_kanji() else "missing")
+    d = dict_kanji(k)
+    return {"k": k, "status": st, "meaning": ", ".join(dict.fromkeys(m.strip().lower() for x in (d.get("meanings") or []) for m in str(x).split(",") if m.strip()))[:70], "lv": jlpt_of(k) or ""}
+
+
+def dict_lookup(q):
+    """Everything the Dictionary page shows for one query (Japanese word or phrase, or English)."""
+    q = re.sub(r"\s+", " ", (q or "").strip())[:60]
+    if not q:
+        return {"q": q}
+    con, sid = dict_con(), _jitendex_id()
+    if not _JA_CH.search(q):                          # English → Japanese: senses that contain the word
+        like = f"%{q}%"
+        rows = con.execute("SELECT term, reading, gloss FROM term WHERE source_id=? AND gloss LIKE ? LIMIT 1500", (sid, like)).fetchall()
+        pat, hits = re.compile(rf"(?<![a-z]){re.escape(q.lower())}(?![a-z])"), {}
+        for term, rd, g in rows:
+            _t, senses, _e, prio = parse_gloss(g)
+            for n, sense in enumerate(senses[:4]):
+                parts = [x.strip().lower() for x in re.split(r"[;,]", sense)]
+                if pat.search(sense.lower()):
+                    pos = parts.index(q.lower()) if q.lower() in parts else 9
+                    score = (0 if pos < 9 else 1, 0 if prio else 1, 0 if jlpt_of(term) else 1, n, pos, len(term))
+                    if term not in hits or score < hits[term][0]:
+                        hits[term] = (score, {"term": term, "reading": hira(rd or ""), "m": "; ".join(senses[:2])[:140], "common": prio})
+                    break
+        return {"q": q, "english": True, "results": [h[1] for h in sorted(hits.values(), key=lambda x: x[0])[:40]]}
+    with TOK_LOCK:
+        ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(q, SplitMode.C)]
+    content = [m for m in ms if m[4][0] in CONTENT_POS]
+    d = define([q], "")
+    tok = ms[0] if len(ms) == 1 else None
+    if not d["entries"] and content:                  # 食べた → 食べる; a phrase → its first word (the others are chips)
+        tok = content[0]
+        d = define([tok[2], tok[1], tok[0]], hira(tok[3]))
+    term = d["term"] or q
+    norm = tok[1] if tok else term
+    manual, confirms = manual_words(), confirms_map()
+    st = word_state(norm, term, manual, confirms)
+    rd = (d["entries"][0]["reading"] if d["entries"] else "") or (hira(tok[3]) if tok else "")
+    # words containing it: common ones first, then shorter
+    contains = []
+    if len(q) <= 6:
+        seen = set()
+        rows = con.execute("SELECT term, reading, gloss FROM term WHERE source_id=? AND term LIKE ? AND term<>? LIMIT 600",
+                           (sid, f"%{term}%", term)).fetchall()
+        for t, r_, g in rows:
+            if t in seen:
+                continue
+            seen.add(t)
+            _tg, senses, _e, prio = parse_gloss(g)
+            if senses:
+                contains.append({"term": t, "reading": hira(r_ or ""), "m": "; ".join(senses[:2])[:120], "common": prio,
+                                 "lv": jlpt_of(t) or ""})
+        contains.sort(key=lambda x: (not x["common"], not x["lv"], len(x["term"])))
+        contains = contains[:40]
+    words = [{"s": m[0], "d": m[2]} for m in content] if len(content) > 1 else []
+    return {"q": q, "term": term, "norm": norm, "reading": rd, "entries": d["entries"], "lv": jlpt_of(term, norm) or "",
+            "state": st.get("st"), "known": bool(st.get("known")), "why": st.get("why", ""), "manual": manual.get(norm),
+            "kanji": [_kanji_row(k) for k in dict.fromkeys(ch for ch in term if "\u4e00" <= ch <= "\u9fff")],
+            "contains": contains, "words": words}
+
+
+def dict_sentences(q, norm="", limit=40):
+    """Sentences in your Japanese books / manga / articles that use the word (any conjugation: checked by the tokenizer)."""
+    q = (q or "").strip()
+    if not q:
+        return {"sentences": []}
+    norm = norm or q
+    key = q
+    if has_kanji(q):                                  # 食べる → look for 食べ…; 大丈夫 stays whole
+        m = re.match(r"^(.*[\u4e00-\u9fff々])", q)
+        key = m.group(1) if m else q
+    elif len(q) > 2 and q[-1] in "うくぐすつぬぶむるい":
+        key = q[:-1]
+    out, per, t0 = [], Counter(), time.time()
+    with db() as c:
+        texts = c.execute("""SELECT id, title, kind FROM texts WHERE removed IS NULL AND COALESCE(lang,'ja')='ja'
+                             ORDER BY (status='in_progress') DESC, updated DESC""").fetchall()
+        for t in texts:
+            if len(out) >= limit or time.time() - t0 > 6:
+                break
+            chs = c.execute("SELECT idx, body FROM chapters WHERE text_id=? AND instr(body, ?) ORDER BY idx", (t["id"], key)).fetchall()
+            if not chs:
+                chs = [(0, r[0]) for r in c.execute("SELECT body FROM texts WHERE id=? AND instr(body, ?)", (t["id"], key))]
+            for ch, body in chs:
+                if per[t["id"]] >= 4 or len(out) >= limit:
+                    break
+                for i, (_p, x) in enumerate(split_sentences(body or "")):
+                    if key not in x:
+                        continue
+                    with TOK_LOCK:
+                        hit = next((m.surface() for m in TOK.tokenize(x, SplitMode.C)
+                                    if m.surface() == q or m.dictionary_form() == q or m.normalized_form() == norm), None)
+                    if not hit:
+                        continue
+                    out.append({"tid": t["id"], "title": t["title"], "kind": t["kind"], "ch": ch, "i": i, "text": x[:220], "hit": hit})
+                    per[t["id"]] += 1
+                    if per[t["id"]] >= 4 or len(out) >= limit:
+                        break
+    return {"sentences": out, "searched": len(texts), "partial": time.time() - t0 > 6}
+
+
 def text_payload(tid, ch=None):
     with db() as c:
         t = c.execute("SELECT * FROM texts WHERE id=?", (tid,)).fetchone()
@@ -6589,6 +6701,10 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/grammar_pt/points":
             return self.send(200, {"points": [{k: x.get(k) for k in ("id", "punto", "nivel", "significado", "explicacion", "contraste",
                                                                      "ejemplos", "relacionados")} for x in lang_pt.grammar_points()]})
+        if p == "/api/dict":
+            return self.send(200, dict_lookup(q.get("q", "")))
+        if p == "/api/dict/sentences":
+            return self.send(200, dict_sentences(q.get("q", ""), q.get("norm", "")))
         if p == "/api/define":
             try:
                 return self.send(200, define([q.get("d"), q.get("s"), q.get("w")], q.get("r")))
