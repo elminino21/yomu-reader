@@ -507,6 +507,9 @@ body.shadowing .ctl:has(+ .s.playing) .b.menu::before{color:var(--accent)}
 #shpv .shpr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;text-align:left;padding:5px 8px;font-size:12.5px;line-height:1.35;border-left:3px solid var(--g-n2)}
 #shpv .shpr.g1{border-left-color:var(--g-n1)}#shpv .shpr b{font:600 14px "Hiragino Mincho ProN",serif}#shpv .glv{font-size:10px;color:var(--muted)}
 #shpv .gmn{flex-basis:100%;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shpv .shph{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px 0}#shpv .shph:first-child{margin-top:0}
+#shpv .shpr.ahead{opacity:.72}#shpv .shpr.ahead:hover{opacity:1}
+#shpv.corner{position:fixed;right:12px;bottom:12px;width:min(300px,calc(100vw - 24px));max-height:38vh;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:var(--shadow)}
 .smenu{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px;width:min(330px,calc(100vw - 40px))}
 .smenu button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:6px 4px;font-size:12px;line-height:1.2;text-align:center}
 .smenu button b{font:600 16px "Hiragino Mincho ProN",serif}
@@ -3170,6 +3173,8 @@ async function showSaved(filter = "all") {
 // ■ Stop; grammar highlights come on, and a compact preview of the active sentence's grammar sits to its right
 // (tap a point for the full pop-up). Started from the read-aloud player (🗣 Shadow); Esc stops.
 let shadow = null, shPv = store.get("shPv", true), shGapMode = store.get("shGap", "x1.1");
+let shPvAhead = store.get("shPvAhead", 1), shPvPaused = store.get("shPvPaused", false);   // 文 preview: also the next N sentences · points paused in Anki
+const SH_PV_MAX = 6;                               // never more than this many points in the preview
 let shSpace = store.get("shSpace", false), shBack = store.get("shBack", false);    // ⎵ chunk by chunk · backchaining
 const SH_BC_MIN = 4;                               // backchain sentences of at least this many chunks
 // the pause after each sentence (your time to repeat it): its length × k, or a fixed number of seconds
@@ -3406,6 +3411,8 @@ function shCfgToggle() {
   c.innerHTML = `<div class="shnext" title="Time left before the next sentence plays"></div>
     <label>Pause after each sentence<select data-shgap>${SH_GAPS.map(([v, l]) => `<option value="${v}"${v === shGapMode ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <label class="shchk"><input type="checkbox" data-shpv${shPv ? " checked" : ""}> 文 Grammar preview beside the sentence</label>
+    <label>…and for the next<select data-shpva>${[0, 1, 2, 3].map(n => `<option value="${n}"${n === shPvAhead ? " selected" : ""}>${n ? n + " sentence" + (n > 1 ? "s" : "") : "no other sentences"}</option>`).join("")}</select></label>
+    <label class="shchk"><input type="checkbox" data-shpvp${shPvPaused ? " checked" : ""}> Include points paused in Anki (N3–N5 batch)</label>
     <label class="shchk"><input type="checkbox" data-shsp${shSpace ? " checked" : ""}> ⎵ Space controls the audio (chunk by chunk)</label>
     <label class="shchk"><input type="checkbox" data-shbc${shBack ? " checked" : ""}${shSpace ? "" : " disabled"}> Backchain long sentences</label>`;
   document.body.appendChild(c);
@@ -3419,6 +3426,8 @@ function shCfgToggle() {
     }
   };
   c.querySelector("[data-shpv]").onchange = e => { shPv = e.target.checked; store.set("shPv", shPv); shPreview(); };
+  c.querySelector("[data-shpva]").onchange = e => { shPvAhead = +e.target.value; store.set("shPvAhead", shPvAhead); shPreview(); };
+  c.querySelector("[data-shpvp]").onchange = e => { shPvPaused = e.target.checked; store.set("shPvPaused", shPvPaused); shPreview(); };
   c.querySelector("[data-shsp]").onchange = e => {
     shSpace = e.target.checked; store.set("shSpace", shSpace); c.querySelector("[data-shbc]").disabled = !shSpace;
     if (shadow) { clearTimeout(shadow.timer); shadow.audio?.pause(); cancelAnimationFrame(shadow.ck?.raf || 0); shadow.ck = null; shChunkMark(null); $("#shbig")?.remove(); shStep(); }
@@ -3460,16 +3469,29 @@ function shCfgPlace() {
   c.style.left = clampX(pick[0]) + "px"; c.style.top = clampY(pick[1]) + "px";
 }
 function shPreview() {
+  // the active sentence's grammar, then the next sentence(s) (⋯ settings), each point once, at most SH_PV_MAX;
+  // beside the text when there's room, otherwise a small card in the bottom-right corner
   const el = shSent(), box = $("#text"); let p = $("#shpv");
   if (!el || !box || !shPv || !GMK.d) { p?.remove(); return; }
-  const i = +el.dataset.i, known = new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]);
-  const ms = (GMK.d.marks?.[i] || []).filter(m => !known.has(m.p) && lvOn(m.lv)).sort((a, b) => a.lv.localeCompare(b.lv));
-  const t = box.getBoundingClientRect(), room = innerWidth - t.right - 28;
-  if (!ms.length || room < 170) { p?.remove(); return; }
+  const i = +el.dataset.i, hide = new Set([...(GMK.d.known || []), ...(shPvPaused ? [] : GMK.d.paused || [])]);
+  const seen = new Set(), groups = [];
+  let n = 0;
+  for (let k = i; k <= i + shPvAhead && k < (cur?.sentences?.length || 0) && n < SH_PV_MAX; k++) {
+    const ms = (GMK.d.marks?.[k] || []).filter(m => !hide.has(m.p) && lvOn(m.lv) && !seen.has(m.p)).sort((a, b) => a.lv.localeCompare(b.lv));
+    const uniq = [...new Map(ms.map(m => [m.p, m])).values()].slice(0, SH_PV_MAX - n);
+    uniq.forEach(m => seen.add(m.p)); n += uniq.length;
+    if (uniq.length) groups.push({k, ms: uniq});
+  }
+  if (!groups.length) { p?.remove(); return; }
+  const t = box.getBoundingClientRect(), room = innerWidth - t.right - 28, beside = room >= 170;
   if (!p) { p = document.createElement("div"); p.id = "shpv"; document.body.appendChild(p); }
-  p.innerHTML = [...new Map(ms.map(m => [m.p, m])).values()].map(m => `<button class="shpr ${lvCls(m.lv)}" data-shp="${esc(m.p)}" title="Full explanation"><span class="glv">${esc(m.lv)}</span><b>${esc(m.p)}</b><span class="gmn">${esc(m.m || "")}</span></button>`).join("");
-  const r = el.getClientRects()[0] || el.getBoundingClientRect();
-  p.style.left = (scrollX + t.right + 14) + "px"; p.style.top = (scrollY + r.top - 4) + "px"; p.style.width = Math.min(320, room) + "px";
+  p.classList.toggle("corner", !beside);
+  p.innerHTML = groups.map(g => `${groups.length > 1 || g.k !== i ? `<div class="shph">${g.k === i ? "Now" : g.k === i + 1 ? "Next sentence" : `In ${g.k - i} sentences`}</div>` : ""}`
+    + g.ms.map(m => `<button class="shpr ${lvCls(m.lv)}${g.k !== i ? " ahead" : ""}" data-shp="${esc(m.p)}" data-si="${g.k}" title="Full explanation"><span class="glv">${esc(m.lv)}</span><b>${esc(m.p)}</b><span class="gmn">${esc(m.m || "")}</span></button>`).join("")).join("");
+  if (beside) {
+    const r = el.getClientRects()[0] || el.getBoundingClientRect();
+    p.style.left = (scrollX + t.right + 14) + "px"; p.style.top = (scrollY + r.top - 4) + "px"; p.style.width = Math.min(320, room) + "px";
+  } else p.style.left = p.style.top = p.style.width = "";
 }
 document.addEventListener("click", e => {
   const sh = e.target.closest("[data-sh]");
@@ -3479,7 +3501,7 @@ document.addEventListener("click", e => {
   const gp = e.target.closest("[data-shp]");
   if (gp) {                                   // the full explanation: the same pop-up as tapping the coloured word
     e.stopPropagation();
-    const el = shSent(), tok = el && [...el.querySelectorAll("[data-gp]")].find(t => t.dataset.gp.split("\u241e").includes(gp.dataset.shp));
+    const el = gp.dataset.si ? $("#s" + gp.dataset.si) : shSent(), tok = el && [...el.querySelectorAll("[data-gp]")].find(t => t.dataset.gp.split("\u241e").includes(gp.dataset.shp));
     if (tok) wordPop(tok); else goGrammar(gp.dataset.shp);
     return;
   }
