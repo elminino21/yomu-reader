@@ -5424,8 +5424,13 @@ def anki_sentence_add(b):
                         imgf = CFG.get("sentence_field_image") or next((f for f in fields_ if re.search(r"image|picture|screenshot|画像", f, re.I)), None)
                     except Exception:  # noqa: BLE001
                         imgf = None
+                    imgf = imgf or CFG.get("sentence_field_meaning")      # no picture field: it goes under the English
                     if imgf:
                         note["picture"] = [{"data": base64.b64encode(jpg).decode(), "fields": [imgf], "filename": f"yomu_{tag}.jpg"}]
+                srcline = str(clip.get("source") or "").strip()[:200]
+                mf = CFG.get("sentence_field_meaning")
+                if srcline and mf:      # where the line came from: series · episode · time
+                    fields[mf] = (fields.get(mf, "") + f'<div style="color:#888;font-size:.8em;margin-top:6px">🎬 {html.escape(srcline)}</div>')
     if CFG.get("sentence_audio_field") and b.get("audio", True) and not audio:
         try:
             import base64
@@ -6093,6 +6098,16 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 if nx:
                     media_prepare(nx)
                 return self.send(200, {"next": nx, "state": MEDIA_JOBS.get(nx)})
+            if sub == "/frame":        # 🎬 one still at t seconds (the Anki form's screenshot preview)
+                with db() as c:
+                    r = media_row(c, mid)
+                f = media_file(r) if r else None
+                if not f:
+                    return self.send(404, {"error": "file not ready"})
+                jpg = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{max(0.0, float(q.get('t') or 0)):.2f}", "-i", str(f),
+                                      "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2", "-c:v", "mjpeg", "-"],
+                                     capture_output=True, timeout=60).stdout
+                return self.send(200, jpg, "image/jpeg") if jpg else self.send(404, {"error": "no frame"})
             if sub == "/sub":
                 with db() as c:
                     r = media_row(c, mid)

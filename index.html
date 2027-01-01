@@ -276,6 +276,8 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 @media (max-width:900px){.mwrap,.mwrap.left{flex-wrap:wrap;flex-direction:row}.msplit{display:none}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
 .readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
+.afclip{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}.afclip img{width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;flex:none}
+.afclip .row{display:flex;gap:4px;align-items:center;margin-top:6px;flex-wrap:wrap}.afclip [data-nd]{padding:0 8px}
 .finask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:90;background:var(--pop);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px 16px;width:min(420px,calc(100vw - 32px));font-size:14px}
 .finask h3{margin:0 0 4px;font-size:18px}.finask .ft{color:var(--muted);margin:0 0 12px;overflow-wrap:anywhere}
 .finask .fb{display:flex;flex-direction:column;gap:8px}.finask .fb button{text-align:left;padding:10px 12px;line-height:1.35}
@@ -8300,12 +8302,11 @@ function sentenceMenu(i, el) {
       <button data-act="pin" title="Count everything up to this sentence as read and leave a pin here"><b>📍</b>Read up to here</button>
       <button data-act="save" title="Keep this sentence in ★ Saved"><b>★</b>Save</button>
       <button data-act="anki" title="Make a card for your sentence deck in Anki"><b>＋</b>Add to Anki</button>
-      <button data-act="confused" title="Save it as hard (★ Saved) and get help understanding it"><b>？</b>Didn't get it</button>
       <button data-act="ai" title="Talk about this sentence with the AI tutor: what it really says, grammar, examples, try your own (you can speak Japanese 🎤)"><b>🤖</b>Ask AI</button></div>`);
   p.style.padding = "4px";
   el.parentElement.classList.add("menuon");
   if (PV) {            // 🎬 a subtitle line: Play = the real line from the video; nothing to count as read or save to a text
-    p.querySelectorAll('[data-act="pin"], [data-act="save"], [data-act="confused"]').forEach(b => b.hidden = true);
+    p.querySelectorAll('[data-act="pin"], [data-act="save"]').forEach(b => b.hidden = true);
     p.querySelector('[data-act="play"]').title = "Hear this line again from the video (S)";
     p.querySelector('[data-act="play"]').onclick = () => { closePop(); pvPlayCue(i); };
   } else
@@ -8326,7 +8327,6 @@ function sentenceMenu(i, el) {
   p.querySelector('[data-act="save"]').onclick = () => save("saved");
   p.querySelector('[data-act="pin"]').onclick = () => { closePop(); readUpTo(i); };
   p.querySelector('[data-act="anki"]').onclick = e => { e.stopPropagation(); ankiSentence(i, el); };
-  p.querySelector('[data-act="confused"]').onclick = () => save("confused");
   p.querySelector('[data-act="tr"]').onclick = e => { e.stopPropagation(); showTranslation($("#s" + i), cur.sentences[i].text); };
 }
 
@@ -8335,6 +8335,10 @@ async function ankiSentence(i, el, word) {
   const text = cur.sentences[i].text;
   const p = placePop(el, `<div class="ankiform"><div class="ah">＋ Add to Anki <span class="hint" id="afDeck"></span></div>
     <div class="aftext" id="afText">${esc(text)}</div>
+    ${PV && cur.sentences[i]?.t1 != null ? `<div class="afclip"><img id="afShot" alt="screenshot of the scene">
+      <div><div class="hint" id="afSrc"></div>
+      <div class="row"><button id="afHear" title="Play exactly what goes on the card">▶ Hear the clip</button></div>
+      <div class="row hint">Start <button data-nd="t0:-0.3">−</button><button data-nd="t0:0.3">+</button> · End <button data-nd="t1:-0.3">−</button><button data-nd="t1:0.3">+</button> <span id="afLen"></span></div></div></div>` : ""}
     <label>Grammar point <select id="afPoint"><option value="">(looking…)</option></select></label>
     <label>Red part <input id="afHl" value="${esc(word || "")}" placeholder="the part to highlight, e.g. ずに済む"></label>
     <label>English <textarea id="afEn" rows="3" placeholder="translating…"></textarea></label>
@@ -8347,6 +8351,20 @@ async function ankiSentence(i, el, word) {
     $("#afText", p).innerHTML = hl && text.includes(hl) ? esc(text).replace(esc(hl), `<b class="red">${esc(hl)}</b>`) : esc(text);
   };
   $("#afHl", p).oninput = show; show();
+  // 🎬 the clip that goes on the card: the line's own timing (+ your subtitle offset); hear it and nudge the ends
+  const cue = PV && cur.sentences[i]?.t1 != null ? cur.sentences[i] : null;
+  const clip = cue ? {t0: cue.t0 + PV.offset, t1: cue.t1 + PV.offset} : null;
+  if (clip) {
+    const v = $("#vid"), fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    const src = () => `${PV.info.series}${PV.info.episode != null ? " · " + PV.info.title : ""} · ${fmt(clip.t0)}`;
+    const upd = () => { $("#afSrc", p).textContent = "🎬 " + src(); $("#afLen", p).textContent = `${(clip.t1 - clip.t0).toFixed(1)} s`;
+      $("#afShot", p).src = `/api/media/${PV.id}/frame?t=${((clip.t0 + clip.t1) / 2).toFixed(2)}`; };
+    upd(); clip.src = src;
+    p.querySelectorAll("[data-nd]").forEach(b => b.onclick = e => { e.stopPropagation(); const [k, d] = b.dataset.nd.split(":");
+      clip[k] = Math.max(0, clip[k] + +d); if (clip.t1 - clip.t0 < 0.4) clip[k] -= +d; upd(); });
+    $("#afHear", p).onclick = e => { e.stopPropagation(); if (!v) return; clearTimeout(PV.clipT);
+      v.currentTime = clip.t0; v.play(); PV.clipT = setTimeout(() => v.pause(), (clip.t1 - clip.t0 + 0.2) * 1000 / (v.playbackRate || 1)); };
+  }
   $("#afCancel", p).onclick = closePop;
   // in parallel: is it already in Anki? grammar points in it, English
   api("/api/anki/sentence?text=" + encodeURIComponent(text)).then(d => {
@@ -8368,10 +8386,10 @@ async function ankiSentence(i, el, word) {
     const b = $("#afAdd", p); b.disabled = true; b.textContent = "Adding…";
     try {
       const s = cur.sentences[i], bt = cur.sync && bookTime(i);
-      const clip = PV && s && s.t1 != null ? {media: PV.id, t0: s.t0 + PV.offset, t1: s.t1 + PV.offset}
+      const cl = clip ? {media: PV.id, t0: clip.t0, t1: clip.t1, source: clip.src()}
         : bt ? {book: cur.id, part: bt[0], t0: bt[1], t1: bt[2]} : null;
       const r = await api("/api/anki/sentence", {text, english: $("#afEn", p).value, point: $("#afPoint", p).value,
-        highlight: $("#afHl", p).value, force: !!b.dataset.force, ...(clip ? {clip} : {})});
+        highlight: $("#afHl", p).value, force: !!b.dataset.force, ...(cl ? {clip: cl} : {})});
       closePop(); toast(`＋ Card added to ${r.deck.split("::").pop()}${r.audio === "voice" ? (PV ? " · 🎙 with the real line and a screenshot" : " · 🎙 with the narrator's voice") : r.audio ? " · 🔊 with audio" : ""}${r.tags.length ? " · " + r.tags.join(", ") : ""}`);
     } catch (e) { b.disabled = false; b.textContent = "Add card"; $("#afWarn", p).textContent = e.message.replace(/^Anki: /, ""); }
   };
