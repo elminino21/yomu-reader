@@ -276,6 +276,7 @@ details.hist summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;ali
 @media (max-width:900px){.mwrap,.mwrap.left{flex-wrap:wrap;flex-direction:row}.msplit{display:none}.mstage{width:100%}.mwrap .mtext{min-width:0;flex-basis:100%}.mtext{position:static;max-height:none;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}}
 .readbanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid color-mix(in srgb,var(--kn) 45%,var(--line));background:color-mix(in srgb,var(--kn) 10%,var(--panel));border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:13px}
 .readbanner .ck{color:var(--kn);font-weight:700;font-size:16px}.readbanner .sp{flex:1}
+.subgram button{color:var(--muted)}.subgram button.on{color:var(--c,var(--fg));border-color:var(--c,var(--fg));font-weight:600}
 .afclip{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}.afclip img{width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;flex:none}
 .afclip .row{display:flex;gap:4px;align-items:center;margin-top:6px;flex-wrap:wrap}.afclip [data-nd]{padding:0 8px}
 .finask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:90;background:var(--pop);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px 16px;width:min(420px,calc(100vw - 32px));font-size:14px}
@@ -7761,11 +7762,19 @@ async function playMedia(id, autoplay) {
       <button id="subRep" title="Hear the current line again (S)">↺ Line</button>
       <button id="subEach" title="Pause after every line, so you can read it and look words up (press play to go on)">⏸ Each line</button>
       <button id="subShadow" title="Shadowing: after each line the video pauses long enough for you to say it out loud, then goes on">🗣 Shadow</button>
+      <span class="zoom subgram" title="文 Grammar colours on the subtitles (the same switches as in your books)">文${["N1", "N2", "N3", "N4"].map(l => `<button data-sg="${l}" style="--c:var(--g-n${l[1]})">${l}</button>`).join("")}<button data-sg="paused" title="Also colour the points you paused in Anki (the N3–N5 batch)">⏸ paused</button></span>
       <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
       <button id="subList" title="All lines; click one to jump there">☰ All lines</button>
       <button id="pFs" title="Full screen with the subtitles on the picture (F, or double-click the video)">⛶ Full screen</button></div>
     <div id="cueList" class="sublist" hidden></div></div>`;
   applySubFs();
+  subGramBtns();
+  document.querySelectorAll(".subgram [data-sg]").forEach(b => b.onclick = () => {
+    const k = b.dataset.sg;
+    if (k === "paused") store.set("subGramPaused", !store.get("subGramPaused", false));
+    else setDisp("show" + k, !lvOn(k));
+    subGramBtns(); PV.cueI = -2; onTime();
+  });
   $("#pBack").onclick = () => showWatch(e.series);
   $("#pPrev").onclick = () => e.prev && playMedia(e.prev, true);
   $("#pNext").onclick = () => e.next && playMedia(e.next, true);
@@ -8664,7 +8673,10 @@ function applySubMarks() {
   const sEl = PV && GMK.d && GMK.key?.startsWith("m") && $("#subLine .s"); if (!sEl) return;
   if (!showN1 && !showN2 && !showN3 && !showN4) return;
   const ms = GMK.d.marks?.[sEl.dataset.i]; if (!ms) return;
-  markSentence(sEl, ms, new Set([...(GMK.d.known || []), ...(GMK.d.paused || [])]));
+  markSentence(sEl, ms, new Set([...(GMK.d.known || []), ...(store.get("subGramPaused", false) ? [] : GMK.d.paused || [])]));
+}
+function subGramBtns() {
+  document.querySelectorAll(".subgram [data-sg]").forEach(b => b.classList.toggle("on", b.dataset.sg === "paused" ? store.get("subGramPaused", false) : lvOn(b.dataset.sg)));
 }
 function markSentence(sEl, ms, known) {
   {
