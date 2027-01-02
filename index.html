@@ -625,6 +625,8 @@ a{color:var(--accent)}
 .pop .rd{color:var(--muted)}
 .pop .why{font-size:12px;color:var(--muted);margin:4px 0 8px}
 .pop .why.k{color:var(--known)}
+.pop .krev{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:-4px 0 8px}.pop .krev b{color:var(--fg)}
+.pop .krev .kreset{font-size:12px;padding:2px 9px;border-radius:999px}
 .defs{margin:8px 0 2px;border-top:1px solid var(--line);padding-top:8px;max-height:260px;overflow:auto}
 .defs .ent+.ent{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
 .defs .hw{font:600 15px "Hiragino Mincho ProN",serif}.defs .hw small{font:400 12px -apple-system,sans-serif;color:var(--muted);margin-left:6px}
@@ -9403,6 +9405,7 @@ function renderKanji(p, d, kEl) {
       <div class="kinfo">
         <div class="kkw">${esc(d.keyword || "")}</div>
         <div class="why ${d.status === "studied" ? "k" : ""}">${label}${d.jlpt ? ` <span class="kjlpt lv${esc(d.jlpt.replace(/^N?/, ""))}" title="JLPT level of this kanji">JLPT ${esc(d.jlpt.replace(/^N?/, "N"))}</span>` : ""}${d.nstrokes ? ` · ${esc(d.nstrokes)} strokes` : ""}</div>
+        ${d.nid && d.status !== "missing" ? `<div class="krev" hidden></div>` : ""}
         ${d.on || d.kun ? `<div class="rd">音 ${esc(d.on || "–")}<br>訓 ${esc(d.kun || "–")}</div>` : ""}
       </div>
       <button class="kexp" title="${kanjiBig ? "Smaller" : "Expand"}">${kanjiBig ? "⤡" : "⤢"}</button>
@@ -9443,7 +9446,26 @@ function renderKanji(p, d, kEl) {
     } catch (err) { toast(err.message); }
   });
   if ((d.strokes || []).length) drawKanji(p, d.strokes);
+  kanjiRevs(p, d);
   placeKanji(p, kEl);
+}
+
+// 🔁 how many times you've reviewed this kanji in Anki, with ↺ Reset when it feels new again
+async function kanjiRevs(p, d) {
+  const el = p.querySelector(".krev"); if (!el) return;
+  let r; try { r = await api("/api/kanji/reviews?nid=" + d.nid); } catch { return; }
+  if (!r.cards || !p.isConnected) return;
+  const ivl = r.interval >= 60 ? `${Math.round(r.interval / 30)} months` : r.interval >= 2 ? `${r.interval} days` : r.interval ? "1 day" : "";
+  el.hidden = false;
+  el.innerHTML = `<span title="Anki reviews of this kanji's card">🔁 Reviewed <b>${r.reps}×</b>${r.lapses ? ` · forgot ${r.lapses}×` : ""}${r.learning ? " · learning" : ivl ? ` · next gap ${ivl}` : ""}${r.last ? ` · last ${esc(r.last)}` : ""}</span>
+    <button class="kreset" title="Feels new? Anki forgets this card: it becomes a new card again, back in its place in your deck order, so it's one of your next new kanji">↺ Reset</button>`;
+  el.querySelector(".kreset").onclick = async e => {
+    e.stopPropagation();
+    if (!confirm(`↺ Reset ${d.k} in Anki?\nIts card becomes new again (you've reviewed it ${r.reps}×) and comes back as one of your next new kanji. Nothing else changes.`)) return;
+    try { const x = await api("/api/kanji/reset", {nid: d.nid, k: d.k});
+      el.innerHTML = `<span>↺ Reset: ${d.k} is a new card again${x.cards > 1 ? ` (${x.cards} cards)` : ""}</span>`; toast(`↺ ${d.k} will come back as a new kanji`); }
+    catch (err) { toast(err.message); }
+  };
 }
 
 // Same drawing as the 🈁 Kanji cards (_kanji.js): KanjiVG paths on a 109-unit square, round brush,

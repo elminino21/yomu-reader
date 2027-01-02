@@ -140,7 +140,7 @@ DEFAULT_CONFIG = {
 ANKI_ALLOWED = {"version", "findNotes", "findCards", "notesInfo", "cardsInfo", "guiBrowse",
                 "setDueDate", "unsuspend", "addNote", "getReviewsOfCards",
                 "retrieveMediaFile",   # read-only: a note's [sound:…] file for the grammar page
-                "forgetCards",         # grammar page "↺ Reset (learn again)": only that point's cards, you confirm
+                "forgetCards",         # "↺ Reset (learn again)" on the grammar page and the kanji pop-up: only those cards, you confirm
                 "cardsToNotes", "addTags",   # ✓ I know it: tag the kanji note reader-known
                 "deckNames",           # read-only: the sentence deck's level subdecks (::N1 … ::N5, ::Other)
                 "cardReviews",         # read-only: 🃏 Anki sentence cards reviewed per day (exam plan, shown as extra)
@@ -5611,6 +5611,39 @@ def _kanji_card(k):
             "parts": parts, "mnemonics": mn[:4], "nid": ids[0]}
 
 
+def kanji_reviews(nid):
+    """Your Anki history for one kanji note (fresh, never cached): times reviewed, times forgotten, current interval.
+    Suspended and not-yet-started cards (the writing card) are left out."""
+    info = anki("cardsInfo", _timeout=4, cards=anki("findCards", _timeout=4, query=f"nid:{int(nid)}"))
+    live = [c for c in info if c["queue"] != -1 and c["type"] != 0]
+    last = 0
+    if live:
+        try:
+            revs = anki("getReviewsOfCards", _timeout=4, cards=[str(c["cardId"]) for c in live])
+            last = max((r["id"] for v in revs.values() for r in v), default=0)
+        except (OSError, TimeoutError, RuntimeError):
+            pass
+    return {"cards": len(live), "reps": sum(c["reps"] for c in live), "lapses": sum(c["lapses"] for c in live),
+            "interval": max((c["interval"] for c in live), default=0),
+            "learning": any(c["type"] in (1, 3) for c in live),
+            "last": time.strftime("%Y-%m-%d", time.localtime(last / 1000)) if last else None}
+
+
+def kanji_reset(nid, k=""):
+    """↺ Reset: this kanji's started cards become new again (Anki's Forget). With Anki's default "restore original
+    position" it goes back to its place in the deck order, so it's one of the next new kanji you learn."""
+    info = anki("cardsInfo", cards=anki("findCards", query=f"nid:{int(nid)}"))
+    ids = [c["cardId"] for c in info if c["queue"] != -1 and c["type"] != 0]
+    if ids:
+        if os.environ.get("YOMU_ANKI_DRY_WRITES"):
+            with open(DATA / "anki_dry_writes.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({"ts": time.time(), "action": "forgetCards", "params": {"cards": ids}}) + "\n")
+        else:
+            anki("forgetCards", cards=ids)
+    _KDET.pop(k, None)
+    return {"ok": True, "cards": len(ids)}
+
+
 def dict_kanji(k):
     """Meaning and readings for a kanji that isn't in your deck (YomiLens' offline dictionary)."""
     try:
@@ -6918,6 +6951,11 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                 return self.send(200, kanji_add(kk))
             except Exception as ex:  # noqa: BLE001
                 return self.send(502, {"error": f"Anki: {ex}"})
+        if p == "/api/kanji/reviews":
+            return self.send(200, kanji_reviews(int(q["nid"])))
+        if p == "/api/kanji/reset" and method == "POST":
+            b = self.body()
+            return self.send(200, kanji_reset(int(b["nid"]), str(b.get("k") or "")[:2]))
         if p == "/api/kanji":
             return self.send(200, kanji_detail(q["k"]))
         if p == "/api/open_note":
