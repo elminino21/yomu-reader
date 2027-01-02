@@ -834,6 +834,27 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .dsent .src{font-size:12px;color:var(--muted);margin-top:2px}
 .dchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.dchips button{font-size:16px}
 .s.dflash{background:var(--hl-strong);transition:background 1.5s}
+#dictPop{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);z-index:45;background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.35);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .18s ease}
+#dictPop.on{transform:none}
+#dictPop .dph{display:flex;align-items:center;gap:8px;padding:10px 12px 6px 16px}#dictPop .dph .sp{flex:1}
+#dictPop .dpb{flex:1;overflow:auto;padding:0 16px 24px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#dictPop .dgrid{grid-template-columns:1fr;gap:12px}#dictPop .dcard{margin-top:0!important;padding:12px 14px}
+#dictPop .dword{font-size:34px}#dictPop .dsearch input{font-size:18px;padding:8px 12px}
+#dictPop .dli{grid-template-columns:auto auto minmax(0,1fr) auto}
+.dgrid.deng{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.dent{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:16px;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+.dent:last-child{border-bottom:0}.dent:hover{background:var(--hl)}
+.dew .t{font-size:30px;line-height:1.3;display:block}.dew rt{font-size:.4em;color:var(--muted)}
+.dtg{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;align-items:center}.dtg .dstate{font-size:12px;padding:1px 8px}
+.dcom{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--kn-bg);color:var(--kn);border:1px solid var(--kn-faint)}
+.dem .dsense{margin:2px 0 0}.dem .dsense b{color:var(--accent);font-weight:600}.dem .dtags{margin-bottom:2px}
+@media (max-width:820px){.dgrid.deng{grid-template-columns:1fr}}
+#dictPop .dgrid.deng{grid-template-columns:1fr}#dictPop .dent{grid-template-columns:1fr;gap:4px}#dictPop .dew{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#dictPop .dtg{margin:0}
+.deng .dk,#dictPop .dk{display:grid;grid-template-columns:40px minmax(0,1fr) auto;column-gap:10px;row-gap:4px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.deng .dk:last-child,#dictPop .dk:last-child{border-bottom:0}
+.deng .dk b,#dictPop .dk b{grid-row:span 2}.deng .dk .m{grid-column:2/4}.deng .dk .ks{grid-column:2;justify-self:start}.deng .dk button{grid-column:3}
+#dictPop .dk .m{grid-column:2/4}#dictPop .dk .ks{grid-column:2;justify-self:start}#dictPop .dk button{grid-column:3}
+@media (max-width:560px){.dent{grid-template-columns:1fr;gap:4px}.dew{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dtg{margin:0}}
 #wordsView{max-width:1400px;margin:0 auto;padding:8px 16px 24px;display:flex;flex-direction:column;min-height:calc(100vh - 70px)}
 .wvbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:14px}.wvbar .sp{flex:1}
 .wvbar input[type=number]{width:70px}.wvchip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2989,40 +3010,86 @@ async function phoneLibPanel() {
 const WV = {books: null, sel: store.get("wvSel", null), top: store.get("wvTop", 50), all: [], list: [], k: 0, undo: [], snd: new Map(), audio: null,
   mode: "list", off: new Set()};      // off = words you unticked in the list (not practised this time)
 // ------------------------------------------------------------ 📖 Dictionary page
-const DV = {q: "", d: null, t: null, seq: 0};
+const DV = {q: "", d: null, t: null, seq: 0, root: null};
 const dictRecent = () => store.get("dictRecent", []);
-function showDict(q) {
-  plStopWatch(); leaveViews();
-  $("#view").innerHTML = `<div id="dictView">
-    <div class="dsearch"><input type="search" id="dq" placeholder="Paste or type a word, a sentence, or English…" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja">
+const d$ = sel => (DV.root || document).querySelector(sel);
+const dictSearchHTML = () => `<div class="dsearch"><input type="search" id="dq" placeholder="Paste or type a word, a sentence, or English…" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja">
       <button id="dpaste" title="Paste what you copied and look it up">📋 Paste</button></div>
-    <div class="drecent" id="drecent"></div><div id="dres"></div></div>`;
-  const inp = $("#dq");
+    <div class="drecent" id="drecent"></div><div id="dres"></div>`;
+function showDict(q) {
+  dictPopClose();
+  plStopWatch(); leaveViews();
+  $("#view").innerHTML = `<div id="dictView">${dictSearchHTML()}</div>`;
+  DV.root = $("#dictView"); DV.q = ""; DV.d = null;
+  dictBind();
+  if (q) { d$("#dq").value = q; dictGo(q, true); } else { history.replaceState(null, "", "#dict"); d$("#dq").focus(); }
+}
+// 📖 side panel: the same dictionary next to what you're reading or watching (D key or the 📖 buttons)
+function dictPopOpen(q) {
+  if ($("#dictView")) { const i = $("#dictView #dq"); if (q) { i.value = q; dictGo(q, true); } i.focus(); i.select(); return; }
+  q = (q ?? String(getSelection() || "")).trim().slice(0, 60);
+  let p = $("#dictPop");
+  if (!p) {
+    p = document.createElement("aside"); p.id = "dictPop";
+    p.innerHTML = `<div class="dph"><b>📖 Dictionary</b><span class="sp"></span>
+        <button id="dpFull" title="Open the whole Dictionary page (leaves what you're reading; your place is kept)">⤢ Full page</button>
+        <button id="dpX" title="Close (Esc)">✕</button></div><div class="dpb">${dictSearchHTML()}</div>`;
+    (document.fullscreenElement || document.body).appendChild(p);
+    p.querySelector("#dpX").onclick = dictPopClose;
+    p.querySelector("#dpFull").onclick = () => { const v = p.querySelector("#dq").value.trim(); dictPopClose(); showDict(v); };
+    p.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); dictPopClose(); } });
+    DV.root = p; DV.q = ""; DV.d = null; dictBind();
+  }
+  DV.root = p; closePop?.();
+  const inp = p.querySelector("#dq");
+  if (q) { inp.value = q; dictGo(q, true); } else if (!inp.value) dictRecentDraw();
+  requestAnimationFrame(() => { p.classList.add("on"); inp.focus(); inp.select(); });
+}
+function dictPopClose() { const p = $("#dictPop"); if (!p) return; p.remove(); if (DV.root === p) { DV.root = null; DV.q = ""; DV.d = null; DV.seq++; } }
+function dictBind() {
+  const inp = d$("#dq");
   inp.oninput = () => { clearTimeout(DV.t); DV.t = setTimeout(() => dictGo(inp.value), 350); };
   inp.onkeydown = e => { if (e.key === "Enter") { clearTimeout(DV.t); dictGo(inp.value, true); } };
-  $("#dpaste").onclick = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (t) { inp.value = t; dictGo(t, true); } } catch { toast("Paste with ⌘V / long-press: the browser didn't allow reading the clipboard"); inp.focus(); } };
+  d$("#dpaste").onclick = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (t) { inp.value = t; dictGo(t, true); } } catch { toast("Paste with ⌘V / long-press: the browser didn't allow reading the clipboard"); inp.focus(); } };
   dictRecentDraw();
-  if (q) { inp.value = q; dictGo(q, true); } else { history.replaceState(null, "", "#dict"); inp.focus(); }
 }
 function dictRecentDraw() {
-  const box = $("#drecent"); if (!box) return;
+  const box = d$("#drecent"); if (!box) return;
   box.innerHTML = dictRecent().map(w => `<a href="#" data-dq="${esc(w)}">${esc(w)}</a>`).join("");
 }
 async function dictGo(q, remember) {
-  q = (q || "").trim().slice(0, 60); const res = $("#dres"); if (!res) return;
+  q = (q || "").trim().slice(0, 60); const res = d$("#dres"); if (!res) return;
   if (!q) { res.innerHTML = ""; return; }
   if (q === DV.q && DV.d && !remember) return;
   const seq = ++DV.seq; DV.q = q;
-  history.replaceState(null, "", "#dict=" + encodeURIComponent(q));
-  if ($("#dq") && $("#dq").value.trim() !== q) $("#dq").value = q;
+  if (DV.root?.id === "dictView") history.replaceState(null, "", "#dict=" + encodeURIComponent(q));
+  if (d$("#dq") && d$("#dq").value.trim() !== q) d$("#dq").value = q;
   res.innerHTML = loadingHTML();
   let d; try { d = await api("/api/dict?q=" + encodeURIComponent(q)); } catch (e) { res.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   if (seq !== DV.seq) return;
   DV.d = d;
   if (remember && (d.results?.length || d.entries?.length)) { store.set("dictRecent", [q, ...dictRecent().filter(x => x !== q)].slice(0, 14)); dictRecentDraw(); }
   if (d.english) {
-    res.innerHTML = d.results.length ? `<div class="dcard"><h3>Japanese for “${esc(q)}”</h3><div class="dlist">${d.results.map(dictRow).join("")}</div></div>`
-      : `<p class="empty">No Japanese word found for “${esc(q)}”.</p>`;
+    if (!d.results.length) { res.innerHTML = `<p class="empty">No Japanese word found for “${esc(q)}”.</p>`; return; }
+    // Jisho-style: every match with its reading, level, whether you know it and its meanings; the kanji on the side
+    const hi = x => esc(x).replace(new RegExp(`(?<![a-z])(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![a-z])`, "gi"), "<b>$1</b>");
+    const entry = r => {
+      const rb = r.reading && r.reading !== r.term && /[\u4e00-\u9fff]/.test(r.term) ? `<ruby>${esc(r.term)}<rt>${esc(r.reading)}</rt></ruby>` : esc(r.term);
+      return `<div class="dent" data-dq="${esc(r.term)}" title="Open ${esc(r.term)}: kanji, sentences in your books, mark it known">
+        <div class="dew"><span class="t" lang="ja">${rb}</span>
+          <div class="dtg">${r.common ? `<span class="dcom">common</span>` : ""}${r.lv ? `<span class="lvb${LVN[r.lv] >= 3 ? " easy" : ""}">${esc(r.lv)}</span>` : ""}
+            ${r.manual === "learning" ? `<span class="dstate learning">🎯 learning</span>` : r.known ? `<span class="dstate known">✓ known</span>` : ""}</div></div>
+        <div class="dem">${r.tags?.length ? `<div class="dtags">${esc(r.tags.join(", "))}</div>` : ""}
+          <ol class="dsense">${r.senses.map(x => `<li>${hi(x)}</li>`).join("")}</ol></div></div>`;
+    };
+    const kan = d.kanji?.length ? `<div class="dcard"><h3>Kanji</h3><div class="dkanji">${d.kanji.map(k => `<div class="dk">
+        <b lang="ja" data-dk="${esc(k.k)}" data-k="${esc(k.k)}" title="Open the kanji">${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}${k.lv ? `<small>JLPT ${esc(k.lv)}</small>` : ""}</span>
+        <span class="ks ${k.status}">${{studied: "✓ studied", new: "new", suspended: "suspended", missing: "not in deck"}[k.status] || k.status}</span>
+        ${k.status !== "studied" ? `<button data-dkadd="${esc(k.k)}" title="${k.status === "missing" ? "Create its card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ Today</button>` : ""}</div>`).join("")}</div></div>` : "";
+    res.innerHTML = `<div class="dgrid deng"><div><div class="dcard"><h3>Words — ${d.results.length} found for “${esc(q)}”</h3>${d.results.map(entry).join("")}</div></div><div>${kan}</div></div>`;
+    res.querySelectorAll("[data-dk]").forEach(b => b.onclick = e => { e.stopPropagation(); kanjiPop(b); });
+    res.querySelectorAll("[data-dkadd]").forEach(b => b.onclick = async e => { e.stopPropagation(); b.disabled = true;
+      try { const r = await api("/api/kanji/add", {k: b.dataset.dkadd}); if (r.error) throw new Error(r.error); b.textContent = "✓ Due today"; toast(`${b.dataset.dkadd}: in today's kanji reviews`); } catch (er) { b.disabled = false; toast("⚠ " + er.message); } });
     return;
   }
   const e0 = d.entries[0];
@@ -3055,17 +3122,17 @@ async function dictGo(q, remember) {
       <div class="dcard"><h3>In your books</h3><div id="dsents">${loadingHTML()}</div></div>
       ${d.contains.length ? `<div class="dcard" style="margin-top:16px"><h3>Words with ${esc(d.term)}</h3><div class="dlist">${d.contains.map(dictRow).join("")}</div></div>` : ""}
     </div></div>`;
-  $("#dsay").onclick = e => sayWord(e.currentTarget, d.term, d.reading || "");
+  d$("#dsay").onclick = e => sayWord(e.currentTarget, d.term, d.reading || "");
   res.querySelectorAll("[data-dst]").forEach(b => b.onclick = async () => {
     const st = b.dataset.dst; await api("/api/word", st ? {word: d.norm, state: st} : {word: d.norm});
     toast(st === "known" ? `✓ ${d.term}: known` : st === "learning" ? `🎯 ${d.term}: learning` : `${d.term}: automatic`); DV.d = null; dictGo(q);
   });
-  $("#dwords").onclick = () => { const first = d.kanji[0]?.k; if (first) dictGo(first, true); };
+  d$("#dwords").onclick = () => { const first = d.kanji[0]?.k; if (first) dictGo(first, true); };
   res.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => kanjiPop(b));
   const addK = async k => { const r = await api("/api/kanji/add", {k}); if (r.error) throw new Error(r.error); return r; };
   res.querySelectorAll("[data-dkadd]").forEach(b => b.onclick = async () => {
     b.disabled = true; try { await addK(b.dataset.dkadd); b.textContent = "✓ Due today"; toast(`${b.dataset.dkadd}: in today's kanji reviews`); } catch (e) { b.disabled = false; toast("⚠ " + e.message); } });
-  $("#dkall")?.addEventListener("click", async e => { const btn = e.currentTarget; btn.disabled = true; let n = 0;
+  d$("#dkall")?.addEventListener("click", async e => { const btn = e.currentTarget; btn.disabled = true; let n = 0;
     for (const k of addable) { try { await addK(k.k); n++; const b = res.querySelector(`[data-dkadd="${k.k}"]`); if (b) { b.disabled = true; b.textContent = "✓ Due today"; } } catch (er) { toast("⚠ " + er.message); } }
     btn.textContent = `✓ ${n} added to today's reviews`; });
   dictSentences(d, seq);
@@ -3076,18 +3143,29 @@ function dictRow(r) {
 }
 async function dictSentences(d, seq) {
   let r; try { r = await api(`/api/dict/sentences?q=${encodeURIComponent(d.term)}&norm=${encodeURIComponent(d.norm || "")}`); } catch { r = {sentences: []}; }
-  const box = $("#dsents"); if (!box || seq !== DV.seq) return;
+  const box = d$("#dsents"); if (!box || seq !== DV.seq) return;
   const mark = (x, hit) => { const i = x.indexOf(hit); return i < 0 ? esc(x) : esc(x.slice(0, i)) + `<mark>${esc(hit)}</mark>` + esc(x.slice(i + hit.length)); };
   box.innerHTML = r.sentences.length ? r.sentences.map(s => `<div class="dsent" data-tid="${s.tid}" data-ch="${s.ch}" data-i="${s.i}" title="Open the book at this sentence">
       <div class="x" lang="ja">${mark(s.text, s.hit)}</div><div class="src">${s.kind === "manga" ? "📕" : "📖"} ${esc(s.title)}</div></div>`).join("")
     + (r.sentences.length >= 40 ? `<p class="hint">First 40 (up to 4 per book, the ones you're reading first).</p>` : "")
     : `<p class="empty">Not found in your books yet.</p>`;
   box.querySelectorAll(".dsent").forEach(el => el.onclick = async () => {
+    dictPopClose();
     await openText(+el.dataset.tid, false, +el.dataset.ch);
     setTimeout(() => { const s = $("#s" + el.dataset.i); if (s) { s.scrollIntoView({block: "center"}); s.classList.add("dflash"); setTimeout(() => s.classList.remove("dflash"), 2500); } }, 450);
   });
 }
-document.addEventListener("click", e => { const a = e.target.closest("#dictView [data-dq]"); if (a) { e.preventDefault(); e.stopPropagation(); dictGo(a.dataset.dq, true); scrollTo(0, 0); } }, true);
+document.addEventListener("click", e => { const a = e.target.closest("#dictView [data-dq], #dictPop [data-dq]"); if (!a) return;
+  e.preventDefault(); e.stopPropagation(); DV.root = a.closest("#dictView, #dictPop"); dictGo(a.dataset.dq, true);
+  if (DV.root.id === "dictPop") DV.root.querySelector(".dpb").scrollTop = 0; else scrollTo(0, 0); }, true);
+document.addEventListener("mousedown", e => { if (e.target.closest("#dictPopBtn, #subDict")) e.preventDefault(); }, true);   // keep the text selection
+document.addEventListener("click", e => { const b = e.target.closest("#dictPopBtn, #subDict"); if (!b) return;
+  if (b.id === "subDict") { const v = document.querySelector("#pStage video, video"); v?.pause(); }
+  dictPopOpen(); });
+// D: open the 📖 side panel (with the selected text, if any)
+addEventListener("keydown", e => {
+  if ((e.key === "d" || e.key === "D") && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); dictPopOpen(); }
+});
 
 async function showWords(tids) {
   plStopWatch(); leaveViews(); history.replaceState(null, "", "#words");
@@ -4878,6 +4956,7 @@ function renderText() {
       <button id="topBtn" class="ftop" title="Back to the top of the ${book ? "chapter" : "text"}">⬆ Top</button>
       <span id="stats">${statsText(st)}</span><span class="sp"></span>
       <span class="zoom" title="Text size (also: + and − keys)"><button id="zOut" title="Smaller text (− key)">A−</button><span id="zVal"></span><button id="zIn" title="Bigger text (+ key)">A+</button></span>
+      <button id="dictPopBtn" title="📖 Dictionary next to the text: look anything up without leaving (D key; select text first to look it up)">📖</button>
       <button id="ukBtn" title="Tint kanji you haven't studied">${showUk ? "◐ tint on" : "◯ tint off"}</button>
       <button id="jlBtn" title="Dotted underline: words up to ${jlLevel} you haven't marked known">┅ ${jlLevel} words ${showJL ? "on" : "off"}</button>
       ${(d.lang || "ja") === "ja" ? `<span class="gmsw">文<button id="gramN2" class="${showN2 ? "on" : ""}" title="Colour N2 grammar purple in the text (tap a coloured word to switch off one point)">N2</button><button id="gramN1" class="g1${showN1 ? " on" : ""}" title="Colour N1 grammar red in the text">N1</button><button id="gramN3" class="g3${showN3 ? " on" : ""}" title="Colour N3 grammar blue in the text">N3</button><button id="gramN4" class="g4${showN4 ? " on" : ""}" title="Colour N4 grammar green in the text (points you paused as known in Anki stay plain)">N4</button></span>` : ""}
@@ -7894,6 +7973,7 @@ async function playMedia(id, autoplay) {
       <span class="zoom subgram" title="文 Grammar colours on the subtitles (the same switches as in your books)">文${["N1", "N2", "N3", "N4"].map(l => `<button data-sg="${l}" style="--c:var(--g-n${l[1]})">${l}</button>`).join("")}<button data-sg="paused" title="Also colour the points you paused in Anki (the N3–N5 batch)">⏸ paused</button></span>
       <span class="zoom" title="Subtitle size"><button id="sfOut">A−</button><button id="sfIn">A+</button></span>
       <button id="subList" title="All lines; click one to jump there">☰ All lines</button>
+      <button id="subDict" title="📖 Dictionary next to the video (D key); pauses the video">📖</button>
       <button id="subWords" title="How much of this episode you know (words · kanji) and the words worth learning before you watch">📝 Words</button>
       <button id="pFs" title="Full screen with the subtitles on the picture (F, or double-click the video)">⛶ Full screen</button></div>
     <div id="cueList" class="sublist" hidden></div></div>`;
@@ -8722,13 +8802,6 @@ function bindSay(p, t) {
   // dictionary form (聞く, not 聞い): the reading is worked out by the helper unless the word is kana
   const w = t.kana ? (t.d || t.s) : (t.d || t.w || t.s);
   p.querySelector("[data-say]")?.addEventListener("click", e => { e.stopPropagation(); sayWord(e.currentTarget, w, t.kana ? w : ""); });
-  // 📖 the whole picture in the Dictionary page: its kanji, other words with it, where else it shows up in your books
-  const sb = p.querySelector("[data-say]");
-  if (sb && !p.querySelector(".dictgo")) {
-    const a = document.createElement("button"); a.className = "say dictgo"; a.title = "Open in the Dictionary (kanji, more words with it, sentences in your books)"; a.textContent = "📖";
-    a.onclick = e => { e.stopPropagation(); closePop(); flushPos?.(); showDict(w); };
-    sb.after(a);
-  }
 }
 
 async function setName(t, isName, scope) {

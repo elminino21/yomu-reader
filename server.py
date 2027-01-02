@@ -2420,19 +2420,33 @@ def dict_lookup(q):
     con, sid = dict_con(), _jitendex_id()
     if not _JA_CH.search(q):                          # English → Japanese: senses that contain the word
         like = f"%{q}%"
-        rows = con.execute("SELECT term, reading, gloss FROM term WHERE source_id=? AND gloss LIKE ? LIMIT 1500", (sid, like)).fetchall()
         pat, hits = re.compile(rf"(?<![a-z]){re.escape(q.lower())}(?![a-z])"), {}
+        rows, parsed = con.execute("SELECT term, reading, gloss FROM term WHERE source_id=? AND gloss LIKE ?", (sid, like)), 0
         for term, rd, g in rows:
-            _t, senses, _e, prio = parse_gloss(g)
+            if not pat.search(g.lower()):             # "eat" inside great / seat: skip before parsing
+                continue
+            parsed += 1
+            if parsed > 4000:
+                break
+            tags, senses, _e, prio = parse_gloss(g)
             for n, sense in enumerate(senses[:4]):
                 parts = [x.strip().lower() for x in re.split(r"[;,]", sense)]
                 if pat.search(sense.lower()):
                     pos = parts.index(q.lower()) if q.lower() in parts else 9
-                    score = (0 if pos < 9 else 1, 0 if prio else 1, 0 if jlpt_of(term) else 1, n, pos, len(term))
+                    lvw = jlpt_of(term); score = (0 if pos < 9 else 1, 0 if prio else 1, 5 - int(lvw[1]) if lvw else 5, n, pos, len(term))
                     if term not in hits or score < hits[term][0]:
-                        hits[term] = (score, {"term": term, "reading": hira(rd or ""), "m": "; ".join(senses[:2])[:140], "common": prio})
+                        hits[term] = (score, {"term": term, "reading": hira(rd or ""), "m": "; ".join(senses[:2])[:140], "common": prio,
+                                              "senses": senses[:5], "tags": tags[:4], "hit": n})
                     break
-        return {"q": q, "english": True, "results": [h[1] for h in sorted(hits.values(), key=lambda x: x[0])[:40]]}
+        res = [h[1] for h in sorted(hits.values(), key=lambda x: x[0])[:40]]
+        # Jisho-style: each result with its level and whether you know it; the kanji of the top results on the side
+        manual, confirms = manual_words(), confirms_map()
+        for r in res:
+            r["lv"] = jlpt_of(r["term"]) or ""
+            st = word_state(r["term"], r["term"], manual, confirms)
+            r["known"], r["manual"] = bool(st.get("known")), manual.get(r["term"])
+        ks = list(dict.fromkeys(ch for r in res[:12] for ch in r["term"] if "\u4e00" <= ch <= "\u9fff"))[:16]
+        return {"q": q, "english": True, "results": res, "kanji": [_kanji_row(k) for k in ks]}
     with TOK_LOCK:
         ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(q, SplitMode.C)]
     content = [m for m in ms if m[4][0] in CONTENT_POS]
