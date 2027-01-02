@@ -6690,7 +6690,7 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/practice/answer" and method == "POST":
             b = self.body()
             with db() as c:
-                return self.send(200, practice.answer(c, DATA, b.get("id", ""), b.get("choice", 0), b.get("ms", 0)))
+                return self.send(200, practice.answer(c, DATA, b.get("id", ""), b.get("choice", 0), b.get("ms", 0), b.get("sure", 2)))
         if p == "/api/practice/more" and method == "POST":   # ＋ more questions on a point you keep missing
             try:
                 return self.send(200, practice_more(self.body().get("f", "")))

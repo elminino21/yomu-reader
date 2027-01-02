@@ -853,6 +853,9 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .pqopts.col .pqo{font-size:16px;line-height:1.6}
 .pqo.ok{border-color:var(--kn);background:var(--kn-bg);color:var(--kn)}.pqo.bad{border-color:#d9534f;background:color-mix(in srgb,#d9534f 14%,transparent);color:#e7827f}
 .pqo:disabled{opacity:1;cursor:default}
+.pqsure{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pqsure button{font-size:14px;padding:5px 12px;border-radius:999px}
+.pqguess.on{border-color:#e0b85f;background:color-mix(in srgb,#e0b85f 16%,transparent);color:#e0b85f}.pqsure button:disabled{opacity:.45}
+.pqv.guess{color:#e0b85f}
 .pqfb:not(:empty){margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 .pqv{font-weight:700;font-size:17px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pqv.ok{color:var(--kn)}.pqv.bad{color:#e7827f}.pqwhy{margin:6px 0;font-size:15px;color:var(--muted)}
 .pqacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -3325,22 +3328,26 @@ function pqCardHTML(q, compact) {
       ${PQ_SPOIL.has(q.sec) ? "" : `<button class="say pqsay" data-pqsay="q" title="Read the question and the 4 options aloud">${SPK_SVG}</button>`}</div>
     <div class="pqq${use ? " head" : ""}" lang="ja">${use ? `Which sentence uses <b data-pqw="${esc(q.q)}" class="pqt">${esc(q.q)}</b> correctly?` : pqQ(q.q)}</div>
     <div class="pqopts${use || compact || q.opts.length > 4 ? " col" : ""}${q.opts.length === 2 ? " two" : ""}">${q.opts.map((o, i) => `<button class="pqo" data-pqi="${i + 1}" lang="ja"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
+    <div class="pqsure"><button class="pqguess" aria-pressed="false" title="Turn on before you pick: a right guess counts only half and comes back tomorrow, with another question on the same point (G)">🤔 I'm guessing</button>
+      <button class="pqdk" title="Show the answer; counts as a miss, and the next question is on the same point (0)">🤷 I don't know</button></div>
     <div class="pqfb"></div>`;
 }
 async function pqAnswer(box, q, i, t0, onNext) {
   if (box.dataset.done) return; box.dataset.done = 1;
-  const r = await api("/api/practice/answer", {id: q.id, choice: i, ms: Date.now() - t0});
+  const guess = box.querySelector(".pqguess")?.getAttribute("aria-pressed") === "true";
+  const r = await api("/api/practice/answer", {id: q.id, choice: i, ms: Date.now() - t0, sure: guess ? 1 : 2});
+  box.querySelectorAll(".pqsure button").forEach(b => b.disabled = true);
   box.querySelectorAll(".pqo").forEach(b => { const n = +b.dataset.pqi; b.disabled = true;
     if (n === r.ans) b.classList.add("ok"); else if (n === i) b.classList.add("bad"); });
   const when = s => s < 3600 ? "in a few minutes" : s < 86400 * 2 ? "tomorrow" : `in ${Math.round(s / 86400)} days`;
   const tgt = (q.q.match(/［(.+?)］/) || [])[1] || (q.sec === "用法" ? q.q : "");
-  box.querySelector(".pqfb").innerHTML = `<div class="pqv ${r.ok ? "ok" : "bad"}">${r.ok ? "✓ Right" : `✗ It's ${r.ans}`}<span class="hint"> · ${r.box >= 5 ? "easy: next look in 3 months" : "back " + when(r.next_in)}</span>
+  box.querySelector(".pqfb").innerHTML = `<div class="pqv ${r.ok ? (r.sure === 1 ? "guess" : "ok") : "bad"}">${r.ok ? (r.sure === 1 ? "🤔 Right, by guessing" : "✓ Right") : i === 0 ? `🤷 It's ${r.ans}` : `✗ It's ${r.ans}`}<span class="hint"> · ${r.box >= 5 ? "easy: next look in 3 months" : "back " + when(r.next_in)}${(r.sure < 2 || !r.ok) && (r.fams || []).some(f => f.more) ? " · next: another on the same point" : ""}</span>
       <button class="say pqsay" data-pqsay="a" title="Hear the answer">${SPK_SVG}</button></div>
     ${r.why ? `<div class="pqwhy">${esc(r.why)}</div>` : ""}
     ${(r.fams || []).slice(0, 3).map(f => `<div class="pqfam"><b lang="ja">${esc(f.label)}</b>
         <span class="hint">${f.miss ? `missed ${f.miss}×` : ""}${f.miss && f.right ? " · " : ""}${f.right ? `right ${f.right}×` : ""}${f.more ? ` · ${f.more} more in the books` : ""}</span>
         ${f.more ? `<button data-pqfocus="${esc(f.f)}" data-pqlabel="${esc(f.label)}" title="Only questions on this for a while">🎯 Practice this</button>` : ""}
-        ${(f.miss >= 1 || !r.ok) && f.more < 3 && !f.f.startsWith("k:") ? `<button data-pqmore="${esc(f.f)}" title="The AI writes 5 new questions on this in the same style (⚑ if one is wrong)">＋ 5 more like this</button>` : ""}</div>`).join("")}
+        ${(f.miss >= 1 || !r.ok || r.sure < 2) && f.more < 3 && !f.f.startsWith("k:") ? `<button data-pqmore="${esc(f.f)}" title="The AI writes 5 new questions on this in the same style (⚑ if one is wrong)">＋ 5 more like this</button>` : ""}</div>`).join("")}
     <div class="pqexp"></div>
     <div class="pqacts"><button class="primary pqgo">Next →</button><button class="pqex" title="Why this answer, and why not yours (🤖, kept once written)">🤖 Explain</button>${tgt ? `<button class="pqlook" data-pqw="${esc(tgt)}" title="Open it in the 📖 Dictionary">📖 ${esc(tgt)}</button>` : ""}
       <button class="pqflag" title="This question or its answer is wrong: stop showing it">⚑ Wrong question</button></div>`;
@@ -3376,6 +3383,9 @@ function pqFocusBar() {
 function pqBind(box, q, onNext) {
   const t0 = Date.now(); delete box.dataset.done;
   box.querySelectorAll(".pqo").forEach(b => b.onclick = () => pqAnswer(box, q, +b.dataset.pqi, t0, onNext));
+  const g = box.querySelector(".pqguess");
+  if (g) g.onclick = () => { const on = g.getAttribute("aria-pressed") !== "true"; g.setAttribute("aria-pressed", on); g.classList.toggle("on", on); };
+  box.querySelector(".pqdk")?.addEventListener("click", () => pqAnswer(box, q, 0, t0, onNext));
   box.querySelector('[data-pqsay="q"]')?.addEventListener("click", e => pqSay(e.currentTarget, q.id, "q"));
 }
 document.addEventListener("click", e => { const w = e.target.closest("[data-pqw]"); if (w && e.target.closest("#pqView, #sideQuiz")) { e.preventDefault(); dictPopOpen(w.dataset.pqw); } });
@@ -3403,7 +3413,7 @@ async function pqLoad() {
 }
 async function pqStats() {
   const st = await api("/api/practice/stats"), el = $("#pqStats"); if (!el) return;
-  $("#pqToday").textContent = `today ${st.today.n} answered${st.today.n ? ` · ${Math.round(st.today.right / st.today.n * 100)}% right` : ""}${st.due ? ` · ${st.due} due` : ""} · ${st.total} questions`;
+  $("#pqToday").textContent = `today ${st.today.n} answered${st.today.n ? ` · ${Math.round(st.today.right / st.today.n * 100)}% right` : ""}${st.today.guessed ? ` · ${st.today.guessed} right by guessing` : ""}${st.due ? ` · ${st.due} due` : ""} · ${st.total} questions`;
   const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
   el.innerHTML = `<div class="dgrid"><div class="dcard"><h3>Where you stand · right the first time</h3><table class="pqtab"><tr><th></th><th>seen</th><th>first try</th><th>easy</th><th>trouble</th></tr>
       ${st.sections.map(s => `<tr><td><b lang="ja">${esc(s.sec)}</b> <span class="hint">${esc(PQ_SEC_EN[s.sec] || "")}</span>${s.lv ? ` <span class="lvb">${esc(s.lv)}</span>` : ""}</td>
@@ -3413,7 +3423,7 @@ async function pqStats() {
         <span class="hint">missed ${w.miss}×${w.right ? ` · right ${w.right}×` : ""} · ${w.more}/${w.total} not seen</span>
         ${w.more ? `<button data-pqfocus="${esc(w.f)}" data-pqlabel="${esc(w.label)}">🎯 Practice</button>` : ""}</div>`).join("")}</div>` : ""}
     <div class="dcard"><h3>Giving you trouble</h3>${st.trouble.length ? st.trouble.map(t => `<div class="pqtr"><div lang="ja">${t.sec === "用法" ? `<b>${esc(t.q)}</b>` : pqQ(t.q)}</div>
-        <div class="hint" lang="ja">→ ${esc(t.opts[t.ans - 1] || "")} · missed ${t.miss}× of ${t.seen}</div></div>`).join("") : `<p class="empty">Nothing yet: the questions you miss show up here.</p>`}</div></div>`;
+        <div class="hint" lang="ja">→ ${esc(t.opts[t.ans - 1] || "")} · ${[t.miss ? `missed ${t.miss}×` : "", t.guess ? `guessed ${t.guess}×` : ""].filter(Boolean).join(" · ")} of ${t.seen}</div></div>`).join("") : `<p class="empty">Nothing yet: the questions you miss show up here.</p>`}</div></div>`;
   el.querySelectorAll("[data-pqfocus]").forEach(b => b.onclick = () => { pqStartFocus(b.dataset.pqfocus, b.dataset.pqlabel); scrollTo(0, 0); });
 }
 // the small card in the side panel: a question whenever you glance at it
@@ -3430,6 +3440,8 @@ addEventListener("keydown", e => {
   if (!$("#pqView") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const box = $("#pqCard");
   if (/^[1-6]$/.test(e.key)) box.querySelector(`.pqo[data-pqi="${e.key}"]:not(:disabled)`)?.click();
+  else if (e.key === "0" || e.key === "?") box.querySelector(".pqdk:not(:disabled)")?.click();
+  else if (e.key === "g" || e.key === "G") box.querySelector(".pqguess:not(:disabled)")?.click();
   else if ((e.key === "Enter" || e.key === " ") && box.dataset.done) { e.preventDefault(); box.querySelector(".pqgo")?.click(); }
 });
 setTimeout(sideQuiz, 1500);

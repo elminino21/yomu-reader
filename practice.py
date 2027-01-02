@@ -56,6 +56,9 @@ def init(c):
                  ms INTEGER, ts REAL)""")
     c.execute("CREATE INDEX IF NOT EXISTS practice_qid ON practice(qid)")
     c.execute("CREATE TABLE IF NOT EXISTS practice_flag(qid TEXT PRIMARY KEY, note TEXT, ts REAL)")
+    # how sure you were: 2 sure (default), 1 guessing, 0 "I don't know" (choice 0, counts as a miss)
+    if "sure" not in [r[1] for r in c.execute("PRAGMA table_info(practice)")]:
+        c.execute("ALTER TABLE practice ADD COLUMN sure INTEGER DEFAULT 2")
 
 
 def bank(data_dir):
@@ -85,16 +88,22 @@ def bank(data_dir):
 
 def _history(c):
     h = {}
-    for qid, ok, ms, ts in c.execute("SELECT qid, ok, ms, ts FROM practice ORDER BY id"):
-        s = h.setdefault(qid, {"n": 0, "right": 0, "miss": 0, "box": 0, "last": 0, "first": None})
+    for qid, ok, ms, ts, sure in c.execute("SELECT qid, ok, ms, ts, COALESCE(sure, 2) FROM practice ORDER BY id"):
+        s = h.setdefault(qid, {"n": 0, "right": 0, "miss": 0, "box": 0, "last": 0, "first": None, "guess": 0})
         s["n"] += 1
+        s["last"] = ts
+        if ok and sure == 1:        # right, but a guess: half right, half missed, and back tomorrow (no step up)
+            s["guess"] += 1
+            s["box"] = max(1, min(s["box"], 1)) if s["first"] is None else max(1, s["box"])
+            if s["first"] is None:
+                s["first"] = False
+            continue
         if s["first"] is None:
             s["first"] = bool(ok)
             s["box"] = (EASY_BOX if ms and ms < 8000 else 2) if ok else 0   # right first time: easy if fast, else 4 days
         else:
             s["box"] = min(EASY_BOX, s["box"] + 1) if ok else 0
         s["right" if ok else "miss"] += 1
-        s["last"] = ts
     return h
 
 
@@ -108,7 +117,7 @@ def fam_stats(h, qs):
         for f in x["fams"]:
             d = fs.setdefault(f, {"right": 0.0, "miss": 0.0, "n": 0, "last_bad": 0, "last": 0})
             decay = 0.5 ** ((now - s["last"]) / (30 * 86400))
-            d["right"] += s["right"] * decay; d["miss"] += s["miss"] * decay; d["n"] += s["n"]
+            d["right"] += (s["right"] + s["guess"] / 2) * decay; d["miss"] += (s["miss"] + s["guess"] / 2) * decay; d["n"] += s["n"]   # a right guess: half each
             if s["last"] > d["last"]:
                 d["last"], d["last_bad"] = s["last"], int(s["box"] == 0)
     for d in fs.values():
@@ -123,7 +132,7 @@ def fam_label(f):
 
 def _public(x, s=None):
     return {"id": x["id"], "sec": x.get("sec"), "round": x.get("round"), "n": x.get("n"), "q": x["q"], "opts": x["opts"],
-            "lv": x.get("lv", ""), "src": x.get("src"), "seen": (s or {}).get("n", 0), "miss": (s or {}).get("miss", 0),
+            "lv": x.get("lv", ""), "src": x.get("src"), "seen": (s or {}).get("n", 0), "miss": (s or {}).get("miss", 0), "guess": (s or {}).get("guess", 0),
             "fams": [{"f": f, "label": fam_label(f)} for f in x.get("fams", [])]}
 
 
@@ -143,8 +152,8 @@ def next_q(c, data_dir, skip=(), focus=None):
             due_f = [k for k in pool if k in h and now >= h[k]["last"] + INTERVALS[h[k]["box"]]]
             k = random.choice(unseen or due_f or pool)
             return dict(_public(live[k], h.get(k)), why_here="focus", focus=focus)
-    last = c.execute("SELECT qid, ok FROM practice ORDER BY id DESC LIMIT 1").fetchone()
-    if last and not last[1] and last[0] in qs:        # just missed: another one on the same point
+    last = c.execute("SELECT qid, ok, COALESCE(sure, 2) FROM practice ORDER BY id DESC LIMIT 1").fetchone()
+    if last and (not last[1] or last[2] < 2) and last[0] in qs:   # just missed or guessed: another one on the same point
         for f in qs[last[0]]["fams"]:
             sib = [k for k in _BANK["fam"].get(f, []) if k in live and k not in h]
             if sib:
@@ -175,12 +184,14 @@ def next_q(c, data_dir, skip=(), focus=None):
     return dict(_public(live[k], h.get(k)), why_here="early")
 
 
-def answer(c, data_dir, qid, choice, ms):
+def answer(c, data_dir, qid, choice, ms, sure=2):
+    """choice 0 = "I don't know" (a miss); sure 1 = you picked it as a guess (right counts half, comes back tomorrow)."""
     x = bank(data_dir).get(qid)
     if not x:
         return {"error": "unknown question"}
-    ok = int(choice) == int(x["ans"])
-    c.execute("INSERT INTO practice(qid, choice, ok, ms, ts) VALUES(?,?,?,?,?)", (qid, int(choice), int(ok), int(ms or 0), time.time()))
+    choice, sure = int(choice), 0 if int(choice) == 0 else (1 if int(sure or 2) == 1 else 2)
+    ok = choice == int(x["ans"])
+    c.execute("INSERT INTO practice(qid, choice, ok, ms, ts, sure) VALUES(?,?,?,?,?,?)", (qid, choice, int(ok), int(ms or 0), time.time(), sure))
     h = _history(c); s = h.get(qid, {})
     fs, qs = fam_stats(h, bank(data_dir)), bank(data_dir)
     fam = []
@@ -189,7 +200,7 @@ def answer(c, data_dir, qid, choice, ms):
         more = sum(1 for k in _BANK["fam"].get(f, []) if k not in h)
         fam.append({"f": f, "label": fam_label(f), "miss": round(d.get("miss", 0)), "right": round(d.get("right", 0)), "more": more,
                     "weak": round(d.get("weak", 0), 2)})
-    return {"ok": ok, "ans": x["ans"], "why": x.get("why", ""), "box": s.get("box", 0), "next_in": INTERVALS[s.get("box", 0)],
+    return {"ok": ok, "sure": sure, "ans": x["ans"], "why": x.get("why", ""), "box": s.get("box", 0), "next_in": INTERVALS[s.get("box", 0)],
             "seen": s.get("n", 1), "miss": s.get("miss", 0), "fams": fam}
 
 
@@ -236,7 +247,8 @@ def stats(c, data_dir):
     qs, h = bank(data_dir), _history(c)
     flags = {r[0] for r in c.execute("SELECT qid FROM practice_flag")}
     day0 = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
-    today = c.execute("SELECT COUNT(*), COALESCE(SUM(ok),0) FROM practice WHERE ts>=?", (day0,)).fetchone()
+    today = c.execute("SELECT COUNT(*), COALESCE(SUM(ok AND COALESCE(sure, 2) = 2),0), COALESCE(SUM(ok AND sure = 1),0) FROM practice WHERE ts>=?",
+                      (day0,)).fetchone()      # right when sure; right by guessing is counted apart
     secs = {}
     for k, x in qs.items():
         key = (x.get("lv", ""), x.get("sec", ""))
@@ -247,11 +259,12 @@ def stats(c, data_dir):
             s["trouble"] += hs["miss"] > 0 and hs["box"] < 2
     order = {n: i for i, n in enumerate(SEC_ORDER)}
     secs = sorted(secs.values(), key=lambda s: (s["lv"], order.get(s["sec"], 99)))
-    trouble = sorted((k for k, s in h.items() if s["miss"] and k in qs), key=lambda k: (-(h[k]["miss"] - h[k]["right"] / 2), -h[k]["last"]))[:30]
+    trouble = sorted((k for k, s in h.items() if (s["miss"] or s["guess"]) and k in qs),
+                     key=lambda k: (-(h[k]["miss"] + h[k]["guess"] / 2 - h[k]["right"] / 2), -h[k]["last"]))[:30]
     fs = fam_stats(h, qs)
     weak = sorted((f for f, d in fs.items() if d["miss"] >= 0.5), key=lambda f: (-fs[f]["weak"], -fs[f]["miss"]))[:25]
     weakpts = [{"f": f, "label": fam_label(f), "miss": round(fs[f]["miss"]), "right": round(fs[f]["right"]),
                 "more": sum(1 for k in _BANK["fam"].get(f, []) if k not in h), "total": len(_BANK["fam"].get(f, []))} for f in weak]
-    return {"today": {"n": today[0], "right": today[1]}, "sections": secs, "total": len(qs), "flagged": len(flags), "weak": weakpts,
+    return {"today": {"n": today[0], "right": today[1], "guessed": today[2]}, "sections": secs, "total": len(qs), "flagged": len(flags), "weak": weakpts,
             "trouble": [dict(_public(qs[k], h[k]), ans=qs[k]["ans"], why=qs[k].get("why", ""), box=h[k]["box"]) for k in trouble],
             "due": sum(1 for k, s in h.items() if k in qs and time.time() >= s["last"] + INTERVALS[s["box"]])}
