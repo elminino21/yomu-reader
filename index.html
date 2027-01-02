@@ -7778,14 +7778,7 @@ async function fillGrammar(i, panel, showHidden) {
   if (gOpen !== i) return;
   highlightSentence(i, matches, -1);
   // matches on exactly the same words are one row: the most-practised point, others as alternatives
-  const groups = [];
-  matches.forEach((m, mi) => {
-    const key = JSON.stringify(m.spans);
-    let g = groups.find(x => x.key === key);
-    if (!g) groups.push(g = {key, items: []});
-    g.items.push(mi);
-  });
-  groups.forEach(g => g.items.sort((a, b) => matches[b].notes - matches[a].notes));
+  const groups = gGroups(matches, s.text);
   const list = groups.map(g => { const m = matches[g.items[0]]; return `<div class="gm" data-mi="${g.items[0]}" title="Click: highlight it in the sentence and show the explanation and examples">
       ${m.level ? `<span class="lv">${m.level}</span>` : ""}<span class="pt${weakNow[m.point] && weakNow[m.point] !== "removing" ? " weakpt" : ""}">${esc(m.point)}</span>
       ${weakNow[m.point] && weakNow[m.point] !== "removing" ? `<span class="weaktag" title="You marked this weak: Anki shows 2 of its cards every day">🛑 weak</span>` : ""}
@@ -7826,7 +7819,9 @@ async function fillGrammar(i, panel, showHidden) {
   panel.querySelectorAll(".gm").forEach(g => g.onclick = e => {
     const alt = e.target.closest(".alt button");
     const mi = alt ? +alt.dataset.mi : +g.dataset.mi;
-    if (alt) g.querySelectorAll(".alt button").forEach(b => b.classList.toggle("on", b === alt));
+    if (alt) { g.querySelectorAll(".alt button").forEach(b => b.classList.toggle("on", b === alt));
+      const m = matches[mi], lv = g.querySelector(".lv");      // the row now describes the point you picked
+      if (lv) lv.textContent = m.level || ""; g.querySelector(".pt").textContent = m.point; g.querySelector(".mn").textContent = m.meaning || ""; }
     panel.querySelectorAll(".gm").forEach(x => x.classList.toggle("on", x === g));
     highlightSentence(i, matches, mi);
     showPoint(panel.querySelector(".detail"), matches[mi].point);
@@ -7837,12 +7832,23 @@ async function fillGrammar(i, panel, showHidden) {
 // ------------------------------------------------------------ ⤢ big grammar view: the sentence large with every pattern
 // in its own soft colour, and each point's explanation, Anki examples and related points open at once
 const GCOL = ["#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#f97316", "#06b6d4", "#84cc16", "#ef4444", "#14b8a6"];
+// matches on the same words are one row. First: the point whose own name is written there (ようだ over
+// ように・ような on 降るようだ), then the one with more Anki notes. Same grouping in the panel and in ⤢ Expand.
+function gGroups(matches, text) {
+  const kana = x => (x || "").normalize("NFKC").replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  const own = m => { const at = kana(m.spans.map(([b, e]) => text.slice(b, e)).join(""));
+    return kana(m.point.split(" · ")[0]).replace(/[（(].*?[)）]/g, "").split(/[・／/、,〜～~…\s]+/)
+      .some(f => f.replace(/[^ぁ-ゖ一-龯]/g, "").length >= 2 && at.includes(f.replace(/[^ぁ-ゖ一-龯]/g, ""))); };
+  const groups = [];
+  matches.forEach((m, mi) => { const key = m.b + "-" + m.e; let g = groups.find(x => x.key === key); if (!g) groups.push(g = {key, items: []}); g.items.push(mi); });
+  groups.forEach(g => g.items.sort((a, b) => (own(matches[b]) - own(matches[a])) || (matches[b].notes - matches[a].notes)));
+  return groups;
+}
 async function expandGrammar(i) {
   const s = cur.sentences[i];
-  const {matches} = await api("/api/grammar?text=" + encodeURIComponent(s.text));
-  const groups = [];
-  matches.forEach((m, mi) => { const key = JSON.stringify(m.spans); let g = groups.find(x => x.key === key); if (!g) groups.push(g = {key, items: []}); g.items.push(mi); });
-  groups.forEach(g => g.items.sort((a, b) => matches[b].notes - matches[a].notes));
+  const {matches: all} = await api("/api/grammar?text=" + encodeURIComponent(s.text));
+  const matches = all.filter(m => showPat || !m.pattern);       // the same filter as the panel
+  const groups = gGroups(matches, s.text);
   const pts = groups.map((g, gi) => ({...matches[g.items[0]], col: GCOL[gi % GCOL.length], gi, alts: g.items.slice(1).map(x => matches[x])}));
   // which group colours each character (shorter patterns win where they overlap, so they stay visible)
   const cover = new Map();

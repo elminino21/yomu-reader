@@ -549,7 +549,8 @@ def highlighted(jp_html):
 
 
 # Sudachi already normalizes わけ→訳, ため→為, ところ→所, もの→物, はず→筈, とき→時, but not こと/事 or よう/様
-_KEY_SAME = {"こと/名詞": "事/名詞", "様/形状詞": "よう/形状詞"}
+# ない after a verb is an auxiliary, on its own (ではない, がない) an adjective: one key, so both fit a pattern
+_KEY_SAME = {"こと/名詞": "事/名詞", "様/形状詞": "よう/形状詞", "無い/形容詞": "ない/助動詞", "内/名詞": "うち/名詞"}
 
 
 def _same_key(k):
@@ -5204,7 +5205,7 @@ def grammar_overrides():
         try:
             _OVR["points"] = json.loads(OVERRIDES_FILE.read_text(encoding="utf-8")).get("points", {})
             _OVR["mtime"] = mt
-            _ANCHORS.clear()
+            _ANCHORS.clear(); _NPP.clear()
         except (OSError, json.JSONDecodeError) as ex:      # half-written: keep the last good copy, try again next time
             print("grammar_overrides.json:", ex)
     return _OVR["points"]
@@ -5311,17 +5312,27 @@ def match_grammar(text, include_low=False, patterns=True):
         pat = e.get("extra") == "pattern"
         if pat and not patterns:
             continue
-        if not pat and not name_parts_present(p, text):
+        if not pat and not name_parts_present(p, text, toks):
             continue
-        for sig in ((o or {}).get("sigs_add") or []) + e["sigs"]:     # hand-written forms first (思うように with 思う)
-            spans = find_parts(keys, sig, max(12, (o or {}).get("max_gap") or 12))   # a long たとえ … ても clause
-            if spans and not pat and not _anchored(p, toks, spans):    # a pattern's tokens come from real sentences
-                continue             # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
-            if spans and _wrong_match(p, toks, pos2, spans):
-                if not e["level"] or e["level"] in levels:
-                    rejected.append((toks[spans[0][0]][5], toks[spans[-1][1] - 1][6]))
-                continue
-            if spans:
+        hit = None
+        for sig in ((o or {}).get("sigs_add") or []) + ([] if (o or {}).get("sigs_only") else e["sigs"]):   # hand-written first
+            at = 0
+            while hit is None:       # each place it fits, in order: the first may be a look-alike (ようだが … ように)
+                spans = find_parts(keys, sig, max(12, (o or {}).get("max_gap") or 12), at)   # a long たとえ … ても clause
+                if not spans:
+                    break
+                at = spans[0][0] + 1
+                if e.get("auto") and (_one_word(sig) or "/名詞").split("/")[1] != "名詞" and (spans[0][0] == 0 or toks[spans[0][0] - 1][4] not in _ATTACH):
+                    continue         # a one-word pattern made from the name (出す): only after a verb (飛び|出す ok, 水を出す no)
+                if not pat and not _anchored(p, toks, spans):    # a pattern's tokens come from real sentences
+                    continue         # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
+                if _wrong_match(p, toks, pos2, spans):
+                    if not e["level"] or e["level"] in levels:
+                        rejected.append((toks[spans[0][0]][5], toks[spans[-1][1] - 1][6]))
+                    continue
+                hit = spans
+            if hit:
+                spans = hit
                 found.append({"point": p, "level": e["level"], "meaning": e["meaning"],
                               "spans": [[toks[a][5], toks[b - 1][6]] for a, b in spans],
                               "b": toks[spans[0][0]][5], "e": toks[spans[-1][1] - 1][6],
@@ -5351,18 +5362,52 @@ def match_grammar(text, include_low=False, patterns=True):
     return out
 
 
-def name_parts_present(point, text):
-    """別に〜ない / も～ば～も / のはXの方だ: every named part must be in the sentence."""
-    name = re.sub(r"[（(].*?[)）]", "", point.split(" · ")[0])
-    parts = [x for x in re.split(r"[〜～~…]+|・・・+|\s+|[XＸABＡＢ]", name) if x.strip()]
-    if len(parts) < 2:
+_NPP = {}
+
+
+def _npp_forms(point):
+    """For name_parts_present: each written form of a multi-part name as [[kana spellings of part 1], …]; None = no check
+    (a one-part form, or hand-written patterns decide). 決して～ない -> [[[けっして, 決して], [ない, ませ, ず, ぬ]]]."""
+    if point in _NPP:
+        return _NPP[point]
+    o = grammar_overrides().get(point) or {}
+    forms = None if o.get("require") is not None or o.get("sigs_add") else grammar_name_forms(point)
+    out = None
+    if forms and all(len(f) >= 2 for f in forms):
+        out = []
+        for parts in forms:
+            row = []
+            for x in parts:
+                read = _kana("".join(t[1] for t in tokenize(x, SplitMode.A)))
+                alts = {_kana(x), read}
+                for a in list(alts):
+                    if a.endswith("ない"):          # the ending inflects: 決して行きません / 行かず / 行かぬ / 行かなかった
+                        alts |= {a[:-2] + "な", a[:-2] + "ませ", a[:-2] + "ず", a[:-2] + "ぬ"}
+                    st = _anchor_stem(a)
+                    if len(st) >= 2:
+                        alts.add(st)
+                row.append({a.translate(_UNVOICE) for a in alts if a})
+            out.append(row)
+    _NPP[point] = out
+    return out
+
+
+def name_parts_present(point, text, toks=None):
+    """別に〜ない / も～ば～も / のはXの方だ: every part of one of the point's written forms is in the sentence, as written
+    or as read (べつに = 別に, たとえ = 仮令), ignoring dakuten (ても / でも) and letting ない inflect (ません, ず)."""
+    forms = _npp_forms(point)
+    if not forms:
         return True
-    return all(x.strip() in text for x in parts)
+    hay = {_kana(text).translate(_UNVOICE)}
+    if toks is not None:
+        hay.add(_kana("".join(t[1] for t in toks)).translate(_UNVOICE))
+    return any(all(any(a in h for a in alts for h in hay) for alts in row) for row in forms)
 
 
-def find_parts(keys, sig, max_gap=12):
-    """Match each part in order; parts after the first may start up to max_gap tokens later."""
-    out, start = [], 0
+def find_parts(keys, sig, max_gap=12, start=0):
+    """Match each part in order; parts after the first may start up to max_gap tokens later. start: where the first
+    part may begin (match_grammar tries the next place when the first one is a look-alike)."""
+    out = []
     for n, part in enumerate(sig):
         part = [_same_key(k) for k in part]          # signatures cached before 事/こと were made the same
         L = len(part)
@@ -5383,6 +5428,7 @@ def find_parts(keys, sig, max_gap=12):
 def grammar_name_forms(point):
     """Written forms of a point, each as a list of parts: たとえ〜ても -> [[たとえ, ても]]; ほか(に)は -> ほかは, ほかには."""
     name = re.sub(r"\[.*?\]|[①-⑳]", "", point.split(" · ")[0])
+    name = re.sub(r"・・+|･･+|…+", "〜", name)      # まるで・・・ようだ: a gap, not three alternatives
     out = []
     for alt in re.split(r"[・／/、,]", name):
         opt = re.findall(r"[（(](.*?)[)）]", alt)
@@ -5404,9 +5450,14 @@ def grammar_name_forms(point):
     return out
 
 
+_SIG_CTX = ("", "食べ", "猫", "食べれ", "猫の")
+_CONTENT = ("動詞", "名詞", "形容詞")
+_ATTACH = ("動詞", "形容詞", "助動詞", "接尾辞")
+
+
 def _sig_part(x, ctx):
     """One part as token keys. ctx puts a word in front so a part that leans on one tokenizes as in real text:
-    食べ + てから (not て = つう), 猫 + がする (not 賀する). Only the part's own tokens are kept."""
+    食べ + てから (not て = つう), 猫 + がする (not 賀する), 猫の + せいで. Only the part's own tokens are kept."""
     if ctx == "食べ" and x[0] not in "てでたちじな":
         return None
     if ctx == "食べれ" and x[0] != "ば":
@@ -5419,43 +5470,78 @@ def _sig_part(x, ctx):
             out.append(grammar_key(t))
         elif t[6] > len(ctx):
             return None       # the word in front swallowed part of it
-    return out or None
+    return [_same_key(k) for k in out] or None
+
+
+def _one_word(sig):
+    """The content word of a one-word pattern (すぎる, 出す), else None."""
+    flat = [k for part in sig for k in part]
+    return flat[0] if len(flat) == 1 and flat[0].split("/")[1] in _CONTENT else None
+
+
+def _attached(keys_toks, sig):
+    """In how many examples a one-word pattern follows a verb / adjective (食べ|すぎる), i.e. is used as grammar."""
+    n = 0
+    for ks, ts in keys_toks:
+        sp = find_parts(ks, sig)
+        if sp and sp[0][0] > 0 and ts[sp[0][0] - 1][4] in _ATTACH:
+            n += 1
+    return n
 
 
 def derive_sigs(point, examples):
     """Signatures for a point whose notes mark no span: its written forms as tokens, kept when they show up in the
-    point's own example sentences; a form whose ending inflects is shortened a token at a time (ではない -> では)."""
-    exk = [[grammar_key(t) for t in tokenize(x, SplitMode.A)] for x in examples]
+    point's own example sentences. Each part gets its own context word (とても + 食べ|ない); a form whose ending
+    inflects is shortened a token at a time (ではない -> では); a trailing ない also tries ず (ません, ずに).
+    A one-word pattern (すぎる) is kept only when the examples use it after a verb or adjective."""
+    toks_ex = [tokenize(x, SplitMode.A) for x in examples]
+    exk = [([grammar_key(t) for t in ts], ts) for ts in toks_ex]
     found = []
     for parts in grammar_name_forms(point):
-      for ctx in ("", "食べ", "猫", "食べれ"):
-        toks = [_sig_part(x, ctx) for x in parts]
-        if not all(toks):
+        opts = []
+        for x in parts:
+            o = []
+            for ctx in _SIG_CTX:
+                t = _sig_part(x, ctx)
+                if t and t not in o:
+                    o.append(t)
+            opts.append(o)
+        if not all(opts):
             continue
-        for trim in range(0, 3):
-            last = toks[-1][:len(toks[-1]) - trim] if trim else toks[-1]
-            if not last or (trim and (len(last) < 2 or toks[-1][-trim].split("/")[1] not in ("動詞", "形容詞", "助動詞"))):
-                break       # only an inflecting ending is dropped (ではない -> では), never a particle (というと ≠ という)
-            sig = toks[:-1] + [last]
-            flat = [k for part in sig for k in part]
-            one = len(flat) == 1
-            if one and len(flat[0].split("/")[0]) < 2:
-                break
-            hits = sum(1 for k in exk if find_parts(k, sig))
-            if one and flat[0].split("/")[1] in ("動詞", "名詞", "形容詞") and hits < max(2, len(exk) / 2):
-                break       # a plain word (始める) isn't grammar, unless it's in most examples (すぎる, やすい)
-            if hits:
-                found.append((trim, -hits, sig))
-                break
+        for toks in itertools.islice(itertools.product(*opts), 24):
+            toks = list(toks)
+            variants = [toks]
+            if toks[-1][-1] == "ない/助動詞":
+                variants.append(toks[:-1] + [toks[-1][:-1] + ["ず/助動詞"]])
+            for tk in variants:
+                for trim in range(0, 3):
+                    last = tk[-1][:len(tk[-1]) - trim] if trim else tk[-1]
+                    cut = tk[-1][-trim:] if trim else []
+                    if not last or (trim and (len(last) < 2 or tk[-1][-trim].split("/")[1] not in ("動詞", "形容詞", "助動詞")
+                                              or any(k in ("ない/助動詞", "ず/助動詞") for k in cut))):
+                        break     # only an inflecting ending is dropped, never a particle (というと ≠ という) or the
+                                  # negation itself (てくれない ≠ てくれる, ことはない ≠ ことは)
+                    sig = tk[:-1] + [last]
+                    flat = [k for part in sig for k in part]
+                    if len(flat) == 1 and len(flat[0].split("/")[0]) < 2:
+                        break
+                    hits = sum(1 for k, _ in exk if find_parts(k, sig))
+                    w = _one_word(sig)
+                    if w and w.split("/")[1] != "名詞" and _attached(exk, sig) < max(2, len(exk) / 2):
+                        break     # a plain verb (見える) isn't grammar; すぎる / 出す after a verb is
+                    if w and w.split("/")[1] == "名詞" and hits < max(2, len(exk) / 2):
+                        break     # a noun-like word (一応, 必要) only when it's in most of the examples
+                    if hits:
+                        found.append((trim, -hits, sig))
+                        break
     found.sort(key=lambda t: (t[0], t[1]))
     seen, out = set(), []
     for trim, h, sig in found:
         key = str(sig)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append((sig, -h))
-    return [sig for sig, _ in out[:6]]
+        if key not in seen:
+            seen.add(key)
+            out.append(sig)
+    return out[:6]
 
 _PARTS_CACHE = {}
 

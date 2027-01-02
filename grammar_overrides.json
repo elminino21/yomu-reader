@@ -12,7 +12,8 @@
   "repeat: the word right after the first part must also be one of the 3 tokens before the match (あることはある). not_in_span: token surfaces that may not be inside the match.",
   "before_re / not_before_re / after_re / not_after_re: regular expressions on the text right before (ending there) / right after (starting there) the match. count: {literal: n} the sentence must contain it n times. after_pos: part of speech of the next token. voiced: compare anchors with dakuten (たって ≠ だって).",
   "off: never matched automatically.",
-  "note: why. Audited with tests/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences)."
+  "note: why. Audited with tests/grammar_audit.py (recall on the point's examples, precision judged by Claude on library sentences).",
+  "sigs_only: use only sigs_add, never the patterns learned from the deck or made from the name (し～し: the particle し, not する)."
  ],
  "points": {
   "〜ようではないか": {
@@ -407,7 +408,11 @@
    ],
    "count": {
     "であれ": 2
-   }
+   },
+   "not_in_span": [
+    "ば"
+   ],
+   "note": "not であれば"
   },
   "その上": {
    "after_re": "([、，]|[^でにからはをのへ])",
@@ -1001,6 +1006,24 @@
       "で/助詞",
       "も/助詞"
      ]
+    ],
+    [
+     [
+      "仮令/副詞"
+     ],
+     [
+      "て/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "仮令/副詞"
+     ],
+     [
+      "で/助詞",
+      "も/助詞"
+     ]
     ]
    ]
   },
@@ -1017,7 +1040,15 @@
     "よう",
     "様"
    ],
-   "note": "the deck notes had no marked span, so it never matched (忘れるような)"
+   "note": "the deck notes had no marked span, so it never matched (忘れるような) · not ようだ / ようです (it seems)",
+   "not_in_span": [
+    "だ",
+    "だっ",
+    "で",
+    "です",
+    "でし",
+    "なら"
+   ]
   },
   "のように・のような": {
    "sigs_add": [
@@ -1033,7 +1064,15 @@
     "のよう",
     "の様"
    ],
-   "note": "no marked span in the deck"
+   "note": "no marked span in the deck · not のようだ",
+   "not_in_span": [
+    "だ",
+    "だっ",
+    "で",
+    "です",
+    "でし",
+    "なら"
+   ]
   },
   "れる・られる(受身)": {
    "low": true,
@@ -1052,6 +1091,645 @@
     "何"
    ],
    "note": "not 何か (something)"
+  },
+  "ようだ": {
+   "not_in_span": [
+    "に",
+    "な"
+   ],
+   "note": "not ように / ような"
+  },
+  "としたら・とすれば・とすると": {
+   "not_in_span": [
+    "た",
+    "たっ"
+   ],
+   "note": "not 〜とした (はっきりとした, 食べようとした)"
+  },
+  "できれば・できたら": {
+   "not_in_span": [
+    "た",
+    "たっ"
+   ],
+   "note": "not 〜ことができた"
+  },
+  "といえば・というと・といったら": {
+   "not_in_span": [
+    "た",
+    "たっ"
+   ],
+   "note": "not と言った (quoting)"
+  },
+  "確かに": {
+   "not_in_span": [
+    "だ",
+    "で",
+    "な",
+    "だっ"
+   ],
+   "note": "not 確かだ / 確かな"
+  },
+  "そうだ": {
+   "not_in_span": [
+    "に",
+    "な"
+   ],
+   "before_re": "[うくすつぬふむゆるぐぶたいだ]",
+   "note": "hearsay: after a plain form (降るそうだ), not the look of it (降りそう, 心配そうに)"
+  },
+  "まで(も)": {
+   "after": [
+    "も"
+   ],
+   "note": "\"even\" needs も: not まで \"until\" (東京まで)"
+  },
+  "だす": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "切る": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "合う": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "上がる・上げる": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "つづける": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "はじめる": {
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "only after a verb (読みはじめる), not the verb itself (コーヒーを出す)"
+  },
+  "なおす": {
+   "sigs_add": [
+    [
+     [
+      "直す/動詞"
+     ]
+    ]
+   ],
+   "before_pos": [
+    "動詞"
+   ],
+   "note": "after a verb: やりなおす"
+  },
+  "見える": {
+   "before_re": "(よう|に|く|そう|みたい)",
+   "note": "seems / looks (に見える, よく見える), not literally visible"
+  },
+  "といった": {
+   "after_pos": [
+    "名詞",
+    "代名詞",
+    "接頭辞"
+   ],
+   "note": "such as: a noun follows (AやBといった問題)"
+  },
+  "まま に ": {
+   "max_gap": 0,
+   "note": "the parts sit together"
+  },
+  "ため に ": {
+   "max_gap": 0,
+   "note": "the parts sit together"
+  },
+  "そのため に ": {
+   "max_gap": 0,
+   "note": "the parts sit together"
+  },
+  "  の 姿": {
+   "low": true,
+   "note": "a deck tag, not a grammar point"
+  },
+  "せいで": {
+   "sigs_add": [
+    [
+     [
+      "せい/名詞",
+      "だ/助動詞"
+     ]
+    ],
+    [
+     [
+      "せい/名詞",
+      "で/助詞"
+     ]
+    ]
+   ],
+   "require": [
+    "せいで",
+    "所為で"
+   ],
+   "note": "because of (bad)"
+  },
+  "おきに": {
+   "sigs_add": [
+    [
+     [
+      "置き/接尾辞",
+      "に/助詞"
+     ]
+    ]
+   ],
+   "note": "every other (三日おきに)"
+  },
+  "っけ": {
+   "sigs_add": [
+    [
+     [
+      "だ/助動詞",
+      "け/助詞"
+     ]
+    ],
+    [
+     [
+      "た/助動詞",
+      "け/助詞"
+     ]
+    ]
+   ],
+   "require": [
+    "っけ"
+   ],
+   "note": "誰だっけ / 行ったっけ"
+  },
+  "一体": {
+   "sigs_add": [
+    [
+     [
+      "一体/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "一体",
+    "いったい"
+   ],
+   "note": "what on earth"
+  },
+  "まま": {
+   "sigs_add": [
+    [
+     [
+      "侭/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "まま",
+    "儘",
+    "侭"
+   ],
+   "before_pos": [
+    "助動詞",
+    "動詞",
+    "形容詞",
+    "助詞",
+    "連体詞"
+   ],
+   "note": "開けたまま"
+  },
+  "を始め": {
+   "sigs_add": [
+    [
+     [
+      "を/助詞",
+      "始める/動詞"
+     ]
+    ]
+   ],
+   "after_re": "(、|，|と|として|とする|とした)",
+   "note": "AをはじめB: not 仕事を始めた"
+  },
+  "ば〜ほど": {
+   "sigs_add": [
+    [
+     [
+      "ば/助詞"
+     ],
+     [
+      "ほど/助詞"
+     ]
+    ]
+   ],
+   "repeat": true,
+   "max_gap": 3,
+   "require": [
+    "ほど"
+   ],
+   "note": "読めば読むほど"
+  },
+  "さえ～ば": {
+   "sigs_add": [
+    [
+     [
+      "さえ/助詞"
+     ],
+     [
+      "ば/助詞"
+     ]
+    ]
+   ],
+   "max_gap": 8,
+   "require": [
+    "さえ"
+   ],
+   "note": "お金さえあれば"
+  },
+  "なぜなら～から": {
+   "sigs_add": [
+    [
+     [
+      "何故/副詞",
+      "だ/助動詞"
+     ],
+     [
+      "から/助詞"
+     ]
+    ]
+   ],
+   "max_gap": 25,
+   "require": [
+    "なぜなら",
+    "何故なら"
+   ],
+   "note": "なぜなら…から"
+  },
+  "～ようとする": {
+   "sigs_add": [
+    [
+     [
+      "と/助詞",
+      "為る/動詞"
+     ]
+    ]
+   ],
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "require": [],
+   "note": "volitional + とする (食べようとする)"
+  },
+  "～ようとしない": {
+   "sigs_add": [
+    [
+     [
+      "と/助詞",
+      "為る/動詞",
+      "ない/助動詞"
+     ]
+    ]
+   ],
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "require": [],
+   "note": "volitional + としない"
+  },
+  "〜ようとしない": {
+   "sigs_add": [
+    [
+     [
+      "と/助詞",
+      "為る/動詞",
+      "ない/助動詞"
+     ]
+    ]
+   ],
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "require": [],
+   "note": "volitional + としない"
+  },
+  "～ようとしたが": {
+   "sigs_add": [
+    [
+     [
+      "と/助詞",
+      "為る/動詞",
+      "た/助動詞",
+      "が/助詞"
+     ]
+    ]
+   ],
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "require": [],
+   "note": "volitional + としたが"
+  },
+  "(よ)うと思う": {
+   "sigs_add": [
+    [
+     [
+      "と/助詞",
+      "思う/動詞"
+     ]
+    ]
+   ],
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "require": [],
+   "note": "volitional + と思う (行こうと思う)"
+  },
+  "た途端に": {
+   "sigs_add": [
+    [
+     [
+      "た/助動詞",
+      "途端/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "途端",
+    "とたん"
+   ],
+   "note": "見たとたん (に often dropped)"
+  },
+  "たとたんに": {
+   "sigs_add": [
+    [
+     [
+      "た/助動詞",
+      "途端/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "途端",
+    "とたん"
+   ],
+   "note": "見たとたん (に often dropped)"
+  },
+  "ではなくて・じゃなくて": {
+   "sigs_add": [
+    [
+     [
+      "で/助詞",
+      "は/助詞",
+      "ない/助動詞"
+     ]
+    ]
+   ],
+   "not_in_span": [
+    "ない",
+    "なかっ"
+   ],
+   "note": "ではなく、 (て often dropped); not ではない"
+  },
+  "仮令～ても": {
+   "sigs_add": [
+    [
+     [
+      "たとえ/副詞"
+     ],
+     [
+      "て/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "たとえ/副詞"
+     ],
+     [
+      "で/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "例え/副詞"
+     ],
+     [
+      "て/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "例え/副詞"
+     ],
+     [
+      "で/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "仮令/副詞"
+     ],
+     [
+      "て/助詞",
+      "も/助詞"
+     ]
+    ],
+    [
+     [
+      "仮令/副詞"
+     ],
+     [
+      "で/助詞",
+      "も/助詞"
+     ]
+    ]
+   ],
+   "max_gap": 25,
+   "require": [
+    "たとえ",
+    "例え",
+    "仮令"
+   ],
+   "note": "same as たとえ〜ても"
+  },
+  "に関するに関して": {
+   "sigs_add": [
+    [
+     [
+      "に/助詞",
+      "関する/動詞"
+     ]
+    ]
+   ],
+   "note": "name typo in the deck: に関する・に関して"
+  },
+  "に於いて・に於ける": {
+   "sigs_add": [
+    [
+     [
+      "に/助詞",
+      "おく/動詞",
+      "て/助詞"
+     ]
+    ],
+    [
+     [
+      "に/助詞",
+      "おく/動詞",
+      "り/助動詞"
+     ]
+    ]
+   ],
+   "require": [
+    "において",
+    "に於いて",
+    "における",
+    "に於ける"
+   ],
+   "note": "において / における"
+  },
+  "向け": {
+   "sigs_add": [
+    [
+     [
+      "向け/接尾辞"
+     ]
+    ]
+   ],
+   "require": [
+    "向け",
+    "むけ"
+   ],
+   "note": "子供向け"
+  },
+  "むけ": {
+   "sigs_add": [
+    [
+     [
+      "向け/接尾辞"
+     ]
+    ]
+   ],
+   "require": [
+    "向け",
+    "むけ"
+   ],
+   "note": "子供向け"
+  },
+  "向き": {
+   "sigs_add": [
+    [
+     [
+      "向き/接尾辞"
+     ]
+    ],
+    [
+     [
+      "むき/名詞"
+     ]
+    ],
+    [
+     [
+      "向き/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "向き",
+    "むき"
+   ],
+   "before_pos": [
+    "名詞",
+    "接尾辞"
+   ],
+   "note": "初心者向き"
+  },
+  "むき": {
+   "sigs_add": [
+    [
+     [
+      "向き/接尾辞"
+     ]
+    ],
+    [
+     [
+      "むき/名詞"
+     ]
+    ],
+    [
+     [
+      "向き/名詞"
+     ]
+    ]
+   ],
+   "require": [
+    "向き",
+    "むき"
+   ],
+   "before_pos": [
+    "名詞",
+    "接尾辞"
+   ],
+   "note": "初心者向き"
+  },
+  "同士": {
+   "sigs_add": [
+    [
+     [
+      "同士/接尾辞"
+     ]
+    ]
+   ],
+   "note": "友達同士"
+  },
+  "だけでなくて～も": {
+   "sigs_add": [
+    [
+     [
+      "だけ/助詞",
+      "だ/助動詞",
+      "ない/助動詞"
+     ],
+     [
+      "も/助詞"
+     ]
+    ]
+   ],
+   "require": [
+    "だけでな",
+    "だけじゃな"
+   ],
+   "max_gap": 12,
+   "note": "て often dropped"
+  },
+  "し～し": {
+   "sigs_add": [
+    [
+     [
+      "し/助詞"
+     ],
+     [
+      "し/助詞"
+     ]
+    ]
+   ],
+   "sigs_only": true,
+   "max_gap": 12,
+   "note": "the listing particle し twice, not する"
+  },
+  "ないと": {
+   "after_re": "(いけ|だめ|ダメ|駄目|困|まず|。|、|ね|な|よ|！|!|…|」|$)",
+   "note": "must (ないといけない / 〜ないと。), not ないとわかる (quote)"
+  },
+  "Verb volitional とする": {
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "note": "volitional before と (食べようとする), not はっきりとした"
+  },
+  "Verb volitional    としたが": {
+   "before_re": "[よおこそとのほもろごぞぼぽ]う",
+   "note": "volitional before と (食べようとする), not はっきりとした"
   }
  }
 }
