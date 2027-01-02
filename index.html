@@ -856,6 +856,13 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .pqfb:not(:empty){margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 .pqv{font-weight:700;font-size:17px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pqv.ok{color:var(--kn)}.pqv.bad{color:#e7827f}.pqwhy{margin:6px 0;font-size:15px;color:var(--muted)}
 .pqacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pqfam{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:14px}.pqfam b{font-size:16px}.pqfam button{font-size:13px;padding:3px 10px}
+.pqexbox{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:14px;line-height:1.6}
+.pqeg{margin-top:6px}.pqeg span{display:block;font-size:16px}.pqeg small{color:var(--muted)}
+.pqfocusbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:760px;padding:8px 12px;border:1px solid var(--accent);border-radius:12px;margin:6px 0;font-size:14px}
+.pqfocusbar button{margin-left:auto;font-size:13px}
+.pqweak{grid-column:1/-1}.pqwrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}.pqwrow:last-child{border-bottom:0}
+.pqwrow b{font-size:16px;min-width:6em}.pqwrow button{margin-left:auto;font-size:13px;padding:3px 10px}
 .pqtab{width:100%;border-collapse:collapse;font-size:14px}.pqtab th{font-size:12px;color:var(--muted);text-align:left;font-weight:600}.pqtab td,.pqtab th{padding:6px 4px;border-bottom:1px solid var(--line)}
 .pqbar{display:inline-block;width:70px;height:6px;border-radius:9px;background:var(--line);vertical-align:middle;overflow:hidden}.pqbar i{display:block;height:100%;background:var(--kn)}
 .pqtr{padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}.pqtr:last-child{border-bottom:0}
@@ -3299,7 +3306,8 @@ document.addEventListener("click", e => { const b = e.target.closest("#dictPopBt
 const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage", "正誤": "right or wrong?", "文法形式": "grammar form", "並べ替え": "build the sentence (★)", "文章の文法": "grammar in a passage"};
 const PQ_SPOIL = new Set(["漢字読み", "表記"]);     // hearing these gives the answer away: 🔊 only after answering
 const pqQ = q => esc(q).replace(/［(.+?)］/g, (m, w) => `<u class="pqt" data-pqw="${w}" title="Look it up">${w}</u>`);
-const pqNext = async () => (await api("/api/practice/next")).q;
+let pqFocus = null;     // {f, label}: practising one family (a grammar point, a word, a kanji)
+const pqNext = async (useFocus) => (await api("/api/practice/next" + (useFocus && pqFocus ? "?focus=" + encodeURIComponent(pqFocus.f) : ""))).q;
 let pqAudio = null;
 async function pqSay(btn, id, part) {
   if (pqAudio && pqAudio.btn === btn && !pqAudio.paused) { pqAudio.pause(); sndState(btn, null); return; }
@@ -3329,11 +3337,41 @@ async function pqAnswer(box, q, i, t0, onNext) {
   box.querySelector(".pqfb").innerHTML = `<div class="pqv ${r.ok ? "ok" : "bad"}">${r.ok ? "✓ Right" : `✗ It's ${r.ans}`}<span class="hint"> · ${r.box >= 5 ? "easy: next look in 3 months" : "back " + when(r.next_in)}</span>
       <button class="say pqsay" data-pqsay="a" title="Hear the answer">${SPK_SVG}</button></div>
     ${r.why ? `<div class="pqwhy">${esc(r.why)}</div>` : ""}
-    <div class="pqacts"><button class="primary pqgo">Next →</button>${tgt ? `<button class="pqlook" data-pqw="${esc(tgt)}" title="Open it in the 📖 Dictionary">📖 ${esc(tgt)}</button>` : ""}
+    ${(r.fams || []).slice(0, 3).map(f => `<div class="pqfam"><b lang="ja">${esc(f.label)}</b>
+        <span class="hint">${f.miss ? `missed ${f.miss}×` : ""}${f.miss && f.right ? " · " : ""}${f.right ? `right ${f.right}×` : ""}${f.more ? ` · ${f.more} more in the books` : ""}</span>
+        ${f.more ? `<button data-pqfocus="${esc(f.f)}" data-pqlabel="${esc(f.label)}" title="Only questions on this for a while">🎯 Practice this</button>` : ""}
+        ${(f.miss >= 1 || !r.ok) && f.more < 3 && !f.f.startsWith("k:") ? `<button data-pqmore="${esc(f.f)}" title="The AI writes 5 new questions on this in the same style (⚑ if one is wrong)">＋ 5 more like this</button>` : ""}</div>`).join("")}
+    <div class="pqexp"></div>
+    <div class="pqacts"><button class="primary pqgo">Next →</button><button class="pqex" title="Why this answer, and why not yours (🤖, kept once written)">🤖 Explain</button>${tgt ? `<button class="pqlook" data-pqw="${esc(tgt)}" title="Open it in the 📖 Dictionary">📖 ${esc(tgt)}</button>` : ""}
       <button class="pqflag" title="This question or its answer is wrong: stop showing it">⚑ Wrong question</button></div>`;
   box.querySelector(".pqgo").onclick = onNext;
   box.querySelector(".pqflag").onclick = async e => { await api("/api/practice/flag", {id: q.id, note: "flagged"}); e.currentTarget.textContent = "⚑ Won't show again"; e.currentTarget.disabled = true; };
   box.querySelector('[data-pqsay="a"]').onclick = e => pqSay(e.currentTarget, q.id, "a");
+  box.querySelector(".pqex").onclick = async e => {
+    const b = e.currentTarget, out = box.querySelector(".pqexp"); b.disabled = true; out.innerHTML = `<p class="hint">🤖 Thinking…</p>`;
+    try { const x = await api(`/api/practice/explain?id=${encodeURIComponent(q.id)}&choice=${i}`);
+      out.innerHTML = `<div class="pqexbox">${esc(x.explain)}${(x.examples || []).map(e => `<div class="pqeg"><span lang="ja">${esc(e.ja)}</span><small>${esc(e.en)}</small></div>`).join("")}</div>`; }
+    catch (er) { out.innerHTML = `<p class="hint">⚠ ${esc(er.message)}</p>`; b.disabled = false; }
+  };
+  box.querySelectorAll("[data-pqfocus]").forEach(b => b.onclick = () => pqStartFocus(b.dataset.pqfocus, b.dataset.pqlabel));
+  box.querySelectorAll("[data-pqmore]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "🤖 Writing 5 questions…";
+    try { const r2 = await api("/api/practice/more", {f: b.dataset.pqmore}); if (r2.error) throw new Error(r2.error);
+      b.textContent = `✓ ${r2.added} added`; const lb = b.parentElement.querySelector("b")?.textContent || "";
+      pqStartFocus(b.dataset.pqmore, lb, true); }
+    catch (er) { b.disabled = false; b.textContent = "＋ 5 more like this"; toast("⚠ " + er.message); }
+  });
+}
+function pqStartFocus(f, label, quiet) {
+  pqFocus = {f, label}; store.set("pqFocus", pqFocus);
+  if (!$("#pqView")) { showQuiz(); return; }
+  if (!quiet) pqLoad(); pqFocusBar();
+}
+function pqFocusBar() {
+  const el = $("#pqFocusBar"); if (!el) return;
+  el.hidden = !pqFocus;
+  if (pqFocus) { el.innerHTML = `🎯 Practising <b lang="ja">${esc(pqFocus.label)}</b> <button id="pqUnfocus" title="Back to the usual mix">✕ Back to mixed</button>`;
+    $("#pqUnfocus").onclick = () => { pqFocus = null; store.set("pqFocus", null); pqFocusBar(); pqLoad(); }; }
 }
 function pqBind(box, q, onNext) {
   const t0 = Date.now(); delete box.dataset.done;
@@ -3344,15 +3382,21 @@ document.addEventListener("click", e => { const w = e.target.closest("[data-pqw]
 async function showQuiz() {
   dictPopClose(); plStopWatch(); leaveViews();
   history.replaceState(null, "", "#quiz");
-  $("#view").innerHTML = `<div id="pqView"><div class="pqtop"><h2>🎯 Quiz</h2><span id="pqToday" class="hint"></span></div>
+  pqFocus = store.get("pqFocus", null);
+  $("#view").innerHTML = `<div id="pqView"><div class="pqtop"><h2>🎯 Quiz</h2><span id="pqToday" class="hint"></span>
+      ${window.YomuNative?.pinQuizWidget ? `<button id="pqPin" title="Put the quiz card on your phone's home screen">📌 Put on home screen</button>` : ""}</div>
+    <div class="pqfocusbar" id="pqFocusBar" hidden></div>
     <div class="dcard pqcard" id="pqCard">${loadingHTML()}</div>
     <div class="pqkeys hint">1–4 (or 1–6) to answer · Enter for the next · tap the underlined word to look it up · 🔊 reads it to you</div>
     <div id="pqStats"></div></div>`;
-  pqLoad(); pqStats();
+  $("#pqPin")?.addEventListener("click", () => { const r = window.YomuNative.pinQuizWidget();
+    toast({asked: "📌 Tap “Add” on the prompt to put it on the home screen", already: "It's already on your home screen", unsupported: "This launcher can't add it from here: long-press the home screen → Widgets → yomu"}[r] || "Couldn't ask the launcher: long-press the home screen → Widgets → yomu"); });
+  pqFocusBar(); pqLoad(); pqStats();
 }
 async function pqLoad() {
   const box = $("#pqCard"); if (!box) return;
-  const q = await pqNext();
+  const q = await pqNext(true);
+  if (pqFocus && q && q.why_here !== "focus") { toast(`Done with ${pqFocus.label} for now: back to the mix`); pqFocus = null; store.set("pqFocus", null); pqFocusBar(); }
   if (!q) { box.innerHTML = `<p class="empty">No questions yet. They go in your data folder under <code>practice/</code>.</p>`; return; }
   box.innerHTML = pqCardHTML(q, false);
   pqBind(box, q, () => { pqLoad(); pqStats(); });
@@ -3365,8 +3409,12 @@ async function pqStats() {
       ${st.sections.map(s => `<tr><td><b lang="ja">${esc(s.sec)}</b> <span class="hint">${esc(PQ_SEC_EN[s.sec] || "")}</span>${s.lv ? ` <span class="lvb">${esc(s.lv)}</span>` : ""}</td>
         <td>${s.seen}/${s.total}</td><td><span class="pqbar"><i style="width:${s.seen ? s.first_right / s.seen * 100 : 0}%"></i></span> ${pct(s.first_right, s.seen)}</td><td>${s.easy || ""}</td><td>${s.trouble || ""}</td></tr>`).join("")}</table>
       ${st.flagged ? `<p class="hint">${st.flagged} question(s) marked wrong, not shown.</p>` : ""}</div>
+    ${st.weak?.length ? `<div class="dcard pqweak"><h3>Weak points · grammar, words and kanji you miss</h3>${st.weak.map(w => `<div class="pqwrow"><b lang="ja">${esc(w.label)}</b>
+        <span class="hint">missed ${w.miss}×${w.right ? ` · right ${w.right}×` : ""} · ${w.more}/${w.total} not seen</span>
+        ${w.more ? `<button data-pqfocus="${esc(w.f)}" data-pqlabel="${esc(w.label)}">🎯 Practice</button>` : ""}</div>`).join("")}</div>` : ""}
     <div class="dcard"><h3>Giving you trouble</h3>${st.trouble.length ? st.trouble.map(t => `<div class="pqtr"><div lang="ja">${t.sec === "用法" ? `<b>${esc(t.q)}</b>` : pqQ(t.q)}</div>
         <div class="hint" lang="ja">→ ${esc(t.opts[t.ans - 1] || "")} · missed ${t.miss}× of ${t.seen}</div></div>`).join("") : `<p class="empty">Nothing yet: the questions you miss show up here.</p>`}</div></div>`;
+  el.querySelectorAll("[data-pqfocus]").forEach(b => b.onclick = () => { pqStartFocus(b.dataset.pqfocus, b.dataset.pqlabel); scrollTo(0, 0); });
 }
 // the small card in the side panel: a question whenever you glance at it
 async function sideQuiz() {

@@ -2554,6 +2554,65 @@ Give one natural example sentence per meaning. Return JSON only:
     return out
 
 
+def practice_explain(x, choice):
+    """🤖 A short explanation for one quiz question: why the answer fits, why the picked option doesn't, 2 examples."""
+    key = hashlib.sha1(f"{x['id']}|{choice}".encode()).hexdigest()[:16]
+    d = CACHE / "practice_explain"; d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{key}.json"
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf-8"))
+    opts = "\n".join(f"{i + 1}. {o}" for i, o in enumerate(x["opts"]))
+    picked = f"The learner picked {choice} ({x['opts'][choice - 1]})." if 0 < choice <= len(x["opts"]) and choice != x["ans"] else ""
+    out = claude_json(f"""A JLPT {x.get('lv') or 'N2'} quiz question ({x.get('sec')}). Learner: N3 going to N2, native Spanish and English.
+Question: {x['q']}
+Options:
+{opts}
+Correct: {x['ans']}. Book note: {x.get('why', '')}
+{picked}
+Explain in English, briefly (≤ 110 words): what the tested point means and how it's formed, why the answer fits here,
+and {"why the picked option doesn't" if picked else "how it differs from the closest wrong option"}. If Spanish has a close equivalent, mention it.
+Then give 2 short natural example sentences using the point. Return JSON only:
+{{"explain": "…", "examples": [{{"ja": "…", "en": "…"}}]}}""", timeout=90)
+    out = {"explain": out.get("explain", ""), "examples": out.get("examples", [])[:3]}
+    f.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def practice_more(fam):
+    """＋ 5 new questions on one family (a grammar point or word you keep missing), written by the AI in the book's style.
+    Saved to practice/ai_more.json with src "🤖 yomu" — the ⚑ button drops any that are wrong."""
+    qs = practice.bank(DATA)
+    ids = practice._BANK["fam"].get(fam, [])
+    if not ids:
+        return {"error": "unknown point"}
+    sample = [qs[k] for k in ids[:3]]
+    sec = sample[0].get("sec")
+    if sec not in ("文法形式", "文章の文法", "並べ替え", "文脈規定", "言い換え類義", "語形成", "用法", "漢字読み", "表記"):
+        sec = "文法形式"
+    shown = "\n".join(json.dumps({k: s_[k] for k in ("sec", "q", "opts", "ans")}, ensure_ascii=False) for s_ in sample)
+    label = practice.fam_label(fam)
+    out = claude_json(f"""Write 5 NEW JLPT N2-style multiple-choice questions that test 「{label}」, for a learner who keeps missing it.
+Use the same format as these examples from a workbook (copy the style, not the sentences):
+{shown}
+Rules: natural, correct Japanese; exactly one correct option; the wrong options must be plausible (other grammar points or
+words a learner confuses with it); vary the situations; for 表記/漢字読み/言い換え put the tested part in ［ ］; for 並べ替え use
+＿＿ ＿＿ ★ ＿＿ and ans = the piece in the ★ slot. Each item gets a short English "why" starting with the point, like the examples.
+Return JSON only: {{"questions": [{{"sec": "{sec}", "q": "…", "opts": ["…","…","…","…"], "ans": 1, "why": "…"}}]}}""", timeout=150)
+    f = DATA / "practice" / "ai_more.json"
+    cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    base = max([x.get("n", 0) for x in cur] + [0])
+    added = 0
+    for i, x in enumerate(out.get("questions", [])[:5]):
+        o = x.get("opts") or []
+        if len(o) < 2 or not isinstance(x.get("ans"), int) or not 1 <= x["ans"] <= len(o) or len(set(o)) != len(o):
+            continue
+        cur.append({"sec": x.get("sec") or sec, "round": 0, "n": base + i + 1, "q": x["q"], "opts": o, "ans": x["ans"],
+                    "why": x.get("why", ""), "lv": "N2", "src": "🤖 yomu", "fam": fam})
+        added += 1
+    f.write_text(json.dumps(cur, ensure_ascii=False, indent=0), encoding="utf-8")
+    return {"added": added, "label": label}
+
+
 def dict_sentences(q, norm="", limit=40):
     """Sentences in your Japanese books / manga / articles that use the word (any conjugation: checked by the tokenizer)."""
     q = (q or "").strip()
@@ -6632,6 +6691,11 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             b = self.body()
             with db() as c:
                 return self.send(200, practice.answer(c, DATA, b.get("id", ""), b.get("choice", 0), b.get("ms", 0)))
+        if p == "/api/practice/more" and method == "POST":   # ＋ more questions on a point you keep missing
+            try:
+                return self.send(200, practice_more(self.body().get("f", "")))
+            except Exception as ex:      # noqa: BLE001
+                return self.send(503, {"error": f"couldn't make questions: {ex}"})
         if p == "/api/practice/flag" and method == "POST":
             b = self.body()
             with db() as c:
@@ -6798,7 +6862,15 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
             return self.send(200, dict_lookup(q.get("q", "")))
         if p == "/api/practice/next":
             with db() as c:
-                return self.send(200, {"q": practice.next_q(c, DATA, set(filter(None, q.get("skip", "").split(","))))})
+                return self.send(200, {"q": practice.next_q(c, DATA, set(filter(None, q.get("skip", "").split(","))), q.get("focus") or None)})
+        if p == "/api/practice/explain":      # 🤖 why the right answer is right and yours isn't (kept once written)
+            x = practice.bank(DATA).get(q.get("id", ""))
+            if not x:
+                return self.send(404, {"error": "unknown question"})
+            try:
+                return self.send(200, practice_explain(x, int(q.get("choice") or 0)))
+            except Exception as ex:      # noqa: BLE001
+                return self.send(503, {"error": f"explanation not available: {ex}"})
         if p == "/api/practice/audio":      # 🔊 read a question (and its options) or its answer aloud: for walking
             x = practice.bank(DATA).get(q.get("id", ""))
             if not x:
