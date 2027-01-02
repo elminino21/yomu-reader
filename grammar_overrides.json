@@ -1034,6 +1034,24 @@
     "の様"
    ],
    "note": "no marked span in the deck"
+  },
+  "れる・られる(受身)": {
+   "low": true,
+   "note": "passive and potential look the same (持っていられる): not highlighted"
+  },
+  "と言える": {
+   "require": [
+    "と言え",
+    "といえ",
+    "とい得"
+   ],
+   "note": "not every という"
+  },
+  "なんか・なんて": {
+   "not_in_span": [
+    "何"
+   ],
+   "note": "not 何か (something)"
   }
  }
 }

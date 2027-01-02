@@ -15,6 +15,7 @@ import hashlib
 import os
 import html
 from html.parser import HTMLParser
+import itertools
 import json
 import re
 import shlex
@@ -615,6 +616,7 @@ class AnkiIndex:
         skip = {t.lower() for t in CFG["not_grammar_tags"]}
         points = {}
         sigs = defaultdict(Counter)
+        examples = defaultdict(list)      # each point's sentences: checks the patterns made from its name
         for n in notes_info(sent_ids):
             f = {k: v["value"] for k, v in n["fields"].items()}
             if "Sentence" not in f and "Expression" not in f:
@@ -629,6 +631,8 @@ class AnkiIndex:
             level = next((t for t in n["tags"] if t in LEVELS), "")
             toksA = tokenize(text, SplitMode.A)
             for p in pts:
+                if len(examples[p]) < 40:
+                    examples[p].append(text)
                 e = points.setdefault(p, {"level": level, "meaning": v["meaning"], "notes": [], "reviewed": 0})
                 e["notes"].append(n["noteId"])
                 e["reviewed"] += n["noteId"] in reviewed
@@ -665,6 +669,9 @@ class AnkiIndex:
             keep = [sg for sg, k in ok if k >= 2] or [sg for sg, _ in ok[:2]]
             e["sigs"] = [[list(part) for part in sg] for sg in keep[:12]]
             e["shared"] = sorted({q for sg in keep for q in owners[sg] if q != p})
+            if not e["sigs"]:     # the notes mark no words (most N3–N5 cards): the point's own name, checked on its examples
+                e["sigs"] = derive_sigs(p, examples.get(p, []))
+                e["auto"] = bool(e["sigs"])
         # when each studied kanji was first reviewed (read-only), so the chart can show growth over time
         first = {}
         try:
@@ -1282,7 +1289,7 @@ def record_grammar_seen(items):
         c.executemany("INSERT INTO grammar_seen(point, text_id, chapter, idx, ts) VALUES(?,?,?,?,?)", rows)
 
 
-GRAMMAR_MATCHER = "3"     # bump when match_grammar changes: "seen" is recounted from what you've read
+GRAMMAR_MATCHER = "4"     # bump when match_grammar changes: "seen" is recounted from what you've read
 
 
 def backfill_grammar_seen():
@@ -5369,6 +5376,86 @@ def find_parts(keys, sig, max_gap=12):
             return None
     return out
 
+
+
+# ---------------------------------------------------------------- patterns for points whose notes mark no span
+
+def grammar_name_forms(point):
+    """Written forms of a point, each as a list of parts: たとえ〜ても -> [[たとえ, ても]]; ほか(に)は -> ほかは, ほかには."""
+    name = re.sub(r"\[.*?\]|[①-⑳]", "", point.split(" · ")[0])
+    out = []
+    for alt in re.split(r"[・／/、,]", name):
+        opt = re.findall(r"[（(](.*?)[)）]", alt)
+        variants = {re.sub(r"[（(].*?[)）]", "", alt)}
+        if opt and len(opt) <= 2:
+            for keep in itertools.product([0, 1], repeat=len(opt)):
+                it = iter(keep)
+                variants.add(re.sub(r"[（(](.*?)[)）]", lambda m: m.group(1) if next(it) else "", alt))
+        for v in variants:
+            if re.fullmatch(r"[ぁ-ゖー「」]+", v):
+                v = v.replace("ー", "〜")      # よりーのほうが: ー stands for the gap in kana-only names
+            parts = [re.sub(r"[^ぁ-ゖァ-ヺー一-龯々]", "", x) for x in re.split(r"[〜～~…+＋\s]+|・・・+", v)]
+            parts = [x for x in parts if x]
+            if parts:
+                out.append(parts)
+                j = [x.replace("では", "じゃ") for x in parts]
+                if j != parts:
+                    out.append(j)
+    return out
+
+
+def _sig_part(x, ctx):
+    """One part as token keys. ctx puts a word in front so a part that leans on one tokenizes as in real text:
+    食べ + てから (not て = つう), 猫 + がする (not 賀する). Only the part's own tokens are kept."""
+    if ctx == "食べ" and x[0] not in "てでたちじな":
+        return None
+    if ctx == "食べれ" and x[0] != "ば":
+        return None
+    if ctx == "猫" and x[0] not in "がにをはでとのもへやよかけ":
+        return None
+    out = []
+    for t in tokenize(ctx + x, SplitMode.A):
+        if t[5] >= len(ctx):
+            out.append(grammar_key(t))
+        elif t[6] > len(ctx):
+            return None       # the word in front swallowed part of it
+    return out or None
+
+
+def derive_sigs(point, examples):
+    """Signatures for a point whose notes mark no span: its written forms as tokens, kept when they show up in the
+    point's own example sentences; a form whose ending inflects is shortened a token at a time (ではない -> では)."""
+    exk = [[grammar_key(t) for t in tokenize(x, SplitMode.A)] for x in examples]
+    found = []
+    for parts in grammar_name_forms(point):
+      for ctx in ("", "食べ", "猫", "食べれ"):
+        toks = [_sig_part(x, ctx) for x in parts]
+        if not all(toks):
+            continue
+        for trim in range(0, 3):
+            last = toks[-1][:len(toks[-1]) - trim] if trim else toks[-1]
+            if not last or (trim and (len(last) < 2 or toks[-1][-trim].split("/")[1] not in ("動詞", "形容詞", "助動詞"))):
+                break       # only an inflecting ending is dropped (ではない -> では), never a particle (というと ≠ という)
+            sig = toks[:-1] + [last]
+            flat = [k for part in sig for k in part]
+            one = len(flat) == 1
+            if one and len(flat[0].split("/")[0]) < 2:
+                break
+            hits = sum(1 for k in exk if find_parts(k, sig))
+            if one and flat[0].split("/")[1] in ("動詞", "名詞", "形容詞") and hits < max(2, len(exk) / 2):
+                break       # a plain word (始める) isn't grammar, unless it's in most examples (すぎる, やすい)
+            if hits:
+                found.append((trim, -hits, sig))
+                break
+    found.sort(key=lambda t: (t[0], t[1]))
+    seen, out = set(), []
+    for trim, h, sig in found:
+        key = str(sig)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((sig, -h))
+    return [sig for sig, _ in out[:6]]
 
 _PARTS_CACHE = {}
 
