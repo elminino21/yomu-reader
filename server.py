@@ -3340,6 +3340,16 @@ def _mtime(p):
         return time.time()
 
 
+def _on_disk(p):
+    """False for a file that's only partly there: a torrent that skipped it (or is still on it) leaves it sparse, under
+    its real name, with holes where the missing pieces go. Whisper on that would make a broken read-along."""
+    try:
+        st = os.stat(p)
+    except OSError:
+        return False
+    return st.st_size < 1_000_000 or st.st_blocks * 512 >= st.st_size * 0.98
+
+
 def audio_index():
     """{title key: [audio files…]} for the audiobook folders (rescanned every 10 minutes)."""
     if time.time() - _AUDIO_IX["t"] < 600:
@@ -3354,7 +3364,7 @@ def audio_index():
             _dn[:] = [x for x in _dn if not x.startswith((".", "$"))]          # $RECYCLE.BIN, .Trash…
             # a file written in the last 15 min is probably still downloading: wait for the next scan
             auds = [f for f in fn if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith(".")
-                    and time.time() - _mtime(Path(dp) / f) > 900]
+                    and time.time() - _mtime(Path(dp) / f) > 900 and _on_disk(Path(dp) / f)]
             for f in auds:
                 ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
             if len(auds) >= 3:
