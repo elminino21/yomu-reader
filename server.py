@@ -3310,12 +3310,17 @@ _PART_RE = re.compile(r"[（(【\[]?(前編|後編|part\s*\d+|disc\s*\d+|cd\s*\d
 _UMD_RE = re.compile(r"[\s　]*[（(【\[‐\-]?([上中下])巻?[）)】\]‐\-]?$")
 
 
-def _akey(name):
-    """A title reduced for matching a book with its audiobook: 幼女戦記 2 Plus Ultra （前編）.mp3 -> 幼女戦記2plusultra."""
+def _akey(name, novol=False):
+    """A title reduced for matching a book with its audiobook: 幼女戦記 2 Plus Ultra （前編）.mp3 -> 幼女戦記2plusultra.
+    novol: leave out the [N巻] number of a file whose title has none (青春ブタ野郎は…の夢を見ない = vol 3 of a series
+    whose books carry no number). audio_index files a book under both keys."""
     import unicodedata
     n = unicodedata.normalize("NFKC", Path(name).stem if Path(name).suffix.lower() in AUDIO_EXT | {".epub", ".azw3", ".mobi", ".txt"} else name)
-    vol = re.match(r"^\[(\d+)巻\]\s*", n)
+    vol = re.match(r"^\[(\d*)[^\]]*巻[^\]]*\]\s*", n)      # [3巻] / [1巻・前編] / [上巻]
     n = n[vol.end():] if vol else n
+    n = re.sub(r"\s*\[?B0[0-9A-Z]{8}\]?", "", n)              # Audible ASIN: [B01N76H9W0]
+    n = re.sub(r"^第\d+弾\s*|^新装版\s*|[<＜][^>＞]*[>＞]|『[^』]*』シリーズ", "", n).strip()
+    n = re.sub(r"[（(]([上中下])[）)]\s*$", r" \1", n)               # 海辺のカフカ（上） -> 海辺のカフカ 上 (-> 1)
     n = re.sub(r"[\s~〜～\-]*(完全版)?\s*(オーディオブック|audio\s*book)\s*$", "", n, flags=re.I)   # 「…１～完全版オーディオブック」 folder
     n = re.sub(r"\s*[\(（][^)）]*(文庫|コミックス|ノベルス|BOX|Kindle|版)[^)）]*[\)）]", "", n)
     n = re.split(r"\s+-\s+", n)[0] if " - " in n and not re.search(r"\d", n.split(" - ")[0][-3:]) else n
@@ -3328,9 +3333,9 @@ def _akey(name):
     rom = re.search(r"(?<=[^\x00-\x7f])(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II)$", n)   # バッテリーVI (角川文庫) = volume 6
     if rom:
         n = n[:rom.start()] + str(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"].index(rom.group(1)) + 2)
-    if vol and not re.search(r"\d+$", n):
+    if vol and vol.group(1) and not novol and not re.search(r"\d", n):     # only when the title has no number of its own
         n += str(int(vol.group(1)))                      # [01巻] -> 1, like the book's title
-    return re.sub(r"[\s　・:：!！?？『』「」()（）\[\]【】〜~,，、。.\-]+", "", n).lower()
+    return re.sub(r"[\s　・:：!！?？『』「」()（）\[\]【】〜~,，、。.\-‐‑–—―─]+", "", n).lower()
 
 
 def _mtime(p):
@@ -3366,7 +3371,8 @@ def audio_index():
             auds = [f for f in fn if Path(f).suffix.lower() in AUDIO_EXT and not f.startswith(".")
                     and time.time() - _mtime(Path(dp) / f) > 900 and _on_disk(Path(dp) / f)]
             for f in auds:
-                ix.setdefault(_akey(f), []).append(str(Path(dp) / f))
+                for k in {_akey(f), _akey(f, novol=True)}:
+                    ix.setdefault(k, []).append(str(Path(dp) / f))
             if len(auds) >= 3:
                 # one audiobook split into chapter files (第1章….m4a, あとがき.m4a): the FOLDER name is the title; the
                 # order comes from its .m3u/.m3u8 playlist when there is one, else natural sort with あとがき last
