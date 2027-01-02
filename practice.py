@@ -14,7 +14,7 @@ from pathlib import Path
 INTERVALS = [600, 86400, 4 * 86400, 10 * 86400, 30 * 86400, 90 * 86400]   # by box (streak of right answers)
 EASY_BOX = 5
 SEC_WEIGHT = {"漢字読み": 3, "表記": 3}                                       # kanji first
-SEC_ORDER = ["漢字読み", "表記", "語形成", "文脈規定", "言い換え類義", "用法"]
+SEC_ORDER = ["漢字読み", "表記", "語形成", "文脈規定", "言い換え類義", "用法", "正誤"]
 
 _BANK = {"sig": None, "qs": {}}
 
@@ -119,6 +119,8 @@ def speech(x, part="q"):
         if x.get("sec") == "漢字読み":
             return f"正解は{NUM[ans - 1]}ばん。" + re.sub(r"［.+?］", right, q)
         return f"正解は{NUM[ans - 1]}ばん。{right}。" + plain(q)
+    if x.get("sec") == "正誤":
+        return re.sub(r"[［］]", "", q) + "。　この使い方は、正しいですか。"
     if x.get("sec") == "用法":
         head = f"「{q}」の使い方が正しいのはどれですか。"
     else:

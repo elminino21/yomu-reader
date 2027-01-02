@@ -2453,6 +2453,19 @@ def dict_lookup(q):
         ms = [(m.surface(), m.normalized_form(), m.dictionary_form(), m.reading_form(), m.part_of_speech()) for m in TOK.tokenize(q, SplitMode.C)]
     content = [m for m in ms if m[4][0] in CONTENT_POS]
     d = define([q], "")
+    if re.fullmatch(r"[\u3040-\u309fー]+", q):     # typed in kana: the usual kanji word with that reading first (いま → 今)
+        best = None
+        for t_, g_ in con.execute("SELECT term, gloss FROM term WHERE source_id=? AND (reading=? OR norm_reading=?) LIMIT 80", (sid, q, q)):
+            if not re.search(r"[\u4e00-\u9fff]", t_):
+                continue
+            prio = parse_gloss(g_)[3]; lvk = jlpt_of(t_)
+            score = (0 if prio else 1, 5 - int(lvk[1]) if lvk else 5, len(t_))
+            if best is None or score < best[0]:
+                best = (score, t_)
+        if best and (best[0][0] == 0 or best[0][1] < 5):
+            alt = define([best[1]], q)
+            if alt["entries"]:
+                d = alt
     tok = ms[0] if len(ms) == 1 else None
     if not d["entries"] and content:                  # 食べた → 食べる; a phrase → its first word (the others are chips)
         tok = content[0]
@@ -2483,6 +2496,62 @@ def dict_lookup(q):
             "state": st.get("st"), "known": bool(st.get("known")), "why": st.get("why", ""), "manual": manual.get(norm),
             "kanji": [_kanji_row(k) for k in dict.fromkeys(ch for ch in term if "\u4e00" <= ch <= "\u9fff")],
             "contains": contains, "words": words}
+
+
+KVG_DIR = DATA / "kanjivg"       # KanjiVG stroke order (CC BY-SA 3.0, Ulrich Apel, kanjivg.tagaini.net), one SVG per kanji
+
+
+def kanji_strokes(k):
+    """Stroke paths of one character, in writing order, plus where KanjiVG puts each stroke number."""
+    k = (k or "")[:1]
+    f = KVG_DIR / f"{ord(k):05x}.svg" if k else None
+    if not f or not f.exists():
+        return {"k": k, "strokes": []}
+    svg = f.read_text(encoding="utf-8")
+    paths = re.findall(r'<path[^>]*id="kvg:[0-9a-f]+-s(\d+)"[^>]*\sd="([^"]+)"', svg)
+    nums = re.findall(r'<text transform="matrix\(1 0 0 1 ([\d.]+) ([\d.]+)\)">(\d+)</text>', svg)
+    paths.sort(key=lambda x: int(x[0]))
+    return {"k": k, "strokes": [d for _, d in paths], "nums": [[float(x), float(y), int(n)] for x, y, n in nums]}
+
+
+def dict_random():
+    """A word you're expected to know by now (JLPT N5–N3, mostly N3) that yomu doesn't count as known yet."""
+    import random as _r
+    manual, confirms = manual_words(), confirms_map()
+    pools = {lv: [w for w, l in JLPT_WORDS.items() if l == lv and re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", w)] for lv in ("N3", "N4", "N5")}
+    for _ in range(80):
+        lv = _r.choices(["N3", "N4", "N5"], weights=[6, 2.5, 1.5])[0]
+        if not pools[lv]:
+            continue
+        w = _r.choice(pools[lv])
+        with TOK_LOCK:
+            ms = list(TOK.tokenize(w, SplitMode.C))
+        norm = ms[0].normalized_form() if len(ms) == 1 else w
+        if manual.get(norm) == "known" or manual.get(w) == "known":
+            continue
+        if word_state(norm, w, manual, confirms).get("known"):
+            continue
+        return {"word": w, "lv": lv}
+    return {"word": ""}
+
+
+def dict_ja(word, reading=""):
+    """Plain-Japanese explanation of a word (written once by the AI, then kept): for the 日本語 toggle."""
+    key = hashlib.sha1(f"{word}|{reading}".encode()).hexdigest()[:16]
+    d = CACHE / "dict_ja"; d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{key}.json"
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf-8"))
+    e = define([word], reading)
+    en = "; ".join(" / ".join(x["senses"][:4]) for x in e["entries"][:2])[:600]
+    out = claude_json(f"""You write entries for a Japanese learner's monolingual dictionary (level: JLPT N3 going to N2).
+Word: {word}（{reading or "?"}）. English senses for reference: {en}
+Explain each main meaning in short, simple Japanese (国語辞典 style but easy; words an N3 learner knows; no English, no romaji).
+Give one natural example sentence per meaning. Return JSON only:
+{{"senses": [{{"def": "…", "ex": "…"}}], "note": "a usage note in simple Japanese, or empty"}}""", timeout=90)
+    out = {"word": word, "reading": reading, "senses": out.get("senses", [])[:5], "note": out.get("note", "")}
+    f.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
 
 
 def dict_sentences(q, norm="", limit=40):
@@ -6744,6 +6813,15 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/practice/stats":
             with db() as c:
                 return self.send(200, practice.stats(c, DATA))
+        if p == "/api/dict/random":
+            return self.send(200, dict_random())
+        if p == "/api/dict/ja":
+            try:
+                return self.send(200, dict_ja(q.get("w", ""), q.get("r", "")))
+            except Exception as ex:      # noqa: BLE001
+                return self.send(503, {"error": f"Japanese explanation not available: {ex}"})
+        if p == "/api/kanji/strokes":
+            return self.send(200, {"kanji": [kanji_strokes(ch) for ch in q.get("k", "")[:6]]})
         if p == "/api/dict/sentences":
             return self.send(200, dict_sentences(q.get("q", ""), q.get("norm", "")))
         if p == "/api/define":

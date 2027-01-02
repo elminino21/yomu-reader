@@ -864,6 +864,20 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 .sidequiz .pqmeta{margin-bottom:4px;font-size:11px}.sidequiz .pqq{font-size:17px;margin:2px 0 8px}.sidequiz .pqq.head,.sidequiz .pqq.head b{font-size:15px}
 .sidequiz .pqo{font-size:15px;padding:6px 10px;min-height:0}.sidequiz .pqopts.col .pqo{font-size:14px}.sidequiz .pqwhy{font-size:13px}.sidequiz .pqacts button{font-size:13px;padding:4px 10px}
 @media (max-width:560px){.pqopts{grid-template-columns:1fr}.pqq{font-size:21px}}
+.dtabs{display:flex;gap:6px;margin:6px 0 2px}.dtabs button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.drnd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 10px}
+.dlang{display:inline-flex;margin-left:auto;border:1px solid var(--line);border-radius:999px;overflow:hidden}.dlang button{border:0;border-radius:0;padding:3px 10px;font-size:13px;background:transparent}
+.dlang button.on{background:var(--accent);color:var(--bg);font-weight:600}
+.dstroke h3{display:flex;align-items:center;gap:8px}.dstroke h3 .hint{text-transform:none;letter-spacing:0;font-weight:400}.dskre{margin-left:auto;padding:0 8px;font-size:14px}
+.dsk{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:10px;justify-items:center}
+.sksvg{width:100%;max-width:200px;aspect-ratio:1;background:var(--bg);border:1px solid var(--line);border-radius:12px;
+  background-image:linear-gradient(var(--line),var(--line)),linear-gradient(var(--line),var(--line));background-size:1px 100%,100% 1px;background-position:center;background-repeat:no-repeat}
+.sksvg path{fill:none;stroke-linecap:round;stroke-linejoin:round}.skghost path{stroke:var(--faint);stroke-width:3}
+.skdraw path{stroke:var(--fg);stroke-width:3.6;stroke-dasharray:1;stroke-dashoffset:1}
+.sknum text{font-size:8px;fill:var(--accent);opacity:0;transition:opacity .3s}
+.kgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.kyoon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px}
+.kc{font-size:22px;padding:6px 0;min-height:44px}.kc.empty{visibility:hidden}.kyoon .kc{font-size:18px}
+.knote{padding:8px 0;border-bottom:1px solid var(--line)}.knote:last-child{border-bottom:0}.knote .dchips{margin:6px 0 0}.kex{font-size:17px}.kexd{padding:2px 6px;font-size:12px;margin-left:-4px}
 .dgrid.deng{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .dent{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:16px;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
 .dent:last-child{border-bottom:0}.dent:hover{background:var(--hl)}
@@ -3044,10 +3058,22 @@ const dictSearchHTML = () => `<div class="dsearch"><input type="search" id="dq" 
 function showDict(q) {
   dictPopClose();
   plStopWatch(); leaveViews();
-  $("#view").innerHTML = `<div id="dictView">${dictSearchHTML()}</div>`;
+  $("#view").innerHTML = `<div id="dictView"><div class="dtabs"><button data-dtab="s" class="on">🔍 Search</button><button data-dtab="k">あ Kana</button></div>
+    <div id="dtabS">${dictSearchHTML()}</div><div id="dtabK" hidden></div></div>`;
   DV.root = $("#dictView"); DV.q = ""; DV.d = null;
   dictBind();
-  if (q) { d$("#dq").value = q; dictGo(q, true); } else { history.replaceState(null, "", "#dict"); d$("#dq").focus(); }
+  DV.root.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => {
+    DV.root.querySelectorAll("[data-dtab]").forEach(x => x.classList.toggle("on", x === b));
+    $("#dtabS").hidden = b.dataset.dtab !== "s"; $("#dtabK").hidden = b.dataset.dtab !== "k";
+    if (b.dataset.dtab === "k" && !$("#dtabK").innerHTML) kanaDraw($("#dtabK"));
+  });
+  if (q) { d$("#dq").value = q; dictGo(q, true); } else { history.replaceState(null, "", "#dict"); d$("#dq").focus(); dictRandom(); }
+}
+// 🎲 opening the Dictionary empty: a word you should know by now (N5–N3) that isn't marked known yet
+async function dictRandom() {
+  let r; try { r = await api("/api/dict/random"); } catch { return; }
+  if (!r.word || !$("#dictView") || d$("#dq").value.trim()) return;
+  DV.rnd = r; await dictGo(r.word, false);
 }
 // 📖 side panel: the same dictionary next to what you're reading or watching (D key or the 📖 buttons)
 function dictPopOpen(q) {
@@ -3111,32 +3137,40 @@ async function dictGo(q, remember) {
         <b lang="ja" data-dk="${esc(k.k)}" data-k="${esc(k.k)}" title="Open the kanji">${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}${k.lv ? `<small>JLPT ${esc(k.lv)}</small>` : ""}</span>
         <span class="ks ${k.status}">${{studied: "✓ studied", new: "new", suspended: "suspended", missing: "not in deck"}[k.status] || k.status}</span>
         ${k.status !== "studied" ? `<button data-dkadd="${esc(k.k)}" title="${k.status === "missing" ? "Create its card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ Today</button>` : ""}</div>`).join("")}</div></div>` : "";
-    res.innerHTML = `<div class="dgrid deng"><div><div class="dcard"><h3>Words — ${d.results.length} found for “${esc(q)}”</h3>${d.results.map(entry).join("")}</div></div><div>${kan}</div></div>`;
-    res.querySelectorAll("[data-dk]").forEach(b => b.onclick = e => { e.stopPropagation(); kanjiPop(b); });
+    const top = d.results.find(r => /[\u4e00-\u9fff]/.test(r.term));
+    res.innerHTML = `<div class="dgrid deng"><div><div class="dcard"><h3>Words — ${d.results.length} found for “${esc(q)}”</h3>${d.results.map(entry).join("")}</div></div><div>
+      ${top ? `<div class="dcard dstroke"><h3>✍️ How to write <span class="hint" id="dskWhich"></span><button class="dskre" title="Play again">↻</button></h3><div class="dsk" id="dsk"></div></div>` : ""}
+      <div style="margin-top:${top ? 16 : 0}px">${kan}</div></div></div>`;
+    if (top) { strokeShow([...top.term].filter(c => /[\u4e00-\u9fff]/.test(c)).join("")); d$(".dskre").onclick = () => strokeShow(DV.sk || ""); }
+    res.querySelectorAll("[data-dk]").forEach(b => b.onclick = e => { e.stopPropagation(); strokeShow(b.dataset.dk); });
+    res.querySelectorAll(".dk .m").forEach(m => { m.style.cursor = "pointer"; m.onclick = e => { e.stopPropagation(); kanjiPop(m.parentElement.querySelector("[data-dk]")); }; });
     res.querySelectorAll("[data-dkadd]").forEach(b => b.onclick = async e => { e.stopPropagation(); b.disabled = true;
       try { const r = await api("/api/kanji/add", {k: b.dataset.dkadd}); if (r.error) throw new Error(r.error); b.textContent = "✓ Due today"; toast(`${b.dataset.dkadd}: in today's kanji reviews`); } catch (er) { b.disabled = false; toast("⚠ " + er.message); } });
     return;
   }
   const e0 = d.entries[0];
+  const rnd = DV.rnd && DV.rnd.word === q ? DV.rnd : null; DV.rnd = null;
   const stLabel = {known: "✓ known", candidate: "kanji studied · not confirmed yet", growing: "growing", check: "check: still know it?", unknown: "not known yet", learning: "🎯 learning"}[d.manual === "learning" ? "learning" : d.state] || d.state;
   const ruby = d.reading && d.reading !== d.term && /[\u4e00-\u9fff]/.test(d.term) ? `<ruby>${esc(d.term)}<rt>${esc(d.reading)}</rt></ruby>` : esc(d.term);
   const sense = e => `<ol class="dsense">${e.senses.map(x => `<li>${esc(x)}</li>`).join("")}</ol>${e.tags?.length ? `<div class="dtags">${esc(e.tags.slice(0, 6).join(" · "))}</div>` : ""}${e.ex ? `<div class="dex" lang="ja">${esc(e.ex.ja)}${e.ex.en ? `<br><small>${esc(e.ex.en)}</small>` : ""}</div>` : ""}`;
   const addable = d.kanji.filter(k => k.status !== "studied");
   res.innerHTML = `
+    ${rnd ? `<div class="drnd">🎲 Worth reviewing: a ${esc(rnd.lv)} word you haven't marked known yet <button id="drndMore" title="Another one">↻ Another</button></div>` : ""}
     ${d.words.length ? `<div class="dchips"><span class="hint" style="align-self:center">Words in it:</span>${d.words.map(w => `<button data-dq="${esc(w.d)}">${esc(w.s)}</button>`).join("")}</div>` : ""}
     <div class="dgrid"><div>
       <div class="dcard">
         <div class="dhead"><span class="dword" lang="ja">${ruby}</span>
           <button class="say" id="dsay" title="Listen">${SPK_SVG}</button>
           ${d.lv ? `<span class="lvb${LVN[d.lv] >= 3 ? " easy" : ""}" title="JLPT word level">${esc(d.lv)} word</span>` : ""}
-          <span class="dstate ${d.manual === "learning" ? "learning" : d.known ? "known" : ""}" title="${esc(d.why || "")}">${esc(stLabel)}</span></div>
+          <span class="dstate ${d.manual === "learning" ? "learning" : d.known ? "known" : ""}" title="${esc(d.why || "")}">${esc(stLabel)}</span>
+          ${e0 ? `<span class="dlang" title="Explanations in English or in simple Japanese"><button data-dl="en" class="${DV.lang !== "ja" ? "on" : ""}">EN</button><button data-dl="ja" class="${DV.lang === "ja" ? "on" : ""}">日本語</button></span>` : ""}</div>
         <div class="dacts">
           <button data-dst="known" class="${d.manual === "known" ? "on" : ""}" title="Known everywhere: no more furigana, counted as known">✓ I know it</button>
           <button data-dst="learning" class="${d.manual === "learning" ? "on" : ""}" title="🎯 Learning: no furigana while you read, so you recall it each time">🎯 Learning</button>
           ${d.manual ? `<button data-dst="" title="Back to automatic (decided by the kanji you've studied)">↺ Automatic</button>` : ""}
           <button id="dwords" title="Words from this word's kanji, most common first">＋ More words with it</button>
         </div>
-        ${e0 ? sense(e0) + d.entries.slice(1).map(e => `<div class="dalt"><b lang="ja">${esc(e.reading)}</b>${sense(e)}</div>`).join("") : `<p class="empty">Not in the dictionary.</p>`}
+        <div id="dsenses">${e0 ? sense(e0) + d.entries.slice(1).map(e => `<div class="dalt"><b lang="ja">${esc(e.reading)}</b>${sense(e)}</div>`).join("") : `<p class="empty">Not in the dictionary.</p>`}</div>
       </div>
       ${d.kanji.length ? `<div class="dcard" style="margin-top:16px"><h3>Kanji in it</h3><div class="dkanji">${d.kanji.map(k => `<div class="dk">
           <b lang="ja" data-dk="${esc(k.k)}" data-k="${esc(k.k)}" title="Open the kanji">${esc(k.k)}</b><span class="m">${esc(k.meaning || "")}${k.lv ? `<small>JLPT ${esc(k.lv)}</small>` : ""}</span>
@@ -3144,7 +3178,8 @@ async function dictGo(q, remember) {
           ${k.status !== "studied" ? `<button data-dkadd="${esc(k.k)}" title="${k.status === "missing" ? "Create its card in your kanji deck, due today" : "Make its card due today in Anki"}">＋ Today</button>` : ""}</div>`).join("")}</div>
         ${addable.length > 1 ? `<div class="row" style="margin-top:8px"><button class="primary" id="dkall">＋ Add all ${addable.length} to today's reviews</button></div>` : ""}</div>` : ""}
     </div><div>
-      <div class="dcard"><h3>In your books</h3><div id="dsents">${loadingHTML()}</div></div>
+      ${d.kanji.length ? `<div class="dcard dstroke"><h3>✍️ How to write <span class="hint" id="dskWhich"></span><button class="dskre" title="Play again">↻</button></h3><div class="dsk" id="dsk"></div></div>` : ""}
+      <div class="dcard" style="margin-top:${d.kanji.length ? 16 : 0}px"><h3>In your books</h3><div id="dsents">${loadingHTML()}</div></div>
       ${d.contains.length ? `<div class="dcard" style="margin-top:16px"><h3>Words with ${esc(d.term)}</h3><div class="dlist">${d.contains.map(dictRow).join("")}</div></div>` : ""}
     </div></div>`;
   d$("#dsay").onclick = e => sayWord(e.currentTarget, d.term, d.reading || "");
@@ -3153,7 +3188,13 @@ async function dictGo(q, remember) {
     toast(st === "known" ? `✓ ${d.term}: known` : st === "learning" ? `🎯 ${d.term}: learning` : `${d.term}: automatic`); DV.d = null; dictGo(q);
   });
   d$("#dwords").onclick = () => { const first = d.kanji[0]?.k; if (first) dictGo(first, true); };
-  res.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => kanjiPop(b));
+  res.querySelectorAll("[data-dk]").forEach(b => { b.title = "Show how to write it (tap the meaning for its card)"; b.onclick = () => strokeShow(b.dataset.dk); });
+  res.querySelectorAll(".dk .m").forEach(m => { m.style.cursor = "pointer"; m.onclick = () => kanjiPop(m.parentElement.querySelector("[data-dk]")); });
+  if (d.kanji.length) { strokeShow(d.kanji.map(k => k.k).join("")); d$(".dskre").onclick = () => strokeShow(DV.sk || ""); }
+  d$("#drndMore")?.addEventListener("click", () => { d$("#dq").value = ""; dictRandom(); });
+  res.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => { DV.lang = b.dataset.dl; store.set("dictLang", DV.lang);
+    res.querySelectorAll("[data-dl]").forEach(x => x.classList.toggle("on", x === b)); dictSenses(d, e0, sense); });
+  if (DV.lang === "ja") dictSenses(d, e0, sense);
   const addK = async k => { const r = await api("/api/kanji/add", {k}); if (r.error) throw new Error(r.error); return r; };
   res.querySelectorAll("[data-dkadd]").forEach(b => b.onclick = async () => {
     b.disabled = true; try { await addK(b.dataset.dkadd); b.textContent = "✓ Due today"; toast(`${b.dataset.dkadd}: in today's kanji reviews`); } catch (e) { b.disabled = false; toast("⚠ " + e.message); } });
@@ -3161,6 +3202,73 @@ async function dictGo(q, remember) {
     for (const k of addable) { try { await addK(k.k); n++; const b = res.querySelector(`[data-dkadd="${k.k}"]`); if (b) { b.disabled = true; b.textContent = "✓ Due today"; } } catch (er) { toast("⚠ " + er.message); } }
     btn.textContent = `✓ ${n} added to today's reviews`; });
   dictSentences(d, seq);
+}
+DV.lang = store.get("dictLang", "en");
+// 日本語: plain-Japanese explanations (written once by the AI on the Mac, then kept)
+async function dictSenses(d, e0, sense) {
+  const box = d$("#dsenses"); if (!box || !e0) return;
+  if (DV.lang !== "ja") { box.innerHTML = sense(e0) + d.entries.slice(1).map(e => `<div class="dalt"><b lang="ja">${esc(e.reading)}</b>${sense(e)}</div>`).join(""); return; }
+  box.innerHTML = `<p class="hint">日本語の説明を用意しています…</p>`;
+  let j; try { j = await api(`/api/dict/ja?w=${encodeURIComponent(d.term)}&r=${encodeURIComponent(d.reading || "")}`); }
+  catch (e) { if (box.isConnected) box.innerHTML = `<p class="hint">⚠ ${esc(e.message)}</p>` + sense(e0); return; }
+  if (!box.isConnected || DV.lang !== "ja") return;
+  box.innerHTML = `<ol class="dsense" lang="ja">${j.senses.map(x => `<li>${esc(x.def)}${x.ex ? `<div class="dex">${esc(x.ex)}</div>` : ""}</li>`).join("")}</ol>${j.note ? `<div class="dex" lang="ja">📝 ${esc(j.note)}</div>` : ""}`;
+}
+// ✍️ stroke order (KanjiVG): each kanji of the word in order, strokes drawn slowly one after another, then again
+async function strokeShow(chars) {
+  const box = d$("#dsk"); if (!box || !chars) return;
+  DV.sk = chars; const seq = (DV.skSeq = (DV.skSeq || 0) + 1);
+  let r; try { r = await api("/api/kanji/strokes?k=" + encodeURIComponent(chars)); } catch { return; }
+  if (seq !== DV.skSeq || !box.isConnected) return;
+  const ks = r.kanji.filter(k => k.strokes.length);
+  d$("#dskWhich") && (d$("#dskWhich").textContent = ks.map(k => `${k.k} ${k.strokes.length} strokes`).join(" · "));
+  box.style.setProperty("--n", Math.min(ks.length, 3));
+  box.innerHTML = ks.length ? ks.map(k => `<svg viewBox="0 0 109 109" class="sksvg" lang="ja"><g class="skghost">${k.strokes.map(p => `<path d="${p}"/>`).join("")}</g>
+      <g class="skdraw">${k.strokes.map(p => `<path d="${p}" pathLength="1"/>`).join("")}</g>
+      <g class="sknum">${(k.nums || []).map(([x, y, n]) => `<text x="${x}" y="${y}">${n}</text>`).join("")}</g></svg>`).join("")
+    : `<p class="empty">No stroke order for this one.</p>`;
+  const paths = [...box.querySelectorAll(".skdraw path")], nums = [...box.querySelectorAll(".sknum text")];
+  const run = () => {
+    if (seq !== DV.skSeq || !box.isConnected) return;
+    let t = 0;
+    paths.forEach(p => { p.getAnimations().forEach(a => a.cancel()); p.style.strokeDashoffset = 1; });
+    nums.forEach(n => n.style.opacity = 0);
+    const allNums = [...box.querySelectorAll("svg")].map(sv => [...sv.querySelectorAll(".sknum text")]);
+    [...box.querySelectorAll("svg")].forEach((sv, si) => {
+      [...sv.querySelectorAll(".skdraw path")].forEach((p, i) => {
+        const dur = 700 + Math.min(600, p.getTotalLength() * 6);
+        p.animate([{strokeDashoffset: 1}, {strokeDashoffset: 0}], {duration: dur, delay: t, fill: "forwards", easing: "ease-in-out"});
+        const n = allNums[si][i]; if (n) setTimeout(() => { if (seq === DV.skSeq) n.style.opacity = 1; }, t);
+        t += dur + 250;
+      });
+      t += 500;
+    });
+    setTimeout(run, t + 2500);
+  };
+  run();
+}
+// あ Kana: both syllabaries, tap to hear; notes on the katakana patterns that trip people up
+const KANA_ROWS = [["あいうえお", "アイウエオ"], ["かきくけこ", "カキクケコ"], ["さしすせそ", "サシスセソ"], ["たちつてと", "タチツテト"], ["なにぬねの", "ナニヌネノ"],
+  ["はひふへほ", "ハヒフヘホ"], ["まみむめも", "マミムメモ"], ["や・ゆ・よ", "ヤ・ユ・ヨ"], ["らりるれろ", "ラリルレロ"], ["わ・・・を", "ワ・・・ヲ"], ["ん・・・・", "ン・・・・"],
+  ["がぎぐげご", "ガギグゲゴ"], ["ざじずぜぞ", "ザジズゼゾ"], ["だぢづでど", "ダヂヅデド"], ["ばびぶべぼ", "バビブベボ"], ["ぱぴぷぺぽ", "パピプペポ"]];
+const KANA_YOON = ["きゃ きゅ きょ", "しゃ しゅ しょ", "ちゃ ちゅ ちょ", "にゃ にゅ にょ", "ひゃ ひゅ ひょ", "みゃ みゅ みょ", "りゃ りゅ りょ", "ぎゃ ぎゅ ぎょ", "じゃ じゅ じょ", "びゃ びゅ びょ", "ぴゃ ぴゅ ぴょ"];
+const KANA_NOTES = [
+  ["Plain loanwords", "Most foreign words are just written in katakana, sound by sound.", ["トマト", "カメラ", "テレビ", "ホテル"]],
+  ["Small ッ = a doubled consonant", "A short pause before the next sound, like the break in “bed-d”.", ["ベッド", "カップ", "チケット", "ネット"]],
+  ["ー = a long vowel", "Katakana stretches a vowel with a dash instead of adding あいう…", ["コーヒー", "ケーキ", "スーパー", "ビール"]],
+  ["Small ャュョ", "Same as in hiragana: キャ is one beat, not キ＋ヤ.", ["キャンプ", "シャツ", "ジュース", "チョコレート"]],
+  ["Small ァィゥェォ for foreign sounds", "Sounds Japanese doesn't have: fa, ti, di, she, je, wi…", ["ファン", "フォーク", "ティッシュ", "パーティー", "ディズニー", "シェフ", "ウィンドウ"]],
+  ["ヴ = v", "Sometimes written, but usually said like b.", ["ヴァイオリン", "ヴィーガン"]],
+  ["Look-alikes", "シ/ツ and ソ/ン: シ and ン are written upward from the bottom-left, ツ and ソ downward from the top.", ["シーツ", "ソース", "ツアー", "ナンバー"]]];
+function kanaDraw(box) {
+  const cell = ch => ch === "・" ? `<span class="kc empty"></span>` : `<button class="kc" data-kana="${ch}" lang="ja">${ch}</button>`;
+  const grid = (i, title) => `<div class="dcard"><h3>${title}</h3><div class="kgrid">${KANA_ROWS.map(r => [...r[i]].map(cell).join("")).join("")}</div>
+    <div class="kyoon">${KANA_YOON.map(r => r.split(" ").map(x => i ? x.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)) : x).map(x => `<button class="kc" data-kana="${x}" lang="ja">${x}</button>`).join("")).join("")}</div></div>`;
+  box.innerHTML = `<p class="hint">Tap any character to hear it.</p><div class="dgrid kana2">${grid(0, "ひらがな hiragana")}${grid(1, "カタカナ katakana")}</div>
+    <div class="dcard" style="margin-top:16px"><h3>Katakana patterns</h3>${KANA_NOTES.map(([t, n, ex]) => `<div class="knote"><b>${t}</b> <span class="hint">${n}</span>
+      <div class="dchips">${ex.map(w => `<button class="kex" data-kana="${w}" lang="ja" title="Hear it (📖 to look it up)">${w}</button><button class="kexd" data-kdict="${w}" title="Look it up">📖</button>`).join("")}</div></div>`).join("")}</div>`;
+  box.querySelectorAll("[data-kana]").forEach(b => b.onclick = () => sayWord(b, b.dataset.kana, b.dataset.kana.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))));
+  box.querySelectorAll("[data-kdict]").forEach(b => b.onclick = () => { DV.root.querySelector('[data-dtab="s"]').click(); d$("#dq").value = b.dataset.kdict; dictGo(b.dataset.kdict, true); });
 }
 function dictRow(r) {
   return `<div class="dli" data-dq="${esc(r.term)}"><span class="t" lang="ja">${esc(r.term)}</span><span class="r">${esc(r.reading !== r.term ? r.reading : "")}</span>
@@ -3188,7 +3296,7 @@ document.addEventListener("click", e => { const b = e.target.closest("#dictPopBt
   if (b.id === "subDict") { const v = document.querySelector("#pStage video, video"); v?.pause(); }
   dictPopOpen(); });
 // ------------------------------------------------------------ 🎯 Quiz (one question at a time, from your workbooks)
-const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage"};
+const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage", "正誤": "right or wrong?"};
 const PQ_SPOIL = new Set(["漢字読み", "表記"]);     // hearing these gives the answer away: 🔊 only after answering
 const pqQ = q => esc(q).replace(/［(.+?)］/g, (m, w) => `<u class="pqt" data-pqw="${w}" title="Look it up">${w}</u>`);
 const pqNext = async () => (await api("/api/practice/next")).q;
