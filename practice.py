@@ -101,7 +101,7 @@ def answer(c, data_dir, qid, choice, ms):
             "seen": s.get("n", 1), "miss": s.get("miss", 0)}
 
 
-NUM = ["いち", "に", "さん", "よん"]
+NUM = ["いち", "に", "さん", "よん", "ご", "ろく"]
 SPOILS = {"漢字読み", "表記"}     # hearing the sentence gives the answer away: read only after answering
 
 
@@ -125,7 +125,7 @@ def speech(x, part="q"):
         head = re.sub(r"（\s*）", "なになに", re.sub(r"［(.+?)］", r"\1", q)) + "。"
         if x.get("sec") == "言い換え類義":
             head += "意味が一番近いのはどれですか。"
-    return head + "".join(f"　{NUM[i]}。{o}。" for i, o in enumerate(opts[:4]))
+    return head + "".join(f"　{NUM[i]}。{o}。" for i, o in enumerate(opts[:6]))
 
 
 def flag(c, qid, note=""):

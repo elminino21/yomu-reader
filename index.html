@@ -3208,7 +3208,7 @@ function pqCardHTML(q, compact) {
       ${q.why_here === "missed before" ? `<span class="pqagain" title="You missed this one before">↺ again</span>` : q.why_here === "new" ? `<span class="pqnew">new</span>` : ""}
       ${PQ_SPOIL.has(q.sec) ? "" : `<button class="say pqsay" data-pqsay="q" title="Read the question and the 4 options aloud">${SPK_SVG}</button>`}</div>
     <div class="pqq${use ? " head" : ""}" lang="ja">${use ? `Which sentence uses <b data-pqw="${esc(q.q)}" class="pqt">${esc(q.q)}</b> correctly?` : pqQ(q.q)}</div>
-    <div class="pqopts${use || compact ? " col" : ""}">${q.opts.map((o, i) => `<button class="pqo" data-pqi="${i + 1}" lang="ja"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
+    <div class="pqopts${use || compact || q.opts.length > 4 ? " col" : ""}${q.opts.length === 2 ? " two" : ""}">${q.opts.map((o, i) => `<button class="pqo" data-pqi="${i + 1}" lang="ja"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
     <div class="pqfb"></div>`;
 }
 async function pqAnswer(box, q, i, t0, onNext) {
@@ -3238,7 +3238,7 @@ async function showQuiz() {
   history.replaceState(null, "", "#quiz");
   $("#view").innerHTML = `<div id="pqView"><div class="pqtop"><h2>🎯 Quiz</h2><span id="pqToday" class="hint"></span></div>
     <div class="dcard pqcard" id="pqCard">${loadingHTML()}</div>
-    <div class="pqkeys hint">1–4 to answer · Enter for the next · tap the underlined word to look it up · 🔊 reads it to you</div>
+    <div class="pqkeys hint">1–4 (or 1–6) to answer · Enter for the next · tap the underlined word to look it up · 🔊 reads it to you</div>
     <div id="pqStats"></div></div>`;
   pqLoad(); pqStats();
 }
@@ -3273,7 +3273,7 @@ async function sideQuiz() {
 addEventListener("keydown", e => {
   if (!$("#pqView") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const box = $("#pqCard");
-  if (/^[1-4]$/.test(e.key)) box.querySelector(`.pqo[data-pqi="${e.key}"]:not(:disabled)`)?.click();
+  if (/^[1-6]$/.test(e.key)) box.querySelector(`.pqo[data-pqi="${e.key}"]:not(:disabled)`)?.click();
   else if ((e.key === "Enter" || e.key === " ") && box.dataset.done) { e.preventDefault(); box.querySelector(".pqgo")?.click(); }
 });
 setTimeout(sideQuiz, 1500);
