@@ -841,6 +841,29 @@ body.busy #busySpin{opacity:1}body.busy:has(.ld) #busySpin,body.busyin #busySpin
 #dictPop .dgrid{grid-template-columns:1fr;gap:12px}#dictPop .dcard{margin-top:0!important;padding:12px 14px}
 #dictPop .dword{font-size:34px}#dictPop .dsearch input{font-size:18px;padding:8px 12px}
 #dictPop .dli{grid-template-columns:auto auto minmax(0,1fr) auto}
+#pqView{max-width:1100px;margin:0 auto;padding:8px 16px 32px}.pqtop{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.pqtop h2{margin:6px 0}
+.pqcard{max-width:760px;margin:6px 0}.pqkeys{margin:0 0 16px}
+.pqmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:10px}.pqmeta .pqsay{margin-left:auto}
+.pqagain{color:var(--accent);font-weight:600}.pqnew{color:var(--kn)}
+.pqq{font-size:24px;line-height:1.8;margin:4px 0 14px}.pqq.head{font-size:18px}.pqq.head b{font-size:24px}
+.pqt{text-decoration:underline 2px var(--accent);text-underline-offset:6px;cursor:pointer}
+.pqopts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pqopts.col{grid-template-columns:1fr}
+.pqo{display:flex;align-items:center;gap:10px;text-align:left;font-size:19px;padding:10px 14px;border-radius:12px;min-height:50px}
+.pqo kbd{font:600 11px system-ui;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;flex:none}
+.pqopts.col .pqo{font-size:16px;line-height:1.6}
+.pqo.ok{border-color:var(--kn);background:var(--kn-bg);color:var(--kn)}.pqo.bad{border-color:#d9534f;background:color-mix(in srgb,#d9534f 14%,transparent);color:#e7827f}
+.pqo:disabled{opacity:1;cursor:default}
+.pqfb:not(:empty){margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.pqv{font-weight:700;font-size:17px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pqv.ok{color:var(--kn)}.pqv.bad{color:#e7827f}.pqwhy{margin:6px 0;font-size:15px;color:var(--muted)}
+.pqacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pqtab{width:100%;border-collapse:collapse;font-size:14px}.pqtab th{font-size:12px;color:var(--muted);text-align:left;font-weight:600}.pqtab td,.pqtab th{padding:6px 4px;border-bottom:1px solid var(--line)}
+.pqbar{display:inline-block;width:70px;height:6px;border-radius:9px;background:var(--line);vertical-align:middle;overflow:hidden}.pqbar i{display:block;height:100%;background:var(--kn)}
+.pqtr{padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}.pqtr:last-child{border-bottom:0}
+.sidequiz{margin:10px 12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}
+.sqh{display:flex;align-items:center;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:6px}.sqh .sqx{margin-left:auto;padding:0 8px;font-size:14px}
+.sidequiz .pqmeta{margin-bottom:4px;font-size:11px}.sidequiz .pqq{font-size:17px;margin:2px 0 8px}.sidequiz .pqq.head,.sidequiz .pqq.head b{font-size:15px}
+.sidequiz .pqo{font-size:15px;padding:6px 10px;min-height:0}.sidequiz .pqopts.col .pqo{font-size:14px}.sidequiz .pqwhy{font-size:13px}.sidequiz .pqacts button{font-size:13px;padding:4px 10px}
+@media (max-width:560px){.pqopts{grid-template-columns:1fr}.pqq{font-size:21px}}
 .dgrid.deng{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .dent{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:16px;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
 .dent:last-child{border-bottom:0}.dent:hover{background:var(--hl)}
@@ -1511,10 +1534,12 @@ html.scrlock,html.scrlock body{overflow:hidden!important;overscroll-behavior:non
       <button id="savedBtn" title="Sentences you saved"><span class="ic">★</span>Saved</button>
       <button id="wordsBtn" title="The most used words you don't know yet in the books you're reading: big, with sound, Space for the next"><span class="ic">📝</span>Words</button>
       <button id="dictBtn" title="Dictionary: paste or type a word (or English); mark it, add its kanji to today's reviews, find it in your books"><span class="ic">📖</span>Dictionary</button>
+      <button id="quizBtn" title="🎯 Quiz: one question at a time from your JLPT workbooks; the ones you miss come back, the easy ones go away (🔊 reads them aloud)"><span class="ic">🎯</span>Quiz</button>
       <button id="statsBtn" title="Stats dashboard"><span class="ic">📊</span>Stats</button>
       <button id="importBtn" title="EPUB or TXT book"><span class="ic">📥</span>Import file…</button>
       <button id="settingsBtn" title="Display, Anki, audio and file settings"><span class="ic">⚙</span>Settings</button>
     </nav>
+    <div id="sideQuiz" class="sidequiz" hidden></div>
     <div id="sideNow" hidden></div>
     <button id="listenModeBtn" class="listenbig" title="聴 Listening: everything you can listen to, play it right here"><span class="lk">聴</span><span class="lplay">▶</span><span class="ll">Listen</span></button>
     <div id="syncCard" class="synccard" hidden></div>
@@ -2529,7 +2554,7 @@ function toggleSide() { sideOn = !sideOn; if (sideOn) loadSideAudio(); if (!side
 // picking a text, NHK, stats, saved, new text… from the panel puts it away
 $("aside").addEventListener("click", e => {
   if (!sideOn || e.target.closest("#sideHide, .grp.fold, #goal, #anki, #inbox, #drop, input, select")) return;
-  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #wordsBtn, #dictBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
+  if (e.target.closest("li[data-id], #newBtn, #nhkBtn, #statsBtn, #savedBtn, #wordsBtn, #dictBtn, #quizBtn, #settingsBtn, #watchBtn, #gramBtn, #listenModeBtn")) setTimeout(() => { if (sideOn) toggleSide(); }, 0);
 });
 $("#sideHide").onclick = toggleSide; $("#sideShow").onclick = toggleSide;
 document.addEventListener("keydown", e => {
@@ -3162,6 +3187,96 @@ document.addEventListener("mousedown", e => { if (e.target.closest("#dictPopBtn,
 document.addEventListener("click", e => { const b = e.target.closest("#dictPopBtn, #subDict"); if (!b) return;
   if (b.id === "subDict") { const v = document.querySelector("#pStage video, video"); v?.pause(); }
   dictPopOpen(); });
+// ------------------------------------------------------------ 🎯 Quiz (one question at a time, from your workbooks)
+const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage"};
+const PQ_SPOIL = new Set(["漢字読み", "表記"]);     // hearing these gives the answer away: 🔊 only after answering
+const pqQ = q => esc(q).replace(/［(.+?)］/g, (m, w) => `<u class="pqt" data-pqw="${w}" title="Look it up">${w}</u>`);
+const pqNext = async () => (await api("/api/practice/next")).q;
+let pqAudio = null;
+async function pqSay(btn, id, part) {
+  if (pqAudio && pqAudio.btn === btn && !pqAudio.paused) { pqAudio.pause(); sndState(btn, null); return; }
+  pqAudio?.pause(); wordAudio?.pause(); sndState(btn, "load");
+  try {
+    const r = await fetch(`/api/practice/audio?id=${encodeURIComponent(id)}&part=${part}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    pqAudio = sndTrack(btn, new Audio(URL.createObjectURL(await r.blob()))); pqAudio.btn = btn; await pqAudio.play();
+  } catch (e) { sndState(btn, null); toast("No audio: " + e.message); }
+}
+function pqCardHTML(q, compact) {
+  const use = q.sec === "用法";
+  return `<div class="pqmeta"><span>${esc(q.sec)} · ${esc(PQ_SEC_EN[q.sec] || "")}</span>${q.lv ? `<span class="lvb">${esc(q.lv)}</span>` : ""}
+      ${q.why_here === "missed before" ? `<span class="pqagain" title="You missed this one before">↺ again</span>` : q.why_here === "new" ? `<span class="pqnew">new</span>` : ""}
+      ${PQ_SPOIL.has(q.sec) ? "" : `<button class="say pqsay" data-pqsay="q" title="Read the question and the 4 options aloud">${SPK_SVG}</button>`}</div>
+    <div class="pqq${use ? " head" : ""}" lang="ja">${use ? `Which sentence uses <b data-pqw="${esc(q.q)}" class="pqt">${esc(q.q)}</b> correctly?` : pqQ(q.q)}</div>
+    <div class="pqopts${use || compact ? " col" : ""}">${q.opts.map((o, i) => `<button class="pqo" data-pqi="${i + 1}" lang="ja"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
+    <div class="pqfb"></div>`;
+}
+async function pqAnswer(box, q, i, t0, onNext) {
+  if (box.dataset.done) return; box.dataset.done = 1;
+  const r = await api("/api/practice/answer", {id: q.id, choice: i, ms: Date.now() - t0});
+  box.querySelectorAll(".pqo").forEach(b => { const n = +b.dataset.pqi; b.disabled = true;
+    if (n === r.ans) b.classList.add("ok"); else if (n === i) b.classList.add("bad"); });
+  const when = s => s < 3600 ? "in a few minutes" : s < 86400 * 2 ? "tomorrow" : `in ${Math.round(s / 86400)} days`;
+  const tgt = (q.q.match(/［(.+?)］/) || [])[1] || (q.sec === "用法" ? q.q : "");
+  box.querySelector(".pqfb").innerHTML = `<div class="pqv ${r.ok ? "ok" : "bad"}">${r.ok ? "✓ Right" : `✗ It's ${r.ans}`}<span class="hint"> · ${r.box >= 5 ? "easy: next look in 3 months" : "back " + when(r.next_in)}</span>
+      <button class="say pqsay" data-pqsay="a" title="Hear the answer">${SPK_SVG}</button></div>
+    ${r.why ? `<div class="pqwhy">${esc(r.why)}</div>` : ""}
+    <div class="pqacts"><button class="primary pqgo">Next →</button>${tgt ? `<button class="pqlook" data-pqw="${esc(tgt)}" title="Open it in the 📖 Dictionary">📖 ${esc(tgt)}</button>` : ""}
+      <button class="pqflag" title="This question or its answer is wrong: stop showing it">⚑ Wrong question</button></div>`;
+  box.querySelector(".pqgo").onclick = onNext;
+  box.querySelector(".pqflag").onclick = async e => { await api("/api/practice/flag", {id: q.id, note: "flagged"}); e.currentTarget.textContent = "⚑ Won't show again"; e.currentTarget.disabled = true; };
+  box.querySelector('[data-pqsay="a"]').onclick = e => pqSay(e.currentTarget, q.id, "a");
+}
+function pqBind(box, q, onNext) {
+  const t0 = Date.now(); delete box.dataset.done;
+  box.querySelectorAll(".pqo").forEach(b => b.onclick = () => pqAnswer(box, q, +b.dataset.pqi, t0, onNext));
+  box.querySelector('[data-pqsay="q"]')?.addEventListener("click", e => pqSay(e.currentTarget, q.id, "q"));
+}
+document.addEventListener("click", e => { const w = e.target.closest("[data-pqw]"); if (w && e.target.closest("#pqView, #sideQuiz")) { e.preventDefault(); dictPopOpen(w.dataset.pqw); } });
+async function showQuiz() {
+  dictPopClose(); plStopWatch(); leaveViews();
+  history.replaceState(null, "", "#quiz");
+  $("#view").innerHTML = `<div id="pqView"><div class="pqtop"><h2>🎯 Quiz</h2><span id="pqToday" class="hint"></span></div>
+    <div class="dcard pqcard" id="pqCard">${loadingHTML()}</div>
+    <div class="pqkeys hint">1–4 to answer · Enter for the next · tap the underlined word to look it up · 🔊 reads it to you</div>
+    <div id="pqStats"></div></div>`;
+  pqLoad(); pqStats();
+}
+async function pqLoad() {
+  const box = $("#pqCard"); if (!box) return;
+  const q = await pqNext();
+  if (!q) { box.innerHTML = `<p class="empty">No questions yet. They go in your data folder under <code>practice/</code>.</p>`; return; }
+  box.innerHTML = pqCardHTML(q, false);
+  pqBind(box, q, () => { pqLoad(); pqStats(); });
+}
+async function pqStats() {
+  const st = await api("/api/practice/stats"), el = $("#pqStats"); if (!el) return;
+  $("#pqToday").textContent = `today ${st.today.n} answered${st.today.n ? ` · ${Math.round(st.today.right / st.today.n * 100)}% right` : ""}${st.due ? ` · ${st.due} due` : ""} · ${st.total} questions`;
+  const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+  el.innerHTML = `<div class="dgrid"><div class="dcard"><h3>Where you stand · right the first time</h3><table class="pqtab"><tr><th></th><th>seen</th><th>first try</th><th>easy</th><th>trouble</th></tr>
+      ${st.sections.map(s => `<tr><td><b lang="ja">${esc(s.sec)}</b> <span class="hint">${esc(PQ_SEC_EN[s.sec] || "")}</span>${s.lv ? ` <span class="lvb">${esc(s.lv)}</span>` : ""}</td>
+        <td>${s.seen}/${s.total}</td><td><span class="pqbar"><i style="width:${s.seen ? s.first_right / s.seen * 100 : 0}%"></i></span> ${pct(s.first_right, s.seen)}</td><td>${s.easy || ""}</td><td>${s.trouble || ""}</td></tr>`).join("")}</table>
+      ${st.flagged ? `<p class="hint">${st.flagged} question(s) marked wrong, not shown.</p>` : ""}</div>
+    <div class="dcard"><h3>Giving you trouble</h3>${st.trouble.length ? st.trouble.map(t => `<div class="pqtr"><div lang="ja">${t.sec === "用法" ? `<b>${esc(t.q)}</b>` : pqQ(t.q)}</div>
+        <div class="hint" lang="ja">→ ${esc(t.opts[t.ans - 1] || "")} · missed ${t.miss}× of ${t.seen}</div></div>`).join("") : `<p class="empty">Nothing yet: the questions you miss show up here.</p>`}</div></div>`;
+}
+// the small card in the side panel: a question whenever you glance at it
+async function sideQuiz() {
+  const el = $("#sideQuiz"); if (!el) return;
+  let q; try { q = await pqNext(); } catch { q = null; }
+  if (!q) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<div class="sqh">🎯 Quick question<button class="sqx" title="Skip this one">↷</button></div><div class="sqb">${pqCardHTML(q, true)}</div>`;
+  el.querySelector(".sqx").onclick = () => sideQuiz();
+  pqBind(el.querySelector(".sqb"), q, () => sideQuiz());
+}
+addEventListener("keydown", e => {
+  if (!$("#pqView") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const box = $("#pqCard");
+  if (/^[1-4]$/.test(e.key)) box.querySelector(`.pqo[data-pqi="${e.key}"]:not(:disabled)`)?.click();
+  else if ((e.key === "Enter" || e.key === " ") && box.dataset.done) { e.preventDefault(); box.querySelector(".pqgo")?.click(); }
+});
+setTimeout(sideQuiz, 1500);
 // D: open the 📖 side panel (with the selected text, if any)
 addEventListener("keydown", e => {
   if ((e.key === "d" || e.key === "D") && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); dictPopOpen(); }
@@ -9286,6 +9401,7 @@ $("#statsBtn").onclick = () => showDash();        // 📊 inside the app, same p
 $("#savedBtn").onclick = () => showSaved();
 $("#wordsBtn").onclick = () => showWords();
 $("#dictBtn").onclick = () => showDict();
+$("#quizBtn").onclick = () => showQuiz();
 $("#watchBtn").onclick = () => showWatch();
 $("#settingsBtn").onclick = () => showSettings();
 $("#listenModeBtn").onclick = () => showListen();
@@ -9336,6 +9452,7 @@ addEventListener("hashchange", () => {
   else if (h === "#words" && !$("#wordsView")) showWords();
   else if (h.startsWith("#words=")) showWords([+h.slice(7)]);
   else if (h.startsWith("#dict") && !$("#dictView")) showDict(decodeURIComponent(h.slice(6)));
+  else if (h === "#quiz" && !$("#pqView")) showQuiz();
   else if (h === "#grammar" && !$("#gmeet")) showGrammarMeet();
   else if (h.startsWith("#grammar/") && (!$(".gpage") || GP.point !== decodeURIComponent(h.slice(9)))) showGrammarPage(decodeURIComponent(h.slice(9)));
   else if (h.startsWith("#pattern/") && (!$(".ppage") || PP.id !== h.slice(9))) showPatternPage(h.slice(9));

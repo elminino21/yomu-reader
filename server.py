@@ -48,6 +48,7 @@ import voice      # 🎙 Koe voice recorder: transcripts + English/Spanish tidy-
 import booksync   # 🎧 read-along for Japanese books whose audiobook is in the audio folders (Whisper + textsync)
 import librivox   # ＋ LibriVox: public-domain Portuguese / French audiobooks into the audiobook library
 import lang_pt     # 🇧🇷 Brazilian Portuguese texts (texts.lang='pt'): sentences, words, grammar, dictionary, voice
+import practice   # 🎯 one multiple-choice question at a time (your workbooks in <data_dir>/practice): /api/practice*
 import listening  # 🎧 listening log (read-along, shadowing, audiobooks), kept apart from reading: /api/listen*
 
 HERE = Path(__file__).resolve().parent
@@ -789,6 +790,7 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS manga_blocks(text_id INTEGER, vol INTEGER, k INTEGER, page INTEGER, x1 REAL, y1 REAL, "
                   "x2 REAL, y2 REAL, vertical INTEGER, fs REAL, lines TEXT, PRIMARY KEY(text_id, vol, k))")
         c.execute("CREATE TABLE IF NOT EXISTS pins(text_id INTEGER, chapter INTEGER, idx INTEGER, hi INTEGER, ts REAL, PRIMARY KEY(text_id, chapter))")
+        practice.init(c)
         # an article or a book chapter read to the end (for the calendar)
         fresh = not c.execute("SELECT name FROM sqlite_master WHERE name='finished'").fetchone()
         c.execute("CREATE TABLE IF NOT EXISTS finished(text_id INTEGER, chapter INTEGER, kind TEXT, ts REAL)")
@@ -6557,6 +6559,14 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
         if p == "/api/kanji/known" and method == "POST":
             kk = self.body().get("k", ""); _KDET.pop(kk, None)
             return self.send(200, kanji_known(kk))
+        if p == "/api/practice/answer" and method == "POST":
+            b = self.body()
+            with db() as c:
+                return self.send(200, practice.answer(c, DATA, b.get("id", ""), b.get("choice", 0), b.get("ms", 0)))
+        if p == "/api/practice/flag" and method == "POST":
+            b = self.body()
+            with db() as c:
+                return self.send(200, practice.flag(c, b.get("id", ""), None if b.get("undo") else b.get("note", "")))
         if p == "/api/word" and method == "POST":
             b = self.body()
             with db() as c:
@@ -6717,6 +6727,23 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                                                                      "ejemplos", "relacionados")} for x in lang_pt.grammar_points()]})
         if p == "/api/dict":
             return self.send(200, dict_lookup(q.get("q", "")))
+        if p == "/api/practice/next":
+            with db() as c:
+                return self.send(200, {"q": practice.next_q(c, DATA, set(filter(None, q.get("skip", "").split(","))))})
+        if p == "/api/practice/audio":      # 🔊 read a question (and its options) or its answer aloud: for walking
+            x = practice.bank(DATA).get(q.get("id", ""))
+            if not x:
+                return self.send(404, {"error": "unknown question"})
+            txt = practice.speech(x, q.get("part", "q"))
+            try:
+                data = synth(txt)
+            except Exception as ex:      # noqa: BLE001
+                return self.send(503, {"error": f"voice not available: {ex}"})
+            self.send_response(200); self.send_header("Content-Type", "audio/wav"); self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data); return
+        if p == "/api/practice/stats":
+            with db() as c:
+                return self.send(200, practice.stats(c, DATA))
         if p == "/api/dict/sentences":
             return self.send(200, dict_sentences(q.get("q", ""), q.get("norm", "")))
         if p == "/api/define":
