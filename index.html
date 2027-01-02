@@ -8252,7 +8252,9 @@ async function playMedia(id, autoplay) {
       <button data-off="-1">−1s</button><button data-off="-0.1">−0.1</button><span class="off" id="offV"></span><button data-off="0.1">+0.1</button><button data-off="1">+1s</button>
       <button id="subNow" title="Press when the next line starts being spoken: lines the subtitles up in one go">⏱ Line starts now</button>
       <span class="sp"></span>
+      <button id="subPrevL" title="Back one subtitle: the start of this line, or the line before (←). Shift+← = 5 s">⏮ Line</button>
       <button id="subRep" title="Hear the current line again (S)">↺ Line</button>
+      <button id="subNextL" title="Next subtitle (→). Shift+→ = 5 s">Line ⏭</button>
       <button id="subEach" title="Pause after every line, so you can read it and look words up (press play to go on)">⏸ Each line</button>
       <button id="subShadow" title="Shadowing: after each line the video pauses long enough for you to say it out loud, then goes on">🗣 Shadow</button>
       <span class="zoom subgram" title="文 Grammar colours on the subtitles (the same switches as in your books)">文${["N1", "N2", "N3", "N4"].map(l => `<button data-sg="${l}" style="--c:var(--g-n${l[1]})">${l}</button>`).join("")}<button data-sg="paused" title="Also colour the points you paused in Anki (the N3–N5 batch)">⏸ paused</button></span>
@@ -8277,6 +8279,7 @@ async function playMedia(id, autoplay) {
   $$("[data-off]").forEach(b => b.onclick = () => setOffset(PV.offset + +b.dataset.off));
   $("#subNow").onclick = lineStartsNow;
   $("#subRep").onclick = replayLine;
+  $("#subPrevL").onclick = () => lineStep(-1); $("#subNextL").onclick = () => lineStep(1);
   const modeBtns = () => { $("#subEach").classList.toggle("on", PV.lineMode === "each"); $("#subShadow").classList.toggle("on", PV.lineMode === "shadow"); };
   $("#subEach").onclick = () => { PV.lineMode = PV.lineMode === "each" ? null : "each"; store.set("subEach", PV.lineMode === "each"); modeBtns(); toast(PV.lineMode ? "⏸ Pauses after each line (remembered for every episode)" : "Plays straight through"); };
   if (store.get("subEach", false)) PV.lineMode = "each";
@@ -8465,6 +8468,17 @@ function replayLine() {
   const k = PV.cueI >= 0 ? PV.cueI : PV.lastShown; if (k == null || k < 0) return;
   v.currentTime = PV.cues[k].t0 + PV.offset; v.play();
 }
+// ← / →: a subtitle line at a time, not seconds. ← restarts the line you're on (or the one just shown), and when you're
+// already at its start, goes to the one before. No subtitles: 5 s.
+function lineStep(d) {
+  const v = $("#vid"); if (!v) return;
+  const k = PV.cueI >= 0 ? PV.cueI : (PV.lastShown ?? -1);
+  if (!PV.cues.length || k < 0) { v.currentTime = Math.max(0, v.currentTime + d * 5); return; }
+  const t = v.currentTime - PV.offset;
+  const to = d < 0 ? (t - PV.cues[k].t0 > 1.2 ? k : k - 1) : k + 1;
+  const c = PV.cues[Math.max(0, Math.min(PV.cues.length - 1, to))];
+  v.currentTime = c.t0 + PV.offset + 0.01; PV.stoppedAt = null;
+}
 function pvKeys(e) {
   if (!PV || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey) return;
   const v = $("#vid"); if (!v) return;
@@ -8473,8 +8487,10 @@ function pvKeys(e) {
   else if (e.key === "s" || e.key === "S") { e.preventDefault(); replayLine(); }
   else if (e.key === "a" || e.key === "A") { e.preventDefault(); jump(-1); }
   else if (e.key === "d" || e.key === "D") { e.preventDefault(); jump(1); }
-  else if (e.key === "ArrowLeft" && document.activeElement !== v) { e.preventDefault(); v.currentTime -= 5; }
-  else if (e.key === "ArrowRight" && document.activeElement !== v) { e.preventDefault(); v.currentTime += 5; }
+  else if (e.key === "ArrowLeft" && e.shiftKey) { e.preventDefault(); v.currentTime -= 5; }
+  else if (e.key === "ArrowRight" && e.shiftKey) { e.preventDefault(); v.currentTime += 5; }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); lineStep(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); lineStep(1); }
   else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFs(); }
 }
 
