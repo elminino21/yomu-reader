@@ -5306,8 +5306,8 @@ def match_grammar(text, include_low=False, patterns=True):
             continue
         if not pat and not name_parts_present(p, text):
             continue
-        for sig in e["sigs"] + ((o or {}).get("sigs_add") or []):
-            spans = find_parts(keys, sig)
+        for sig in ((o or {}).get("sigs_add") or []) + e["sigs"]:     # hand-written forms first (思うように with 思う)
+            spans = find_parts(keys, sig, max(12, (o or {}).get("max_gap") or 12))   # a long たとえ … ても clause
             if spans and not pat and not _anchored(p, toks, spans):    # a pattern's tokens come from real sentences
                 continue             # the tokens fit but the point's own words aren't there (にしよう ≠ にしろ)
             if spans and _wrong_match(p, toks, pos2, spans):
