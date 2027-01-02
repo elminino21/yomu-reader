@@ -3395,6 +3395,25 @@ def audio_index():
     return ix
 
 
+_COMING = {"mt": None, "tids": {}}
+
+
+def audio_coming():
+    """<data>/audio_coming.json {"tids": {text id: where from}}: books whose audiobook is downloading (🎧 soon)."""
+    f = DATA / "audio_coming.json"
+    try:
+        mt = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _COMING["mt"] != mt:
+        try:
+            _COMING["tids"] = json.loads(f.read_text(encoding="utf-8")).get("tids", {})
+        except (OSError, ValueError):
+            return _COMING["tids"]
+        _COMING["mt"] = mt
+    return _COMING["tids"]
+
+
 def audio_for(title):
     """Audiobook files that look like this book (same title, same volume number)."""
     k = _akey(title)
@@ -6487,6 +6506,8 @@ Reply with JSON only: the same titles, exactly as given, as a list in reading or
                         extra["audio"] = True
                     elif r["kind"] == "book" and audio_for(r["title"]):
                         extra["audio_found"] = len(audio_for(r["title"]))
+                    elif str(r["id"]) in audio_coming():
+                        extra["audio_coming"] = True     # 🎧 soon: its audiobook is downloading
                     if r["status"] == "dropped":
                         last = max(r["updated"] or 0, r["dropped"] or 0)
                         extra["dropped_at"] = r["dropped"]

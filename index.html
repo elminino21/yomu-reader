@@ -1798,7 +1798,8 @@ async function loadLib() {
       ? `📖 ch ${i.chapter + 1}/${i.chapters} · ${pct}% · ${i.chars.toLocaleString()}字`
       : `${i.read_unique}/${i.sentences} sentences · ${i.chars.toLocaleString()}字${i.read_total > i.read_unique ? ` · reread ${i.read_total - i.read_unique}` : ""}`;
     const syncTag = i.audio ? `<span class="sync" title="Has the audiobook: listen with the sentences lit up">🎧 sync</span> · `
-      : i.audio_found ? `<span class="aud" title="An audiobook for this is in your audiobook folder">🎧 audio</span> · ` : "";
+      : i.audio_found ? `<span class="aud" title="An audiobook for this is in your audiobook folder">🎧 audio</span> · `
+      : i.audio_coming ? `<span class="aud" title="Its audiobook is downloading: read-along once it's lined up">🎧 soon</span> · ` : "";
     return `<li data-id="${i.id}" class="${cur && cur.id === i.id ? "on" : ""}"><span class="t">${esc(i.title)}</span><span class="m">${syncTag}${i.level && i.level !== "-" ? `≈${esc(i.level)} · ` : ""}${meta}</span>${i.remove_on ? `<span class="rm" title="Finished links leave the list; your stats stay">leaves the list ${day(i.remove_on)}</span>` : i.kept ? `<span class="rm">📌 kept</span>` : ""}</li>`;
   };
   // books from one series (無職転生 1…26, 回復術士のやり直し 1…9) fold into one row
@@ -1982,7 +1983,7 @@ const LIB_TABS = [["all", "All", () => true], ["fav", "😊 Favorites", i => isF
 const LIB_KINDS = [["all", "All", () => true], ["book", "📖 Books", i => i.kind === "book"], ["manga", "📚 Manga", i => i.kind === "manga"],
   ["anime", "🎬 Anime & video", i => i.kind === "anime"], ["subs", "字 Has subtitles", i => i.kind === "anime" && i.subs > 0],
   ["audiobook", "🎧 Audiobooks", i => i.kind === "audiobook"],
-  ["text", "📝 Articles & texts", i => !["book", "manga", "anime", "audiobook"].includes(i.kind)], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_found],
+  ["text", "📝 Articles & texts", i => !["book", "manga", "anime", "audiobook"].includes(i.kind)], ["audio", "🎧 Has audiobook", i => i.audio || i.audio_coming || i.audio_found],
   ["sync", "🎧 Read-along ready", i => i.audio]];
 async function showLibrary(series) {
   closePop(); closeGrammar(); stopShadow(); plStopWatch();
@@ -2084,13 +2085,13 @@ function volsHTML(tid, info) {
   const list = (label, rows) => {
     const fold = rows.length > SHOW + 1;
     return `<div class="bvh"${fold ? ` data-vfold title="Show the whole list"` : ""}>📚 ${label}${fold ? ` <span class="vchev">▸</span>` : ""}</div>
-      <ol${fold ? ` class="fold"` : ""}>${rows.map((r, k) => `<li data-open="${r.id}"${r.ch != null ? ` data-ch="${r.ch}"` : ""} class="${[r.on ? "on" : "", fold && k >= SHOW && !r.on ? "more" : ""].join(" ").trim()}"><span class="t">${esc(r.title)}</span>${r.aud === 2 ? `<span class="vau" title="Read-along ready: the audiobook is lined up with the text">🎧</span>` : r.aud === 1 ? `<span class="vau dim" title="An audiobook is in your folder, not lined up yet">🎧?</span>` : `<span class="vau"></span>`}${bar(r.pct)}</li>`).join("")}</ol>
+      <ol${fold ? ` class="fold"` : ""}>${rows.map((r, k) => `<li data-open="${r.id}"${r.ch != null ? ` data-ch="${r.ch}"` : ""} class="${[r.on ? "on" : "", fold && k >= SHOW && !r.on ? "more" : ""].join(" ").trim()}"><span class="t">${esc(r.title)}</span>${r.aud === 2 ? `<span class="vau" title="Read-along ready: the audiobook is lined up with the text">🎧</span>` : r.aud === 1 ? `<span class="vau dim" title="An audiobook is in your folder, not lined up yet">🎧?</span>` : r.aud === 3 ? `<span class="vau dim" title="Its audiobook is downloading: read-along once it's lined up">🎧…</span>` : `<span class="vau"></span>`}${bar(r.pct)}</li>`).join("")}</ol>
       ${fold ? `<button class="vmore" data-vfold>Show all ${rows.length} ▾</button>` : ""}`;
   };
   if (inner.length) h += list(`${inner.length} volumes in this one`, inner.map(v => ({id: tid, ch: v.i, title: v.title, pct: v.pct})));
-  const nAud = sibs.filter(i => i.audio).length;
-  if (sibs.length > 1) h += list(`${sibs.length} in this series in your library${nAud ? ` · 🎧 ${nAud === sibs.length ? "all" : nAud} with read-along` : ""}`,
-    sibs.map(i => ({id: i.id, title: i.title, pct: libPct(i), on: i.id === tid, aud: i.audio ? 2 : i.audio_found ? 1 : 0})));
+  const nAud = sibs.filter(i => i.audio).length, nSoon = sibs.filter(i => !i.audio && (i.audio_coming || i.audio_found)).length;
+  if (sibs.length > 1) h += list(`${sibs.length} in this series in your library${nAud ? ` · 🎧 ${nAud === sibs.length ? "all" : nAud} with read-along` : ""}${nSoon ? ` · ${nSoon} more coming` : ""}`,
+    sibs.map(i => ({id: i.id, title: i.title, pct: libPct(i), on: i.id === tid, aud: i.audio ? 2 : i.audio_found ? 1 : i.audio_coming ? 3 : 0})));
   return h + `</div>`;
 }
 async function bookCard({tid, pick}) {
@@ -2234,6 +2235,7 @@ function drawLibGrid() {
     const title = stack ? stack.key : i.title, pct = stack ? 0 : libPct(i);
     const audio = stack ? stack.vols.some(v => v.audio) : i.audio;
     const found = !audio && (stack ? stack.vols.some(v => v.audio_found) : i.audio_found);
+    const soon = !audio && !found && (stack ? stack.vols.some(v => v.audio_coming) : i.audio_coming);
     const lvl = !stack && i.level && i.level !== "-" && i.level !== "N1" && i.known_pct == null ? `<span>≈${esc(i.level)}</span>` : "";
     const kp = stack ? Math.round(stack.vols.reduce((a, v) => a + (v.known_pct || 0), 0) / Math.max(1, stack.vols.filter(v => v.known_pct != null).length)) || null : i.known_pct;
     const kpb = kp != null ? `<span class="kp ${kp >= 70 ? "hi" : kp >= 50 ? "mid" : "lo"}" title="You know about ${kp}% of its kanji words (studied kanji, words you marked, weekly checks)">📖 ${kp}%</span>` : "";
@@ -2241,7 +2243,7 @@ function drawLibGrid() {
       <div class="cv" style="background:${libColor(title)}"><div class="ph">${esc(title.slice(0, 34))}</div>
         ${i.kind === "book" || i.kind === "manga" ? `<img loading="lazy" src="/api/cover/${i.id}" alt="" onerror="this.remove()">` : ""}
         <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}${kpb}</div>
-        <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 ${stack ? (stack.vols.every(v => v.audio) ? "all" : stack.vols.filter(v => v.audio).length + "/" + stack.vols.length) : "sync"}</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
+        <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 ${stack ? (stack.vols.every(v => v.audio) ? "all" : stack.vols.filter(v => v.audio).length + "/" + stack.vols.length) : "sync"}</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : soon ? `<span class="aud" title="The audiobook is downloading: read-along once it's lined up">🎧 soon</span>` : ""}</div>
         ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}${favBtn(i, stack)}</div>
       <div class="tt">${esc(title)}</div>${!stack && i.genre ? `<div class="gen">${esc(i.genre)}</div>` : ""}
       <div class="mt">${stack ? `${stack.vols.filter(v => v.status === "read").length}/${stack.vols.length} read${stack.reading ? " · reading" : ""}` : (LIB.tab === "all" && !LIB.series ? STATUS[i.status] + " · " : "") + meta(i)}</div></div>`;
