@@ -31,22 +31,36 @@ def fold(ch):
     return "".join(x for x in unicodedata.normalize("NFKD", ch.lower()) if not unicodedata.combining(x) and x.isalnum())
 
 
-def letters_of(text):
-    """-> [(letter, word_begin, word_end)] for a sentence (offsets are characters into the sentence)."""
+JA = re.compile(r"[ぁ-ゖァ-ヺ一-龯々]")
+
+
+def letters_of(text, tok=None):
+    """-> [(letter, word_begin, word_end, pos)] for a sentence (offsets are characters into the sentence; pos is where
+    the letter sits, for spreading a segment's time over it). Japanese (tok = server.tokenize): each word's kana
+    reading, so the book's kanji and Whisper's don't have to agree, and words are real words (there are no spaces)."""
     out = []
+    if tok is not None and JA.search(text):
+        for surf, reading, _n, _d, pos, b, e in tok(text):
+            if pos in ("補助記号", "空白"):
+                continue
+            k = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in (reading if reading and reading != "キゴウ" else surf))
+            k = [c for c in k if "ぁ" <= c <= "ゖ" or c == "ー" or c.isdigit()]
+            for j, c in enumerate(k):
+                out.append((c, b, e, b + (e - b) * j / len(k)))
+        return out
     for m in WORD.finditer(text):
-        for ch in m.group(0):
+        for j, ch in enumerate(m.group(0)):
             for x in fold(ch):
-                out.append((x, m.start(), m.end()))
+                out.append((x, m.start(), m.end(), m.start() + j))
     return out
 
 
-def book_stream(chapters, split):
+def book_stream(chapters, split, tok=None):
     """chapters: [(idx, body)]; split: the reader's own sentence splitter (so the indexes match what it shows)."""
     chars, src = [], []
     for idx, body in chapters:
         for si, (_p, sent) in enumerate(split(body)):
-            for k, b, e in letters_of(sent):
+            for k, b, e, _pos in letters_of(sent, tok):
                 chars.append(k)
                 src.append((idx, si, b, e))
     return "".join(chars), src
@@ -58,7 +72,7 @@ def clean_segments(segs, dur=None):
     return [s for s in segs if not ((s["s"] < EDGE_S or s["e"] > end - EDGE_S) and BOILER.search(s["t"]))]
 
 
-def transcript_stream(parts):
+def transcript_stream(parts, tok=None):
     """parts: [[{s, e, t}, …] per part] → (letters, [(part, time)]), a letter's time spread over its segment."""
     chars, times = [], []
     for part, segs in enumerate(parts):
@@ -81,8 +95,8 @@ def transcript_stream(parts):
                 for j in range(len(ct)):
                     ct[j] = last if ct[j] is None else ct[j]
                     last = ct[j]
-            for k, b, _e in letters_of(text):
-                t = ct[b] if ct else sg["s"] + (sg["e"] - sg["s"]) * b / n
+            for k, _b, _e, p in letters_of(text, tok):     # each letter its own time: where it sits in the segment
+                t = ct[min(int(p), len(ct) - 1)] if ct else sg["s"] + (sg["e"] - sg["s"]) * p / n
                 chars.append(k)
                 times.append((part, t))
     return "".join(chars), times
@@ -158,12 +172,12 @@ def rows_from(got, src, durs, tid):
     return rows, len(order)
 
 
-def build(c, tid, split, parts, paths, durs, log=None):
+def build(c, tid, split, parts, paths, durs, log=None, tok=None):
     """Align the book `tid` with the audio parts (transcript segments per part) and store it for the reader.
-    -> (sentences timed, sentences with words)."""
+    tok: the Japanese tokenizer (booksync), for kana matching and real word boundaries. -> (sentences timed, total)."""
     chapters = [(r[0], r[1]) for r in c.execute("SELECT idx, body FROM chapters WHERE text_id=? ORDER BY idx", (tid,))]
-    B, src = book_stream(chapters, split)
-    T, Ttime = transcript_stream([clean_segments(segs, durs[i] if i < len(durs) else None) for i, segs in enumerate(parts)])
+    B, src = book_stream(chapters, split, tok)
+    T, Ttime = transcript_stream([clean_segments(segs, durs[i] if i < len(durs) else None) for i, segs in enumerate(parts)], tok)
     got = align(B, T, Ttime, log=log)
     rows, total = rows_from(got, src, durs, tid)
     c.execute("DELETE FROM book_sync WHERE text_id=?", (tid,))

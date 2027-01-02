@@ -444,6 +444,7 @@ def bundle_sigs(tid):
         t = c.execute("SELECT title, kind, status, dropped, kept, reread_from, level FROM texts WHERE id=?", (tid,)).fetchone()
         chs = c.execute("SELECT idx, title, n_sent, chars, length(body) FROM chapters WHERE text_id=? ORDER BY idx", (tid,)).fetchall()
         aud = c.execute("SELECT part, path, dur FROM book_audio WHERE text_id=? ORDER BY part", (tid,)).fetchall()
+        bs = tuple(c.execute("SELECT COUNT(*), ROUND(TOTAL(t0), 1), TOTAL(length(marks)) FROM book_sync WHERE text_id=?", (tid,)).fetchone())
         q = lambda sql, *a: tuple(c.execute(sql, a).fetchone())  # noqa: E731
         state = [tuple(t) if t else None,
                  q("SELECT COUNT(*), MAX(ts) FROM reads WHERE text_id=?", tid),
@@ -463,7 +464,7 @@ def bundle_sigs(tid):
     ui = hashlib.sha256((Path(S.HERE) / "index.html").read_bytes()).hexdigest()[:12]
     vols = manga_vols(tid) if t and t["kind"] == "manga" else []      # manga: which volumes carry page images
     return {"content": _sha([tuple(r) for r in chs], [tuple(r) for r in aud], *([vols] if vols else [])), "state": _sha(state),
-            "anki": _anki_sig[1], "ui": ui}
+            "anki": _anki_sig[1], "ui": ui, "sync": _sha(bs)}     # sync: the read-along timings (re-timed books)
 
 
 def manifest(tid):

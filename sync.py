@@ -145,7 +145,8 @@ def staleness(tid, man=None):
         return [], None
     now = offline.bundle_sigs(tid)
     old = man.get("sigs") or {}
-    return [k for k in ("content", "state", "anki", "ui") if old.get(k) != now.get(k)], now
+    # "sync" (read-along timings) is newer than most bundles: only compared when the bundle recorded it
+    return [k for k in ("content", "state", "anki", "ui", "sync") if (k in old or k != "sync") and old.get(k) != now.get(k)], now
 
 
 def bundle_info(tid, urgent=False):

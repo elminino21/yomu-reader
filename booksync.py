@@ -146,7 +146,7 @@ def job(params, report):
         for r in rows:
             if r["path"] in by:
                 by[r["path"]].extend(json.loads(r["segs"] or "[]"))
-        timed, total_s = textsync.build(c, tid, S.split_sentences, [by[f] for f in files], files, durs)
+        timed, total_s = textsync.build(c, tid, S.split_sentences, [by[f] for f in files], files, durs, tok=S.tokenize)
     cov = round(100 * timed / max(1, total_s), 1)
     print(f"booksync: read-along for text {tid}: {timed}/{total_s} sentences timed ({cov}%)")
     report(1.0, f"{cov}% of sentences timed", 0)

@@ -715,6 +715,7 @@ a{color:var(--accent)}
 .kform{font-size:12px;color:var(--muted);text-transform:capitalize}.kcomp{margin:4px 0;padding-left:18px}.kcpd{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
 .bvols{margin:10px 0}.bvh{font-weight:600;font-size:13px;margin:6px 0 4px}.bvols ol{margin:0;padding:0;list-style:none}.bvols ol.fold li.more{display:none}.bvh[data-vfold]{cursor:pointer;user-select:none}.bvh[data-vfold]:hover{color:var(--accent,#d98b4a)}.bvols .vmore{display:block;background:none;border:0;color:var(--accent,#d98b4a);font-size:12.5px;padding:4px 8px;cursor:pointer}
 .bvols li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;font-size:13px}.bvols li:hover{background:var(--panel)}.bvols li.on{outline:1px solid var(--accent,#d98b4a)}
+.bvols .vau{width:26px;text-align:center;flex:none;font-size:13px}.bvols .vau.dim{opacity:.5;font-size:11px}
 .bvols .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bvols .pp{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bvols .pp i{display:block;height:100%;background:var(--accent,#d98b4a)}.bvols .n{width:34px;text-align:right;color:var(--muted);font-size:12px}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:200;pointer-events:none;opacity:0;transition:opacity .15s;
   background:linear-gradient(90deg,transparent,var(--accent,#d98b4a),transparent);background-size:40% 100%;background-repeat:no-repeat}
@@ -1469,6 +1470,9 @@ body.fs #text .s.playing rt{color:var(--fg);opacity:.75}
 .npsheet{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
 .npsheet>div{width:100%;background:#282828;color:#fff;border-radius:16px 16px 0 0;padding:10px 0 calc(14px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
 .npsheet h4{margin:6px 20px 8px;font-size:14px;opacity:.7;font-weight:600}
+.npsheet.fsmore{z-index:96}.npsheet.fsmore button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;font-size:17px;padding:12px 20px}
+.npsheet.fsmore button[hidden]{display:none}.npsheet.fsmore button small{display:block;font-size:12px;opacity:.6;margin-top:2px}.npsheet.fsmore button.on{color:var(--accent)}
+#fsui .fseach{font-size:15px}@media (max-width:480px){#fsui .fsbot [data-f="replay"]{display:none}#fsui .fseach{font-size:13px;padding:0 6px}}#fsui .fseach.on,#fsui [data-f="more"].on{border-color:var(--accent);color:var(--accent)}
 .npsheet button{display:block;width:100%;text-align:left;background:none;border:none;color:#fff;font-size:17px;padding:14px 20px;min-height:52px}
 .npsheet button.on{color:#1ed760;font-weight:700}
 body.npon #abmini,body.npon #pinChip{display:none!important}
@@ -2080,11 +2084,13 @@ function volsHTML(tid, info) {
   const list = (label, rows) => {
     const fold = rows.length > SHOW + 1;
     return `<div class="bvh"${fold ? ` data-vfold title="Show the whole list"` : ""}>📚 ${label}${fold ? ` <span class="vchev">▸</span>` : ""}</div>
-      <ol${fold ? ` class="fold"` : ""}>${rows.map((r, k) => `<li data-open="${r.id}"${r.ch != null ? ` data-ch="${r.ch}"` : ""} class="${[r.on ? "on" : "", fold && k >= SHOW && !r.on ? "more" : ""].join(" ").trim()}"><span class="t">${esc(r.title)}</span>${bar(r.pct)}</li>`).join("")}</ol>
+      <ol${fold ? ` class="fold"` : ""}>${rows.map((r, k) => `<li data-open="${r.id}"${r.ch != null ? ` data-ch="${r.ch}"` : ""} class="${[r.on ? "on" : "", fold && k >= SHOW && !r.on ? "more" : ""].join(" ").trim()}"><span class="t">${esc(r.title)}</span>${r.aud === 2 ? `<span class="vau" title="Read-along ready: the audiobook is lined up with the text">🎧</span>` : r.aud === 1 ? `<span class="vau dim" title="An audiobook is in your folder, not lined up yet">🎧?</span>` : `<span class="vau"></span>`}${bar(r.pct)}</li>`).join("")}</ol>
       ${fold ? `<button class="vmore" data-vfold>Show all ${rows.length} ▾</button>` : ""}`;
   };
   if (inner.length) h += list(`${inner.length} volumes in this one`, inner.map(v => ({id: tid, ch: v.i, title: v.title, pct: v.pct})));
-  if (sibs.length > 1) h += list(`${sibs.length} in this series in your library`, sibs.map(i => ({id: i.id, title: i.title, pct: libPct(i), on: i.id === tid})));
+  const nAud = sibs.filter(i => i.audio).length;
+  if (sibs.length > 1) h += list(`${sibs.length} in this series in your library${nAud ? ` · 🎧 ${nAud === sibs.length ? "all" : nAud} with read-along` : ""}`,
+    sibs.map(i => ({id: i.id, title: i.title, pct: libPct(i), on: i.id === tid, aud: i.audio ? 2 : i.audio_found ? 1 : 0})));
   return h + `</div>`;
 }
 async function bookCard({tid, pick}) {
@@ -2235,7 +2241,7 @@ function drawLibGrid() {
       <div class="cv" style="background:${libColor(title)}"><div class="ph">${esc(title.slice(0, 34))}</div>
         ${i.kind === "book" || i.kind === "manga" ? `<img loading="lazy" src="/api/cover/${i.id}" alt="" onerror="this.remove()">` : ""}
         <div class="bdg l">${stack ? `<span>${stack.vols.length} vols</span>` : ""}${lvl}${kpb}</div>
-        <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 sync</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
+        <div class="bdg r">${audio ? `<span class="sync" title="Audiobook lined up: listen with the sentences lit up">🎧 ${stack ? (stack.vols.every(v => v.audio) ? "all" : stack.vols.filter(v => v.audio).length + "/" + stack.vols.length) : "sync"}</span>` : found ? `<span class="aud" title="There's an audiobook for this in your audiobook folder (not lined up yet)">🎧 audio</span>` : ""}</div>
         ${pct ? `<div class="pb"><i style="width:${pct}%"></i></div>` : ""}${favBtn(i, stack)}</div>
       <div class="tt">${esc(title)}</div>${!stack && i.genre ? `<div class="gen">${esc(i.genre)}</div>` : ""}
       <div class="mt">${stack ? `${stack.vols.filter(v => v.status === "read").length}/${stack.vols.length} read${stack.reading ? " · reading" : ""}` : (LIB.tab === "all" && !LIB.series ? STATUS[i.status] + " · " : "") + meta(i)}</div></div>`;
@@ -6170,7 +6176,7 @@ function plBar() {
       if (k === "prev") plPlay(Math.max(0, player.i - 1));
       else if (k === "next") { if (BL.on) $("#s" + player.i)?.classList.add("shown"); plPlay(player.i + 1); }
       else if (k === "replay") plPlay(player.i);
-      else if (k === "toggle") { if (a && !a.paused) a.pause(); else if (a && !a.ended) a.play(); else plPlay(player.i); }
+      else if (k === "toggle") { if (a && !a.paused) a.pause(); else if (bkAtEnd()) plPlay(player.i + 1); else if (a && !a.ended) a.play(); else plPlay(player.i); }
       else if (k === "loop") player.loop = !player.loop;
       else if (k === "auto") player.auto = !player.auto;     // this time only; the default is in ⚙ Settings
       else if (k === "close") return plClose();
@@ -6189,6 +6195,13 @@ function plBar() {
     };
   }
   return b;
+}
+// ⏸ each sentence (Auto off): stopped at the end of the sentence, so ▶ / space goes on to the next one
+function bkAtEnd() {
+  const a = player.audio;
+  if (!player.book || player.auto || !a || !a.paused || player.i == null || player.i >= cur.sentences.length - 1) return false;
+  const s = bookTime(player.i);
+  return !!s && s[0] === BK.part && a.currentTime >= s[2] - 0.08;
 }
 function plUpdate() {
   const b = $("#player"); if (!b || !cur) return;
@@ -6397,7 +6410,7 @@ function bookPlay(i, quiet = false) {
   stopShadow(); closePop();
   if (AB.d && abPlaying()) abPause();         // one voice at a time
   if (player.audio && player.audio !== BK.audio) plStopAudio();
-  if (!player.bookInit) { player.autoSaved = player.auto; player.auto = true; player.bookInit = true; }   // an audiobook keeps going (your Auto setting comes back after)
+  if (!player.bookInit) { player.autoSaved = player.auto; player.auto = !store.get("bkEach", false); player.bookInit = true; }   // an audiobook keeps going unless you chose ⏸ Each sentence (your Auto setting comes back after)
   BK.ch = cur.chapter || 0;
   const r = store.get("bkRate:" + cur.id, null); if (r) player.rate = r;
   bookMediaSession();
@@ -6553,6 +6566,8 @@ function fsEnter() {
       <button data-f="toggle" class="fsplay" title="Play / pause (space)" aria-label="Play or pause">▶</button>
       <button data-f="next" title="Next sentence" aria-label="Next sentence">⏭</button>
       <select data-f="rate" title="Speed" aria-label="Speed">${[0.6, 0.75, 0.9, 1, 1.15, 1.3].map(r => `<option value="${r}">${r}×</option>`).join("")}</select>
+      <button data-f="each" class="fseach" title="⏸ Stop after each sentence: space (or ▶) plays the next one. Remembered for read-along">⏸ Each</button>
+      <button data-f="more" title="More: repeat a sentence, shadowing, blind listening" aria-label="More listening modes">⋯</button>
     </div>`;
   document.body.appendChild(ui);
   ui.querySelectorAll("button").forEach(b => b.onclick = e => {
@@ -6563,6 +6578,8 @@ function fsEnter() {
     if (k === "back") { FS.away = 0; return fsCenter(true); }
     if (k === "zin" || k === "zout") { zoom(k === "zin" ? 1 : -1); return setTimeout(() => fsCenter(false), 60); }
     if (k === "replay" || k === "prev" || k === "next" || k === "toggle" || k === "sleep") { FS.away = 0; fsBtnP(k)?.click(); }   // the player bar does the work
+    if (k === "each") { player.auto = !player.auto; store.set("bkEach", !player.auto); toast(player.auto ? "⇥ Plays straight through" : "⏸ Stops after each sentence: space for the next"); plUpdate(); }
+    if (k === "more") fsMore();
   });
   ui.querySelector("select").onchange = e => { const s = $("#player select"); if (s) { s.value = e.target.value; s.dispatchEvent(new Event("change")); } };
   const t = fsText();
@@ -6576,6 +6593,23 @@ function fsEnter() {
     if (FS.away && Date.now() - FS.away > 5000 && !pop) { FS.away = 0; fsCenter(true); }
     fsUpdate();
   }, 1000);
+}
+// ⋯ in the read-along: the player bar's other listening modes, in a sheet
+function fsMore() {
+  const sh = document.createElement("div"); sh.className = "npsheet fsmore";
+  const on = {loop: player.loop, blind: BL.on};
+  sh.innerHTML = `<div><h4>Listening modes</h4>
+    <button data-m="replay">↺ Replay this sentence</button>
+    <button data-m="loop" class="${on.loop ? "on" : ""}">🔁 Repeat this sentence${on.loop ? " · on" : ""}<small>until you turn it off</small></button>
+    <button data-m="shadow">🗣 Shadow<small>each sentence, then a pause for you to say it</small></button>
+    <button data-m="blind" class="${on.blind ? "on" : ""}">🙈 Blind listening${on.blind ? " · on" : ""}<small>text hidden, stops after each sentence; 👁 to see it</small></button>
+    <button data-m="reveal" ${on.blind ? "" : "hidden"}>👁 Show the sentence</button></div>`;
+  document.body.appendChild(sh);
+  sh.onclick = e => {
+    const b = e.target.closest("[data-m]");
+    if (b) { FS.away = 0; fsBtnP(b.dataset.m)?.click(); toast({loop: player.loop ? "🔁 Repeating this sentence" : "🔁 Off", shadow: "🗣 Shadowing from this sentence", blind: BL.on ? "🙈 Blind listening on" : "🙈 Off"}[b.dataset.m] || ""); }
+    sh.remove(); fsUpdate();
+  };
 }
 function fsExit() {
   if (!FS.on) return;
@@ -6633,6 +6667,8 @@ function fsUpdate() {
   ui.querySelector('[data-f="prev"]').disabled = !(player.i > 0);
   ui.querySelector('[data-f="next"]').disabled = !(player.i < cur.sentences.length - 1);
   ui.querySelector("select").value = String(player.rate);
+  ui.querySelector('[data-f="each"]')?.classList.toggle("on", !player.auto);
+  ui.querySelector('[data-f="more"]')?.classList.toggle("on", !!(player.loop || BL.on));
   const sl = ui.querySelector('[data-f="sleep"]');
   sl.classList.toggle("on", !!BK.sleep);
   sl.textContent = !BK.sleep ? "🌙" : BK.sleep === "ch" ? "🌙 ch." : `🌙 ${Math.max(1, Math.ceil((BK.sleep - Date.now()) / 60000))}m`;
