@@ -14,7 +14,7 @@ from pathlib import Path
 INTERVALS = [600, 86400, 4 * 86400, 10 * 86400, 30 * 86400, 90 * 86400]   # by box (streak of right answers)
 EASY_BOX = 5
 SEC_WEIGHT = {"漢字読み": 3, "表記": 3}                                       # kanji first
-SEC_ORDER = ["漢字読み", "表記", "語形成", "文脈規定", "言い換え類義", "用法", "正誤"]
+SEC_ORDER = ["漢字読み", "表記", "語形成", "文脈規定", "言い換え類義", "用法", "正誤", "文法形式", "並べ替え", "文章の文法"]
 
 _BANK = {"sig": None, "qs": {}}
 
@@ -124,7 +124,9 @@ def speech(x, part="q"):
     if x.get("sec") == "用法":
         head = f"「{q}」の使い方が正しいのはどれですか。"
     else:
-        head = re.sub(r"（\s*）", "なになに", re.sub(r"［(.+?)］", r"\1", q)) + "。"
+        head = re.sub(r"[＿_]+|★", "、なになに、", re.sub(r"（\s*）", "なになに", re.sub(r"［(.+?)］", r"\1", q))).rstrip("。") + "。"
+        if x.get("sec") == "並べ替え":
+            head += "ほしのところに入るのはどれですか。"
         if x.get("sec") == "言い換え類義":
             head += "意味が一番近いのはどれですか。"
     return head + "".join(f"　{NUM[i]}。{o}。" for i, o in enumerate(opts[:6]))

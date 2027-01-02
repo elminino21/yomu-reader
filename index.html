@@ -3296,7 +3296,7 @@ document.addEventListener("click", e => { const b = e.target.closest("#dictPopBt
   if (b.id === "subDict") { const v = document.querySelector("#pStage video, video"); v?.pause(); }
   dictPopOpen(); });
 // ------------------------------------------------------------ 🎯 Quiz (one question at a time, from your workbooks)
-const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage", "正誤": "right or wrong?"};
+const PQ_SEC_EN = {"漢字読み": "kanji reading", "表記": "kanji writing", "語形成": "word formation", "文脈規定": "fill the blank", "言い換え類義": "same meaning", "用法": "usage", "正誤": "right or wrong?", "文法形式": "grammar form", "並べ替え": "build the sentence (★)", "文章の文法": "grammar in a passage"};
 const PQ_SPOIL = new Set(["漢字読み", "表記"]);     // hearing these gives the answer away: 🔊 only after answering
 const pqQ = q => esc(q).replace(/［(.+?)］/g, (m, w) => `<u class="pqt" data-pqw="${w}" title="Look it up">${w}</u>`);
 const pqNext = async () => (await api("/api/practice/next")).q;
